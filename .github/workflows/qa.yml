@@ -1,0 +1,83 @@
+name: Velora manual QA
+# Manual only: no surprise Actions consumption on a push or PR. No production secrets.
+on:
+  workflow_dispatch:
+    inputs:
+      live:
+        description: Run disposable PostgreSQL 17 integration tests (Docker)
+        type: boolean
+        default: false
+      strict:
+        description: Also require rustfmt and Clippy (warnings as errors)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: velora-qa-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Toolchain and Python dependencies
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          python3 -m pip install PyYAML
+          rustc --version
+          cargo --version
+      - name: Build and verify
+        env:
+          STRICT: ${{ inputs.strict }}
+        run: |
+          if [ "$STRICT" = true ]; then python3 scripts/ci-check.py --strict --jobs 2; else python3 scripts/ci-check.py --jobs 2; fi
+      - name: Upload diagnostics even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-report-${{ github.run_id }}
+          path: artifacts/ci/report.json
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Upload verified build outputs
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: velora-linux-${{ github.sha }}
+          path: |
+            artifacts/ci/velora-server
+            artifacts/ci/velora-terminal
+            artifacts/ci/Cargo.lock
+            artifacts/ci/build-manifest.json
+          if-no-files-found: error
+          retention-days: 7
+  live:
+    if: inputs.live
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: velora-linux-${{ github.sha }}
+          path: artifacts/ci
+      - name: Restore lockfile and verify checksums
+        run: |
+          cp artifacts/ci/Cargo.lock Cargo.lock
+          python3 scripts/verify-build.py artifacts/ci
+      - name: Isolated SQL and HTTP scenarios
+        run: python3 scripts/live-check.py --confirm-disposable

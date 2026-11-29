@@ -1,0 +1,4 @@
+[package]
+name = "velora-money"
+version.workspace = true
+edition.workspace = true

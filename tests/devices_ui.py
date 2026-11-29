@@ -1,0 +1,44 @@
+"""Chromium fixtures for terminal and packaged mobile UI; no native/SQL execution."""
+from pathlib import Path
+import os,re
+from playwright.sync_api import sync_playwright
+root=Path(__file__).resolve().parents[1];web=root/'apps/web';out=root/'docs/screenshots';out.mkdir(exist_ok=True)
+fixture=r'''
+const KEY='vpos_'+'a'.repeat(64),T='a1111111-1111-4111-8111-111111111111',P='d4444444-4444-4444-8444-444444444444';let cred=null,pay=null,failed=false,idem=null;
+window.confirm=()=>true;window.print=()=>{if(!document.getElementById('print-receipt').textContent.includes('НЕ ФИСКАЛЬНЫЙ ЧЕК'))throw Error('receipt marker missing');window.printed=true};
+if(!crypto.randomUUID)Object.defineProperty(crypto,'randomUUID',{value:()=>T});
+window.fetch=async(path,o={})=>{const x=path.slice(7),h=o.headers||{},b=o.body?JSON.parse(o.body):null;let data,status=200;
+ if(x==='/auth/login')data={token:'owner'};
+ else if(x==='/auth/logout')data={ok:true};
+ else if(x==='/network/merchants'){if(h.Authorization!=='Bearer owner')throw Error('wrong owner auth');data={items:[{name:'Luma Market',terminals:[{id:T,name:'Касса 01'}]}]};}
+ else if(x.endsWith('/credential')&&o.method==='GET')data={credential:cred};
+ else if(x.endsWith('/credential')){if(b.expected_id!==(cred?.id||null))throw Error('wrong credential expectation');cred={id:T,active:true,expires_at:'2026-12-29T00:00:00Z'};data={...cred,device_key:KEY};}
+ else if(x.endsWith('/credential/revoke')){if(b.expected_id!==T)throw Error('wrong revoke');cred=null;data={ok:true};}
+ else if(x.startsWith('/device/')){if(h.Authorization!=='Bearer '+KEY||!cred){status=401;data={error:'unauthorized'};}
+ else if(x==='/device/info')data={terminal_id:T,terminal:'Касса 01',merchant:'Luma Market',currency:'SIM:VLR'};
+ else if(x==='/device/payments'&&o.method==='GET')data={items:pay?[pay]:[]};
+ else if(x==='/device/payments'){if(b.amount_minor!=='450'||b.description!=='Кофе'||!h['Idempotency-Key'])throw Error('wrong invoice');if(!failed){failed=true;idem=h['Idempotency-Key'];pay={id:P,amount_minor:'450',description:'Кофе',status:'pending',changed_at:'2026-11-29T12:00:00Z'};throw Error('simulated lost response');}if(h['Idempotency-Key']!==idem)throw Error('changed retry key');data={id:P,status:pay.status,replayed:true};}
+ else if(x.endsWith('/capture')){if(pay.status!=='authorized')throw Error('invalid fixture state');pay.status='captured';data={id:P,status:'captured'};}
+ else if(x.endsWith('/cancel')){pay.status='cancelled';data={id:P,status:'cancelled'};}
+ else if(x==='/device/payments/'+P)data=pay;else throw Error('unexpected device endpoint '+x);
+ }else throw Error('unexpected endpoint '+x);
+ return {ok:status===200,status,json:async()=>data};};
+window.authorizeFixture=()=>{pay.status='authorized'};window.pendingFixture=()=>{pay.status='pending'};
+'''
+mobile_fixture=r'''
+let signed=false;window.__TAURI__={core:{invoke:async(n,a)=>{if(n==='configured')return true;if(n==='login'){if(a.username!=='demo'||a.password!=='fake-password')throw Error('wrong input');signed=true;return;}if(n==='logout'){signed=false;return;}if(n==='snapshot'&&signed)return {me:{username:'demo',accounts:[{id:'one',bank:'velora',currency:'SIM:VLR',balance_minor:'124000',reserved_minor:'2000',fx_reserved_minor:'0'},{id:'two',bank:'velora',currency:'SIM:NVA',balance_minor:'98400'}]},history:{items:[{type:'grant',amount_minor:'100000',currency:'SIM:VLR',created_at:'2026-11-29T12:00:00Z'}]}};throw 'unauthorized';}}};
+'''
+def source(path):
+    s=path.read_text();return re.sub(r'<script[^>]+src=[^>]+></script>|<link[^>]+rel="stylesheet"[^>]+>','',s)
+def test_widths(page):
+    for w in [320,360,390,768,1366]:
+        page.set_viewport_size({'width':w,'height':844});assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'),w
+    page.set_viewport_size({'width':390,'height':844})
+with sync_playwright() as p:
+    browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox']);page=browser.new_page(viewport={'width':390,'height':844});errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.set_default_timeout(5000)
+    page.set_content(source(web/'terminal.html'));page.add_style_tag(content=(web/'style.css').read_text());page.add_script_tag(content=fixture);page.add_script_tag(content=(web/'terminal.js').read_text());
+    page.locator('#owner-tab').click();page.locator('#owner-name').fill('demo');page.locator('#owner-password').fill('fake-password');page.locator('#owner-form button').click();page.locator('#issue-key').click();page.locator('#new-key-box').wait_for();key=page.locator('#new-key').input_value();assert key.startswith('vpos_');page.locator('#hide-key').click();assert page.locator('#new-key').input_value()=='';test_widths(page);page.screenshot(path=str(out/'terminal-provision-mobile.png'),full_page=True)
+    page.locator('#device-tab').click();page.locator('#device-key').fill(key);page.locator('#device-form button').click();page.locator('#device-work').wait_for();page.locator('#invoice-amount').fill('4,50');page.locator('#invoice-desc').fill('Кофе');page.locator('#invoice-submit').click();page.locator('#invoice-retry').wait_for();page.locator('#invoice-retry').click();page.locator('#payment-card').wait_for();assert page.locator('#capture').is_disabled();page.evaluate('authorizeFixture()');page.locator('#payment-refresh').click();page.locator('#capture').click();page.wait_for_function("document.getElementById('payment-status').textContent==='Оплачено'");page.locator('#receipt').click();page.wait_for_function('window.printed===true');test_widths(page);page.screenshot(path=str(out/'terminal-mobile.png'),full_page=True)
+    page.evaluate('pendingFixture()');page.locator('#payment-refresh').click();page.locator('#cancel-payment').click();page.wait_for_function("document.getElementById('payment-status').textContent==='Отменён'");page.locator('#owner-tab').click();page.locator('#revoke-key').click();page.wait_for_function("document.getElementById('credential-state').textContent.includes('не выпущен')");page.locator('#device-tab').click();page.locator('#history-refresh').click();page.wait_for_function("document.getElementById('pos-message').textContent.includes('недействительны')");assert not errors,errors
+    page.close();page=browser.new_page(viewport={'width':390,'height':844});page.on('pageerror',lambda e:errors.append(str(e)));ui=root/'apps/mobile/ui';page.set_content(source(ui/'index.html'));page.add_style_tag(content=(ui/'mobile.css').read_text());page.add_script_tag(content=mobile_fixture);page.add_script_tag(content=(ui/'mobile.js').read_text());page.locator('#username').fill('demo');page.locator('#password').fill('fake-password');page.locator('#login-button').click();page.locator('#account-view').wait_for();page.wait_for_function("document.getElementById('balance').textContent.includes('VLR')");test_widths(page);page.screenshot(path=str(out/'native-client-ui-mobile.png'),full_page=True);page.locator('#accounts').select_option('two');assert 'NVA' in page.locator('#balance').inner_text();page.locator('#refresh').click();page.wait_for_function("document.getElementById('balance').textContent.includes('NVA')");page.locator('#logout').click();page.locator('#login-view').wait_for();assert page.locator('#history').inner_text()=='';assert not errors,errors;browser.close()
+print('PASS: POS key issuance/revoke, retry same UUID, capture, cancel, print marking, mobile fixture login, account switch, logout, responsive widths')

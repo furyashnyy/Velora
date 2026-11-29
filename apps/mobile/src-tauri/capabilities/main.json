@@ -1,0 +1,1 @@
+{"identifier":"main","description":"Local Velora UI only; no filesystem, shell or external navigation permissions","windows":["main"],"permissions":["core:default"]}

@@ -1,0 +1,10 @@
+[workspace]
+resolver = "2"
+members = ["apps/backend", "crates/money", "sdk/terminal"]
+exclude = ["apps/mobile/src-tauri"]
+[workspace.package]
+version = "0.22.0"
+edition = "2024"
+[profile.release]
+lto = "thin"
+strip = true
