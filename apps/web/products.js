@@ -161,7 +161,7 @@ async function loadCardDetail(){
       if(await mutate('/cards/'+c.id+'/status',{status,version:c.version},btn,'card-detail-message',false)){await loadCardDetail();await loadCards();}
     }));
     const meta=$('card-detail-meta');
-    for(const [label,value] of [['Платёжная система',cardNetwork(c.network).label],['Валюта',cardCurrency(c)+' · '+cardNetwork(c.network).label],['Статус',cardStatus(c)],['Счёт карты',c.account_id],['Действует до',new Date(c.expires_at).toLocaleDateString('ru-RU')]]){
+    for(const [label,value] of [['Платёжная система',cardNetwork(c.network).label],['Валюта',cardCurrency(c)+' · '+cardNetwork(c.network).label],['Статус',cardStatus(c)],['Счёт карты',c.account_id],['Действует до',new Date(c.expires_at).toLocaleDateString(window.VeloraI18n?window.VeloraI18n.locale():'ru-RU')]]){
       const row=element('div',undefined,'card-meta-row');row.append(element('span',label),element('strong',value));meta.append(row);
     }
     const idRow=element('div',undefined,'card-meta-row card-meta-wide');idRow.append(element('span','ID карты'),element('code',c.identifier));
