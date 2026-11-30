@@ -35,31 +35,45 @@ function copyRow(label,displayVal,copyVal){
   btn.onclick=e=>{e.stopPropagation();copyCardField(btn,copyVal,label);};
   row.append(info,btn);return row;
 }
-function flipCard(c){
+function flipCard(c,onStatus){
   const theme=['azure','midnight','lilac'].includes(c.design)?c.design:'azure';
   const pan=fictiPan17(c.identifier||c.id),exp=cardExpiry(c.expires_at);
+  const statusText=({active:'Активна',frozen:'Заморожена',closed:'Закрыта'})[c.status]||c.status;
   const wrap=element('div',undefined,'card-flip-wrap'),inner=element('div',undefined,'card-flip-inner');
+  inner.tabIndex=0;inner.setAttribute('role','button');inner.setAttribute('aria-expanded','false');
+  inner.setAttribute('aria-label','Открыть данные карты');
   const front=element('div',undefined,'card-preview card-face-front '+theme);
   const fTop=element('div',undefined,'card-front-top');
-  fTop.append(element('b','velora.'),element('span','VIRTUAL · SIMULATION'));
-  const fPan=element('div',pan.masked,'card-pan');
+  fTop.append(element('b','velora.'),element('span',statusText,'card-status-pill'));
   const fBot=element('div',undefined,'card-front-bottom');
-  fBot.append(element('small','НЕ НАСТОЯЩИЕ ДЕНЬГИ · '+exp),element('span','Нажмите ↻','card-hint'));
-  front.append(fTop,fPan,fBot);
+  fBot.append(element('small','FictiPAN-17 · НЕ НАСТОЯЩИЕ ДЕНЬГИ'),element('span','Открыть →','card-hint'));
+  front.append(fTop,element('div',pan.masked,'card-pan'),fBot);
   const back=element('div',undefined,'card-preview card-face-back '+theme);
   const bHead=element('div',undefined,'card-back-head');
-  const bClose=element('button','Свернуть ↻','card-back-close');bClose.type='button';
-  bClose.onclick=e=>{e.stopPropagation();wrap.classList.remove('is-flipped');};
+  const bClose=element('button','Свернуть ✕','card-back-close');bClose.type='button';
   bHead.append(element('small','FictiPAN-17 · НЕ НАСТОЯЩАЯ КАРТА'),bClose);
   const grid=element('div',undefined,'card-copy-grid');
   grid.append(copyRow('Срок',exp,exp),copyRow('CVV (5)',pan.cvv,pan.cvv));
-  back.append(bHead,copyRow('Номер FictiPAN-17',pan.grouped,pan.raw),grid,copyRow('ID карты',c.identifier,c.identifier));
-  inner.append(front,back);
-  inner.onclick=e=>{if(e.target.closest('button'))return;wrap.classList.toggle('is-flipped');};
-  wrap.append(inner);return wrap;
+  const foot=element('div',undefined,'card-back-foot');
+  foot.append(element('small',statusText,'card-back-status'));
+  if(c.status!=='closed'&&typeof onStatus==='function'){
+    const actions=element('div',undefined,'card-back-actions');
+    for(const [label,status] of [[c.status==='active'?'Заморозить':'Разморозить',c.status==='active'?'frozen':'active'],['Закрыть','closed']]){
+      const b=element('button',label,'card-back-btn');b.type='button';
+      b.onclick=e=>{e.stopPropagation();onStatus(status,b);};
+      actions.append(b);
+    }
+    foot.append(actions);
+  }
+  back.append(bHead,copyRow('Номер карты',pan.grouped,pan.raw),grid,copyRow('ID карты',c.identifier,c.identifier),foot);
+  const setOpen=open=>{wrap.classList.toggle('is-flipped',open);inner.setAttribute('aria-expanded',String(open));};
+  inner.onclick=e=>{if(e.target.closest('button'))return;setOpen(!wrap.classList.contains('is-flipped'));};
+  inner.onkeydown=e=>{if(e.target!==inner)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();setOpen(!wrap.classList.contains('is-flipped'));}};
+  bClose.onclick=e=>{e.stopPropagation();setOpen(false);inner.focus();};
+  inner.append(front,back);wrap.append(inner);return wrap;
 }
 function preview(design){const c=element('div',undefined,'card-preview '+(['azure','midnight','lilac'].includes(design)?design:'azure'));c.append(element('b','velora.'),element('span','VIRTUAL · SIMULATION'),element('strong','FictiPAN-17'),element('small','НЕ НАСТОЯЩИЕ ДЕНЬГИ'));return c;}
-async function loadCards(){const e=epoch,s=++productSeq;try{const r=await api('/cards');if(e!==epoch||s!==productSeq)return;const list=$('card-list');list.replaceChildren();if(!r.items.length){list.append(element('p','У вас пока нет карт.','muted'));return;}for(const c of r.items){const box=element('div',undefined,'card-item');const meta=element('div',undefined,'card-meta-bar');meta.append(element('strong',({active:'Активна',frozen:'Заморожена',closed:'Закрыта'})[c.status]));const buttons=element('div',undefined,'card-controls');if(c.status!=='closed'){for(const [label,status] of [[c.status==='active'?'Заморозить':'Разморозить',c.status==='active'?'frozen':'active'],['Закрыть','closed']]){const b=action(label,async()=>{if(status==='closed'&&!confirm('Закрыть карту навсегда?'))return;await mutate('/cards/'+c.id+'/status',{status,version:c.version},b,'card-message',false);if(e===epoch)await loadCards();});buttons.append(b);}}meta.append(buttons);box.append(flipCard(c),meta);list.append(box);}}catch(error){if(e===epoch&&s===productSeq)msg('card-message',err(error),true);}}
+async function loadCards(){const e=epoch,s=++productSeq;try{const r=await api('/cards');if(e!==epoch||s!==productSeq)return;const list=$('card-list');list.replaceChildren();if(!r.items.length){list.append(element('p','У вас пока нет карт.','muted'));return;}for(const c of r.items){const box=element('div',undefined,'card-item');box.append(flipCard(c,async(status,btn)=>{if(status==='closed'&&!confirm('Закрыть карту навсегда?'))return;await mutate('/cards/'+c.id+'/status',{status,version:c.version},btn,'card-message',false);if(e===epoch)await loadCards();}));list.append(box);}}catch(error){if(e===epoch&&s===productSeq)msg('card-message',err(error),true);}}
 $('reload-cards').onclick=loadCards;$('card-design').onchange=()=>{$('card-preview').className='card-preview '+$('card-design').value;};$('card-form').onsubmit=async e=>{e.preventDefault();if(await mutate('/cards',{design:$('card-design').value},$('issue-card'),'card-message'))await loadCards();};
 function syncCompanies(items){productCompanies=items;const sel=$('move-company'),old=sel.value;sel.replaceChildren();for(const c of items){const o=element('option',c.name+' · '+money(c.balance_minor)+' VLR');o.value=c.id;sel.append(o);}if(items.some(c=>c.id===old))sel.value=old;$('company-move-form').hidden=!items.length;if(!items.length)$('company-movements').replaceChildren();else if(!$('company-move-form').closest('section').hidden)loadMovements();}
 $('move-direction').onchange=()=>{$('move-recipient-label').hidden=$('move-direction').value!=='payment';};$('move-company').onchange=loadMovements;

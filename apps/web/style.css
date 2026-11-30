@@ -372,24 +372,24 @@ body.dark input:focus,body.dark select:focus,body.dark textarea:focus{
 
 /* Interactive 3D Flip Card & FictiPAN-17 */
 .card-flip-wrap{
-  perspective:1100px;width:100%;max-width:360px;margin:0 0 12px;
+  perspective:1200px;width:100%;max-width:360px;margin:0 0 14px;
 }
 .card-flip-inner{
   position:relative;width:100%;height:206px;
   transform-style:preserve-3d;
-  transition:transform .58s var(--ease-out),height .42s var(--ease-out);
-  cursor:pointer;
+  transition:transform .62s cubic-bezier(.22,1,.36,1),height .52s cubic-bezier(.22,1,.36,1) .06s;
+  cursor:pointer;outline:none;border-radius:20px;
 }
+.card-flip-inner:focus-visible{box-shadow:0 0 0 3px var(--blue)}
 .card-flip-wrap.is-flipped .card-flip-inner{
-  transform:rotateY(180deg);height:256px;
+  transform:rotateY(180deg);height:264px;
 }
 .card-face-front,.card-face-back{
   position:absolute;inset:0;margin:0!important;max-width:100%!important;aspect-ratio:auto!important;
   backface-visibility:hidden;-webkit-backface-visibility:hidden;
+  transition:box-shadow .32s var(--ease-out);
 }
-.card-face-front{
-  z-index:2;
-}
+.card-face-front{z-index:2}
 .card-flip-wrap.is-flipped .card-face-front{pointer-events:none}
 .card-face-back{
   transform:rotateY(180deg);
@@ -400,12 +400,15 @@ body.dark input:focus,body.dark select:focus,body.dark textarea:focus{
 .card-preview:hover,.card-flip-wrap.is-flipped .card-preview:hover{
   transform:none;
 }
-.card-flip-wrap:not(.is-flipped):hover .card-face-front{
-  transform:perspective(700px) rotateX(3deg) rotateY(-4deg) translateY(-2px);
-  box-shadow:0 22px 38px -14px rgba(20,40,100,.45);
+.card-flip-wrap:not(.is-flipped) .card-face-front:hover{
+  box-shadow:0 20px 38px -16px rgba(20,40,100,.45);
 }
 .card-front-top,.card-front-bottom,.card-back-head{
   display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;
+}
+.card-status-pill{
+  font-size:9px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
+  background:rgba(255,255,255,.2);border-radius:99px;padding:4px 9px;white-space:nowrap;
 }
 .card-pan{
   font-size:18px;font-weight:700;letter-spacing:.08em;font-variant-numeric:tabular-nums;
@@ -423,7 +426,7 @@ body.dark input:focus,body.dark select:focus,body.dark textarea:focus{
 .card-copy-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .card-copy-row{
   display:flex;align-items:center;justify-content:space-between;gap:8px;
-  background:rgba(255,255,255,.14);border-radius:11px;padding:7px 10px;min-width:0;
+  background:rgba(255,255,255,.14);border-radius:11px;padding:6px 9px;min-width:0;
 }
 .card-copy-row>div{min-width:0;overflow:hidden}
 .card-copy-row small{display:block;font-size:9px;opacity:.78;letter-spacing:.05em;text-transform:uppercase}
@@ -433,17 +436,26 @@ body.dark input:focus,body.dark select:focus,body.dark textarea:focus{
 }
 .card-copy-btn{
   flex:none;background:rgba(255,255,255,.22);color:#fff;border-radius:8px;
-  padding:5px 9px;font-size:11px;font-weight:650;min-height:26px;
+  padding:4px 9px;font-size:11px;font-weight:650;min-height:24px;
   transition:background-color .2s,transform .15s var(--ease-spring);
 }
 .card-copy-btn:hover{background:rgba(255,255,255,.34)}
+.card-copy-btn:active{transform:scale(.96)}
 .card-copy-btn.is-copied{background:rgba(20,180,120,.85)}
-.card-meta-bar{
-  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;
-  max-width:360px;
+.card-back-foot{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:28px;
 }
+.card-back-status{font-size:11px;font-weight:650;letter-spacing:.02em;opacity:.92}
+.card-back-actions{display:flex;gap:6px}
+.card-back-btn{
+  background:rgba(255,255,255,.2);color:#fff;border-radius:9px;
+  padding:5px 10px;font-size:11px;font-weight:650;min-height:28px;
+  transition:background-color .2s,transform .15s var(--ease-spring);
+}
+.card-back-btn:hover{background:rgba(255,255,255,.32)}
+.card-back-btn:active{transform:scale(.96)}
 @media(max-width:700px){
-  .card-flip-wrap,.card-meta-bar{max-width:100%}
+  .card-flip-wrap{max-width:100%}
   .card-pan{font-size:16px}
 }
 
