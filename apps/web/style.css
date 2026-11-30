@@ -778,3 +778,13 @@ body.dark .hero-art{background:linear-gradient(160deg,#171b2b,#1d2237);border-co
 .card-meta-row.card-meta-wide span{grid-column:1/-1}
 .card-meta-row.card-meta-wide code{font-size:12px;overflow-wrap:anywhere;color:var(--text)}
 .card-meta-row.card-meta-wide .soft{min-height:34px;padding:7px 11px;font-size:12px}
+
+/* Account deletion */
+.danger-zone{border-color:rgba(220,38,38,.3)}
+.danger-zone h2{color:#b91c1c}
+.soft.danger{color:#b91c1c;border-color:rgba(220,38,38,.35);background:rgba(220,38,38,.06)}
+.primary.danger{background:linear-gradient(135deg,#dc2626,#b91c1c);border-color:transparent;color:#fff}
+.primary.danger:hover{filter:brightness(1.05)}
+.deletion-hold{margin:0 0 14px;padding:12px 14px;border-radius:12px;background:rgba(245,158,11,.14);color:#92400e;font-size:14px;line-height:1.45}
+body.dark .deletion-hold{background:rgba(245,158,11,.18);color:#fcd34d}
+body.dark .danger-zone h2,body.dark .soft.danger{color:#fca5a5}

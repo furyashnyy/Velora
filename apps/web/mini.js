@@ -111,7 +111,7 @@
  $('close').onclick=()=>tg?.close?.();
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&token&&!ownerMode&&Date.now()>=deadline)end(messages.unauthorized);});
  if(tg?.initData){
-  $('entry-status').textContent='Telegram подтверждён. Войдите в привязанный аккаунт или создайте новый.';
+  $('entry-status').textContent='Telegram подтверждён. Вход и регистрация — только через Telegram.';
   $('connect').hidden=false;$('register-box').hidden=false;$('close').hidden=false;
   try{tg.ready();tg.expand();}catch{}
   request('owner',{init_data:tg.initData},null).then(d=>{if(/^vown_[a-f0-9]{64}$/.test(d.token)&&d.scope==='owner:read'){$('owner-connect').hidden=false;window.__ownerData=d;}}).catch(()=>{});
