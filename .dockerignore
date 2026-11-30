@@ -21,3 +21,9 @@ artifacts
 **/*.bundle
 **/.env
 **/.env.*
+**/*.sqlite
+**/*.sqlite3
+**/*.sqlite-*
+**/*.sqlite3-*
+**/*.db
+**/*.db-*

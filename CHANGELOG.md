@@ -1,3 +1,8 @@
+# SQLite migration groundwork (post-v0.22.0, experimental)
+
+- Added separate SQLite Rust core and schema, 21 real SQLite tests; active PostgreSQL backend and existing 26 migrations unchanged. Rust compilation not run.
+- Added domain-aware private env generator and arnos.dev deployment guide, 4 configuration tests and exclusion of SQLite databases from source archives.
+
 # v0.22.0
 
 - Added manual GitHub Actions workflow and local CI gates, real lockfile generation path, artifact upload and machine-readable reports, optional strict and disposable Docker integration checks.

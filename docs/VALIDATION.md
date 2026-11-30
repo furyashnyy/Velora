@@ -1,3 +1,10 @@
+# SQLite groundwork (post-v0.22.0)
+
+- `python3 tests/sqlite_core_test.py`: 21 PASS, actual SQLite 3.46.1; no Rust HTTP integration.
+- `python3 -m unittest discover -s tests -p '*_test.py'`: 79 PASS including existing tooling and new domain env generator.
+- `python3 scripts/deploy-preflight.py --env <private env>`: PASS for arnos.dev without bot; production readiness warning.
+- Rust compilation and SQLite crate Rust tests: NOT RUN (Cargo missing). PostgreSQL server, Docker, Telegram, mobile: NOT RUN. Existing PostgreSQL migrations unchanged.
+
 # Проверки v0.22.0
 
 | Проверка | Статус | Команда / окружение |

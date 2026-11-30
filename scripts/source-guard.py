@@ -5,7 +5,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = 'source-manifest.json'
 SKIP_DIRS = {'.git', 'target', '__pycache__', 'node_modules', '.panel-work', 'artifacts', '.pytest_cache'}
-BLOCK_SUFFIX = {'.pem', '.key', '.p12', '.pfx', '.jks', '.keystore', '.dump', '.log', '.apk', '.ipa', '.zip', '.bundle'}
+BLOCK_SUFFIX = {'.pem', '.key', '.p12', '.pfx', '.jks', '.keystore', '.dump', '.log', '.apk', '.ipa', '.zip', '.bundle', '.sqlite', '.sqlite3', '.db'}
 SECRET_PATTERNS = {
     'Telegram token': re.compile(rb'(?<![A-Za-z0-9_])\d{8,12}:[A-Za-z0-9_-]{30,100}(?![A-Za-z0-9_-])'),
     'panel key': re.compile(rb'(?<![A-Za-z0-9_])(?:hydro|ptlc|ptla)_[A-Za-z0-9_-]{24,}(?![A-Za-z0-9_-])'),
@@ -23,7 +23,7 @@ def paths(root):
             path = base/name; rel = path.relative_to(root).as_posix()
             if rel == MANIFEST: continue
             if path.is_symlink() or not stat.S_ISREG(path.lstat().st_mode): raise ValueError(f'not a regular file: {rel}')
-            if name == '.env' or (name.startswith('.env.') and name != '.env.example') or path.suffix.lower() in BLOCK_SUFFIX:
+            if name == '.env' or (name.startswith('.env.') and name != '.env.example') or path.suffix.lower() in BLOCK_SUFFIX or re.search(r'\.(?:sqlite3?|db)-(?:wal|shm|journal)$', name, re.I):
                 raise ValueError(f'private/generated file in source: {rel}')
             yield rel,path
 

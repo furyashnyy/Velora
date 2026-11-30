@@ -172,3 +172,8 @@ git commit -m "Initial virtual finance foundation"
 - Переводы → Запрос денег: отправка, оплата после подтверждения плательщика, отклонение/отмена, срок 7 дней, уведомления.
 - [Модель, API и ограничения](docs/EXTENSIONS_V015.md). Миграция 0020 применяется при старте. Новые переменные окружения не требуются. Перед обновлением сделайте резервную копию.
 - Только на свежей одноразовой БД: `ALLOW_DISPOSABLE_EXTENSION_TEST=1 python3 tests/extensions_smoke.py`, затем `python3 scripts/check-ledger.py`. Проверка Rust и PostgreSQL не выполнена в среде разработки; не публиковать до живых тестов.
+
+
+## SQLite migration (experimental)
+
+See [SQLite port status](docs/SQLITE_PORT.md) and [arnos.dev setup](docs/DEPLOYMENT_ARNOS.md). The full server currently still requires PostgreSQL.

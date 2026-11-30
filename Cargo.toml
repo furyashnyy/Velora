@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
 members = ["apps/backend", "crates/money", "sdk/terminal"]
-exclude = ["apps/mobile/src-tauri"]
+exclude = ["apps/mobile/src-tauri", "experiments/sqlite-core"]
 [workspace.package]
 version = "0.22.0"
 edition = "2024"
