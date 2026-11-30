@@ -847,3 +847,118 @@ body.dark .danger-zone h2,body.dark .soft.danger{color:#fca5a5}
 @media(max-width:380px){.rev-headline{font-size:26px}.rev-screen h1{font-size:27px}.rev-shell{padding:20px 16px 22px}.rev-hero-photo{height:34vh}}
 
 .rev-auth[hidden]{display:none!important}
+/* ============================================================
+   Revolut-style app screens: home, cards, cash card detail
+   ============================================================ */
+[data-panel="overview"]{max-width:none}
+.vx-home{display:grid;gap:12px;max-width:720px;background:#05070d;border-radius:26px;padding:10px 10px 12px;box-shadow:0 30px 60px -44px rgba(6,10,30,.8)}
+.vx-hero{position:relative;overflow:hidden;border-radius:20px;padding:14px 14px 10px;color:#fff;text-align:center;background:radial-gradient(130% 100% at 50% -25%,#3f62ff 0%,#2236da 40%,#0c1234 100%)}
+.vx-hero::after{content:"";position:absolute;left:-20%;right:-20%;bottom:-45%;height:60%;pointer-events:none;background:radial-gradient(55% 60% at 50% 0%,rgba(120,146,255,.4),transparent 70%)}
+.vx-search{position:relative;z-index:1;display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.18);border-radius:99px;padding:0 14px;color:rgba(255,255,255,.85)}
+.vx-search .icon{width:18px;height:18px;flex:none;opacity:.85}
+.vx-search input{background:transparent;border:0;padding:11px 0;width:100%;min-width:0;color:#fff;font-size:14px;outline:none}
+.vx-search input::placeholder{color:rgba(255,255,255,.72)}
+.vx-eyebrow{font-size:12px;font-weight:600;color:rgba(255,255,255,.78);letter-spacing:.01em}
+.vx-hero .vx-eyebrow{margin-top:24px}
+.vx-amount{display:flex;align-items:baseline;justify-content:center;gap:6px;margin:2px 0 0;font-size:clamp(38px,6vw,54px);font-weight:760;letter-spacing:-.05em;line-height:1.06;font-variant-numeric:tabular-nums}
+.vx-amount i{font-style:normal;font-size:14px;font-weight:600;letter-spacing:.03em;opacity:.68;text-transform:uppercase}
+.vx-reserved{margin-top:4px!important;font-size:12px;color:rgba(255,255,255,.72)!important}
+.vx-pill{display:inline-flex;align-items:center;justify-content:center;border-radius:99px;padding:10px 26px;min-height:40px;font-weight:650;font-size:14px;background:#fff;color:#0b1020}
+.vx-hero .vx-pill{margin-top:14px;background:rgba(255,255,255,.2);color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.24);backdrop-filter:blur(8px)}
+.vx-hero .vx-pill:hover{background:rgba(255,255,255,.28)}
+.vx-dots{display:flex;gap:5px;justify-content:center;margin:16px 0 2px}
+.vx-dots i{width:5px;height:5px;border-radius:50%;background:rgba(255,255,255,.4)}
+.vx-dots i.on{background:#fff}
+
+.vx-actions{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:10px 4px;background:#080b14;border-radius:18px}
+.vx-action{display:grid;justify-items:center;gap:8px;padding:6px 0;background:transparent;color:#fff;font-size:11.5px;font-weight:550;line-height:1.2}
+.vx-action-ic{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:#3d4152;color:#fff;transition:background .18s ease,transform .18s ease}
+.vx-action:hover .vx-action-ic{background:#4b4f63}
+.vx-action-ic .icon{width:22px;height:22px}
+
+.vx-sheet{background:#0e1220;border:1px solid rgba(255,255,255,.06);border-radius:18px;padding:14px 16px 6px;color:#fff}
+.vx-sheet-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.vx-sheet-head h2{color:rgba(255,255,255,.6);font-size:13px;font-weight:600;letter-spacing:.01em}
+.vx-more{background:transparent;color:#aab8ff;font-size:12.5px;font-weight:650;padding:6px 0}
+.vx-more:hover{color:#fff}
+.vx-sheet .row{border-color:rgba(255,255,255,.07)}
+.vx-sheet .row strong{color:#fff}
+.vx-sheet .row small{color:rgba(255,255,255,.5)}
+.vx-sheet .row-symbol{background:rgba(255,255,255,.09);color:#cfd9ff}
+.vx-sheet .positive{color:#7ef0bd}
+.vx-sheet .empty{color:rgba(255,255,255,.5)}
+
+.vx-products{padding-bottom:14px}
+.vx-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.vx-product{display:grid;gap:2px;align-content:start;text-align:left;border-radius:14px;padding:13px;min-height:104px;color:#fff;background:linear-gradient(150deg,#1a2438,#0d1220);border:1px solid rgba(255,255,255,.08)}
+.vx-product:hover{border-color:rgba(255,255,255,.18)}
+.vx-product strong{font-size:13.5px;font-weight:650}
+.vx-product small{font-size:11.5px;color:rgba(255,255,255,.55)}
+.vx-prod-art{width:54px;height:34px;border-radius:8px;margin-bottom:8px;background:linear-gradient(135deg,#dcfb56,#9fdc1f);box-shadow:0 6px 14px -8px rgba(190,240,60,.8)}
+.vx-prod-art.biz{background:linear-gradient(135deg,#4b63ff,#8b5cf6);box-shadow:none}
+
+/* Card designs: lime Cash Card, graphite, gold */
+.card-preview.azure{background:linear-gradient(135deg,#dcfb56,#a8e320);color:#0c1206;box-shadow:0 18px 34px -24px rgba(150,200,30,.75)}
+.card-preview.azure b,.card-preview.azure strong,.card-preview.azure span,.card-preview.azure small,.card-preview.azure .card-pan{color:#0c1206}
+.card-preview.azure .card-status-pill{background:rgba(12,18,6,.14)}
+.card-preview.azure .card-copy-row,.card-preview.lilac .card-copy-row{background:rgba(0,0,0,.1)}
+.card-preview.azure .card-back-close,.card-preview.lilac .card-back-close{background:rgba(0,0,0,.14);color:#0c1206}
+.card-preview.azure .card-copy-btn,.card-preview.lilac .card-copy-btn{background:rgba(0,0,0,.12);color:inherit}
+.card-preview.midnight{background:radial-gradient(120% 120% at 85% 0%,#2b303c,#0b0d12 55%,#05060a);color:#f5f6fa}
+.card-preview.lilac{background:linear-gradient(135deg,#6d5c34,#cbb583 52%,#8e7847);color:#171208;box-shadow:0 18px 34px -24px rgba(180,140,60,.6)}
+.card-preview.lilac b,.card-preview.lilac strong,.card-preview.lilac span,.card-preview.lilac small,.card-preview.lilac .card-pan{color:#171208}
+.card-preview.lilac .card-status-pill{background:rgba(0,0,0,.14)}
+.card-front-id{display:grid;gap:2px;min-width:0}
+.card-holder{font-size:13px;font-weight:650;letter-spacing:.01em;max-width:170px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+
+/* Cards screen */
+.vx-cards{position:relative;overflow:hidden;max-width:720px;border-radius:26px;padding:22px 18px 18px;color:#fff;background:radial-gradient(95% 55% at 50% 0%,#4d3d1e 0%,#20201c 42%,#07080b 100%)}
+.vx-cards-head h2{font-size:30px;font-weight:750;letter-spacing:-.045em;line-height:1.1;margin-top:4px}
+.vx-cards-head .vx-eyebrow{color:rgba(255,255,255,.55)}
+.vx-cards-head .muted{color:rgba(255,255,255,.62);font-size:13px;margin-top:8px;max-width:48ch;line-height:1.5}
+.vx-card-list{grid-template-columns:1fr;justify-items:center;gap:16px;margin:26px 0 8px}
+.vx-card-list .card-tile{width:100%;max-width:340px}
+.vx-card-list .card-preview{width:100%;max-width:100%;aspect-ratio:1.72;border-radius:16px;margin:0}
+.vx-card-list .card-tile:hover .card-tile-visual{box-shadow:0 26px 44px -28px rgba(0,0,0,.9)}
+.vx-cards .card-empty{justify-items:center;text-align:center;width:100%}
+.vx-cards .card-empty p{color:rgba(255,255,255,.65)}
+.vx-cards .card-empty .soft{background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.16)}
+.vx-cards-copy{text-align:center;color:rgba(255,255,255,.86);font-size:14.5px;line-height:1.5;max-width:36ch;margin:20px auto 18px}
+.vx-pill-wide{display:flex;width:100%;min-height:52px;border-radius:99px;background:#f7f2e4;color:#101010;font-size:15px;font-weight:700;letter-spacing:-.01em}
+.vx-pill-wide:hover{background:#fff}
+.vx-cards #card-message{color:rgba(255,255,255,.9)}
+.vx-cards .message.error{color:#ffb4b4}
+
+/* Cash Card detail */
+.vx-detail{max-width:720px;border-radius:26px;padding:20px;color:#fff;background:#0a0c11;border:1px solid rgba(255,255,255,.05);margin-bottom:12px}
+.vx-detail-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.vx-detail-head h2{font-size:26px;font-weight:750;letter-spacing:-.045em}
+.vx-back{color:rgba(255,255,255,.66);font-size:12.5px;font-weight:600}
+.vx-back:hover{color:#fff}
+.vx-card-stage .card-flip-wrap{max-width:340px;width:100%;margin:0 auto 20px}
+.vx-card-stage .card-flip-inner,.vx-card-stage .card-flip-wrap.is-flipped .card-flip-inner{height:200px!important;border-radius:16px}
+.vx-card-stage .card-preview{border-radius:16px}
+.vx-meta{display:grid;grid-template-columns:1fr;gap:0;margin:0 0 6px}
+.vx-meta .card-meta-row{display:flex;align-items:center;justify-content:space-between;gap:12px;background:transparent;border-radius:0;border-bottom:1px solid rgba(255,255,255,.08);padding:13px 2px}
+.vx-meta .card-meta-row span{display:block;margin:0;font-size:13px;text-transform:none;letter-spacing:0;color:rgba(255,255,255,.6)}
+.vx-meta .card-meta-row strong{display:block;font-size:13.5px;font-weight:600;color:#fff;text-align:right;overflow-wrap:anywhere}
+.vx-meta .card-meta-row.card-meta-wide{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 10px}
+.vx-meta .card-meta-row.card-meta-wide span{grid-column:1/-1}
+.vx-meta .card-meta-row.card-meta-wide code{color:rgba(255,255,255,.85);font-size:12px;overflow-wrap:anywhere}
+.vx-meta .card-meta-row.card-meta-wide .soft{background:rgba(255,255,255,.12);color:#fff;border:0;min-height:32px;padding:6px 11px;font-size:12px}
+.vx-controls{display:grid;gap:0;margin:4px 0 0}
+.vx-controls .soft{display:flex;align-items:center;justify-content:space-between;gap:12px;background:transparent;border:0;border-bottom:1px solid rgba(255,255,255,.08);border-radius:0;padding:16px 2px;min-height:54px;color:#fff;font-size:14px;font-weight:600;text-align:left}
+.vx-controls .soft:hover{background:transparent;color:#fff}
+.vx-controls .soft::after{content:"›";font-size:19px;line-height:1;color:rgba(255,255,255,.4);font-weight:500}
+.vx-detail #card-detail-message{color:rgba(255,255,255,.9)}
+.vx-detail .message.error{color:#ffb4b4}
+
+@media(max-width:700px){
+  .vx-home,.vx-cards,.vx-detail{border-radius:22px}
+  .vx-cards-head h2{font-size:26px}
+  .vx-action-ic{width:46px;height:46px}
+  .vx-action{font-size:10.5px}
+  .vx-amount{font-size:40px}
+  .vx-grid{gap:8px}
+  .vx-product{min-height:96px;padding:11px}
+}

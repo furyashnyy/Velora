@@ -53,7 +53,9 @@ function flipCard(c,onStatus){
   const fTop=element('div',undefined,'card-front-top');
   fTop.append(element('b','velora.'),element('span',cardStatus(c),'card-status-pill'));
   const fBot=element('div',undefined,'card-front-bottom');
-  fBot.append(element('small',cardNetwork(c.network).label.toUpperCase()+' · НЕ НАСТОЯЩИЕ ДЕНЬГИ'),element('span','Открыть →','card-hint'));
+  const fId=element('div',undefined,'card-front-id');
+  fId.append(element('span',holderName(),'card-holder'),element('small',cardNetwork(c.network).label.toUpperCase()+' · НЕ НАСТОЯЩИЕ ДЕНЬГИ'));
+  fBot.append(fId,element('span','Открыть →','card-hint'));
   front.append(fTop,element('div',pan.masked,'card-pan'),fBot);
   const back=element('div',undefined,'card-preview card-face-back '+theme);
   const bHead=element('div',undefined,'card-back-head');
@@ -79,6 +81,11 @@ function flipCard(c,onStatus){
   bClose.onclick=e=>{e.stopPropagation();setOpen(false);inner.focus();};
   inner.append(front,back);wrap.append(inner);return wrap;
 }
+function holderName(){
+  const node=document.getElementById('who');
+  const name=node&&node.textContent?node.textContent.trim():'';
+  return name||'Velora';
+}
 function cardVisual(c){
   const theme=['azure','midnight','lilac'].includes(c.design)?c.design:'azure';
   const pan=fictiPan17(c.identifier||c.id);
@@ -86,7 +93,9 @@ function cardVisual(c){
   const top=element('div',undefined,'card-front-top');
   top.append(element('b','velora.'),element('span',cardStatus(c),'card-status-pill'));
   const bottom=element('div',undefined,'card-front-bottom');
-  bottom.append(element('small',cardNetwork(c.network).label+' · '+cardCurrency(c)),element('span','Открыть →','card-hint'));
+  const info=element('div',undefined,'card-front-id');
+  info.append(element('span',holderName(),'card-holder'),element('small',cardNetwork(c.network).label+' · '+cardCurrency(c)));
+  bottom.append(info,element('span','Открыть →','card-hint'));
   v.append(top,element('div',pan.masked,'card-pan'),bottom);
   return v;
 }
