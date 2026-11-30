@@ -10,12 +10,11 @@
 python3 scripts/init-env.py
 python3 scripts/deploy-preflight.py
 docker compose build
-docker compose run --rm app --init
 docker compose -f compose.yaml -f compose.local.yaml up -d
 docker compose logs -f app
 ```
 
-Сайт: `http://localhost:8080/`, банк: `/bank`. `--init` выполняется только один раз для новой SQLite БД. Повторный запуск без `--init` сохраняет данные; существующая БД никогда не перезаписывается. `docker compose down` сохраняет volume, `down -v` уничтожает его — не использовать с нужными данными. Для локального теста порт привязан только к loopback. Нужен локальный файловый volume, один экземпляр backend, не NFS.
+Сайт: `http://localhost:8080/`, банк: `/bank`. Docker автоматически вызывает `--init` только при первом запуске на новом пустом томе. Повторный запуск сохраняет данные; если файл БД пропал из использованного тома, запуск прекращается. Для Coolify достаточно Deploy/Redeploy из `main` без ручной команды `--init`. Не задавайте Custom Start Command и не удаляйте volume. При запуске бинарника вне Docker `--init` по-прежнему выполняется явно один раз. `docker compose down` сохраняет volume, `down -v` уничтожает его — не использовать с нужными данными. Для локального теста порт привязан только к loopback. Нужен локальный файловый volume, один экземпляр backend, не NFS.
 
 ## Rust без Docker / Hydrodactyl
 

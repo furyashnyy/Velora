@@ -1,4 +1,4 @@
-# SQLite integration candidate: no database service, no automatic empty database creation.
+# SQLite integration candidate: no database service, automatic initialization only on a fresh volume.
 services:
   app:
     build:
@@ -29,6 +29,7 @@ services:
     security_opt: [no-new-privileges:true]
     healthcheck:
       test: [CMD, /usr/local/bin/velora-server, --healthcheck]
+      start_period: 60s
       interval: 20s
       timeout: 5s
       retries: 5

@@ -16,7 +16,7 @@ VELORA_RUST_IMAGE=rust:bookworm
 VELORA_PASSWORD_SLOTS=1
 ```
 
-Generate the MFA key locally (`python3 -c "import secrets; print(secrets.token_hex(32))"`), preserve any existing key for future import, enter a fresh token and confirmed numeric owner IDs privately. Leave MINI origin empty when bot disabled. Do not copy real secrets into Git. PostgreSQL variables are not used in default Compose. SQLite file belongs to private local volume. See [QUICKSTART](../QUICKSTART.md).
+Generate the MFA key locally (`python3 -c "import secrets; print(secrets.token_hex(32))"`), preserve any existing key for future import, enter a fresh token and confirmed numeric owner IDs privately. Leave MINI origin empty when bot disabled. Do not copy real secrets into Git. PostgreSQL variables are not used in default Compose. SQLite file belongs to private local volume. Coolify: use Docker Compose from the repository, deploy the app with its default entrypoint and retain the named sqlite_data volume. The first boot initializes a fresh volume automatically. No manual --init or custom start command is necessary. A missing database in a used volume is an error, not a reason to reseed. See [QUICKSTART](../QUICKSTART.md).
 
 ---
 
