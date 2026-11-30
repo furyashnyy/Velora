@@ -1,3 +1,11 @@
+# SQLite preview 2 — текущая проверка
+
+- Python `python3 -m unittest discover -s tests -p '*_test.py'`: 121 tests PASS; SQLite SQL tests execute actual migrations and read queries, not Rust wrappers.
+- SQLite migration 0001 is unchanged; 0002/0003 are additive. Existing 26 PostgreSQL migrations and SPECIFICATION unchanged.
+- Rust compilation, end-to-end HTTP with SQLite, data import from PostgreSQL, Docker, Telegram and production parity: NOT RUN / NOT COMPLETE. Existing server still uses PostgreSQL. No ready-to-run SQLite server delivered.
+
+---
+
 # SQLite groundwork (post-v0.22.0)
 
 - `python3 tests/sqlite_core_test.py`: 21 PASS, actual SQLite 3.46.1; no Rust HTTP integration.

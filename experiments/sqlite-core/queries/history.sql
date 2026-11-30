@@ -1,0 +1,1 @@
+SELECT json_object('items',json_group_array(json_object('id',journal_id,'account_id',account_id,'bank',bank,'type',event_type,'currency',currency,'amount_minor',CAST(amount AS TEXT),'created_at',strftime('%Y-%m-%dT%H:%M:%SZ',created_at,'unixepoch')))) FROM (SELECT * FROM owned_postings WHERE user_id=?1 ORDER BY created_at DESC,journal_id DESC,account_id DESC LIMIT 100)

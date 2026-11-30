@@ -1,0 +1,1 @@
+SELECT json_object('username',(SELECT username FROM users WHERE id=?1),'accounts',json((SELECT json_group_array(json_object('id',id,'bank',book,'currency',currency,'balance_minor',CAST(balance AS TEXT))) FROM (SELECT * FROM account_balances WHERE owner_id=?1 ORDER BY (book='velora' AND currency='SIM:VLR') DESC,currency,book))))

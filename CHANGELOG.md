@@ -1,3 +1,8 @@
+# SQLite migration preview 2 (v0.22.0 base)
+
+- Ported personal planning, templates, account/receipt/history/catalog reads, session metadata and revocation, throttling and cleanup to the isolated SQLite Rust library. Added two additive SQLite migrations and actual SQLite query/constraint tests.
+- Added verified online SQLite backups and dual-domain private env generation. 121 Python tests; Rust not compiled. Main HTTP backend and all 26 PostgreSQL migrations unchanged; full SQLite cutover remains blocked on domain parity.
+
 # SQLite migration groundwork (post-v0.22.0, experimental)
 
 - Added separate SQLite Rust core and schema, 21 real SQLite tests; active PostgreSQL backend and existing 26 migrations unchanged. Rust compilation not run.

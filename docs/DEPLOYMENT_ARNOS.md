@@ -24,3 +24,13 @@ Coolify: подключить Compose из репозитория, для `app` 
 - `VELORA_RUST_IMAGE=rust:bookworm` — базовый build-образ, пока не проверенный фактической компиляцией. `VELORA_DB_CONNECTIONS=4`, `VELORA_PASSWORD_SLOTS=1` — небольшой сервер.
 
 Секреты в публичный GitHub не коммитить. Порт 5432 наружу не пробрасывать. До переноса всех SQL-процедур [на SQLite](SQLITE_PORT.md) POSTGRES_* остаются обязательными. Проверки формата .env не подтверждают DNS, HTTPS, Telegram или сборку.
+
+## Вариант с отдельным доменом банка
+
+Для новой установки можно сгенерировать конфиг с заполненными доменами:
+
+```sh
+python3 scripts/init-env.py --domain arnos.dev --bank-host bank.arnos.dev --telegram
+```
+
+В этом варианте `ALLOWED_HOSTS=arnos.dev,bank.arnos.dev`, `LANDING_HOST=arnos.dev`, `BANK_HOST=bank.arnos.dev`, `TELEGRAM_MINI_ORIGIN=https://bank.arnos.dev`. Оба домена должны быть настроены в DNS и привязаны к app:8080 в Coolify. Токен вставляет владелец, owner ID — настоящий числовой ID пользователя Telegram, не ID бота. Существующий `.env` не перезаписывать. PostgreSQL пока остаётся обязательным для основного сервера; SQLite core не разворачивается отдельно как банк.

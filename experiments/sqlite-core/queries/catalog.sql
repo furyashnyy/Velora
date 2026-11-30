@@ -1,0 +1,1 @@
+SELECT json_object('currencies',json((SELECT json_group_array(json_object('code',code,'name',name,'decimals',decimals)) FROM (SELECT * FROM currencies ORDER BY code))),'institutions',json((SELECT json_group_array(json_object('id',id,'name',name,'kind',kind,'currency',currency)) FROM (SELECT * FROM institutions ORDER BY kind,id))))

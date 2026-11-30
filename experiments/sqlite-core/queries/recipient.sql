@@ -1,0 +1,1 @@
+SELECT json_object('account_id',a.id,'bank',a.book,'currency',a.currency,'label',c.label,'simulation',json('true')) FROM eligible_recipients a LEFT JOIN personal_contacts c ON c.account_id=a.id AND c.user_id=?1 WHERE a.id=?2 AND a.owner_id<>?1

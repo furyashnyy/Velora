@@ -2,10 +2,13 @@
 use sqlx::{Sqlite, SqlitePool, Transaction, sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous}};
 use std::{path::Path, time::Duration};
 use uuid::Uuid;
+pub mod personal;
+pub mod reads;
+pub mod security;
 
 const FUND: &str = "00000000-0000-4000-8000-000000000004";
 #[derive(Debug)]
-pub enum Error { Db(sqlx::Error), Migration(sqlx::migrate::MigrateError), Invalid, Unauthorized, UsernameUnavailable, LicenseUnavailable, InsufficientFunds, AccountNotFound, RecipientUnavailable, IdempotencyConflict }
+pub enum Error { Db(sqlx::Error), Migration(sqlx::migrate::MigrateError), Invalid, Unauthorized, UsernameUnavailable, LicenseUnavailable, InsufficientFunds, AccountNotFound, RecipientUnavailable, IdempotencyConflict, NotFound, Limit, Duplicate }
 impl From<sqlx::Error> for Error { fn from(e: sqlx::Error) -> Self { Self::Db(e) } }
 impl From<sqlx::migrate::MigrateError> for Error { fn from(e: sqlx::migrate::MigrateError) -> Self { Self::Migration(e) } }
 pub type Result<T> = std::result::Result<T, Error>;

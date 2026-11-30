@@ -1,0 +1,1 @@
+SELECT json_object('simulation',json('true'),'document_type','posting_receipt','journal_id',journal_id,'account_id',account_id,'bank',bank,'currency',currency,'amount_minor',CAST(amount AS TEXT),'event_type',event_type,'created_at',strftime('%Y-%m-%dT%H:%M:%SZ',created_at,'unixepoch')) FROM owned_postings WHERE user_id=?1 AND journal_id=?2 AND account_id=?3

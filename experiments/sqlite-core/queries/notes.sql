@@ -1,0 +1,1 @@
+SELECT json_object('items',json_group_array(json_object('journal_id',journal_id,'account_id',account_id,'category',category,'note',note))) FROM personal_posting_notes p WHERE p.user_id=?1 AND EXISTS(SELECT 1 FROM json_each(?2) r WHERE json_extract(r.value,'$.journal_id')=p.journal_id AND json_extract(r.value,'$.account_id')=p.account_id)

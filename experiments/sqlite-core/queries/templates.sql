@@ -1,0 +1,1 @@
+SELECT json_object('simulation',json('true'),'templates',json_group_array(json_object('id',id,'label',label,'recipient',recipient,'amount_minor',CAST(amount AS TEXT),'updated_at',strftime('%Y-%m-%dT%H:%M:%SZ',updated_at,'unixepoch')))) FROM (SELECT * FROM payment_templates WHERE user_id=?1 ORDER BY label,id)

@@ -1,0 +1,1 @@
+INSERT INTO auth_attempts(bucket,window_start,attempts) VALUES(?1,unixepoch(),1) ON CONFLICT(bucket) DO UPDATE SET attempts=CASE WHEN window_start<unixepoch()-60 THEN 1 ELSE min(attempts+1,1000000) END,window_start=CASE WHEN window_start<unixepoch()-60 THEN unixepoch() ELSE window_start END RETURNING attempts
