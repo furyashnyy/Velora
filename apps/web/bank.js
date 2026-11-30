@@ -50,16 +50,71 @@ $('company-send').onclick=async()=>{if(!formation||busy)return;busy=true;formati
     e.preventDefault();document.body.classList.add('page-leaving');
     setTimeout(()=>{location.href=a.href;},190);
   });
-  if(matchMedia('(hover:hover)').matches){
-    document.addEventListener('pointermove',e=>{
-      const card=e.target.closest('.card-preview');
-      if(!card)return;
-      const r=card.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;
-      card.style.transform=`perspective(700px) rotateY(${(x*10).toFixed(2)}deg) rotateX(${(-y*10).toFixed(2)}deg) translateY(-3px)`;
-    });
-    document.addEventListener('pointerout',e=>{
-      const card=e.target.closest('.card-preview');
-      if(card&&!card.contains(e.relatedTarget))card.style.transform='';
-    });
+})();
+
+/* ---- Grouped navigation: primary sections with sub-tabs and a back button ---- */
+const NAV_GROUPS=[
+  {root:'overview',label:'Главная',items:[['overview','Обзор'],['history','История'],['reports','Аналитика'],['planning','Бюджеты'],['notifications','Уведомления']]},
+  {root:'payments',label:'Платежи',items:[['payments','Новый перевод'],['templates','Шаблоны'],['requests','Запросы'],['checkout','Оплата счёта'],['atm','Банкоматы'],['settlements','Межбанк']]},
+  {root:'catalog',label:'Сервисы',items:[['catalog','Обзор'],['fx','Валюта'],['retail','Вклады и кредиты'],['shop','Магазин'],['jobs','Работа'],['protection','Страхование'],['details','Реквизиты']]},
+  {root:'cards',label:'Карты',items:[['cards','Мои карты'],['bank-applications','Заявки на банк']]},
+  {root:'business',label:'Бизнес',items:[['business','Обзор'],['banks','Банки'],['progression','Развитие'],['management','Управление'],['monetary','Центральные банки'],['regulator','Регулятор'],['distributions','Выплаты'],['investments','Инвестиции']]},
+  {root:'profile',label:'Профиль',items:[['profile','Профиль'],['telegram','Telegram'],['sessions','Сессии'],['api-keys','API-ключи'],['support','Поддержка'],['loyalty','Награды']]}
+];
+const VIEW_TITLES={
+  overview:'Главная',history:'История',reports:'Аналитика',planning:'Бюджеты',notifications:'Уведомления',
+  payments:'Новый перевод',templates:'Шаблоны',requests:'Запросы денег',checkout:'Оплата счёта',atm:'Банкоматы',settlements:'Межбанк',network:'Платёжная сеть',
+  catalog:'Сервисы',fx:'Валютная биржа',retail:'Вклады и кредиты',shop:'Luma Market',jobs:'Работа',protection:'Страхование',details:'Реквизиты',
+  cards:'Карты','bank-applications':'Заявки на банк',
+  business:'Бизнес',banks:'Банки',progression:'Развитие',management:'Управление',monetary:'Центральные банки',regulator:'Регулятор',distributions:'Выплаты',investments:'Инвестиции',
+  profile:'Профиль',telegram:'Telegram',sessions:'Сессии','api-keys':'API-ключи',support:'Поддержка',loyalty:'Награды'
+};
+function navGroup(view){return NAV_GROUPS.find(g=>g.items.some(x=>x[0]===view))||NAV_GROUPS[0]}
+function syncNav(view){
+  if(!$('subnav')||!$('view-title'))return;
+  const group=navGroup(view);
+  $('view-title').textContent=VIEW_TITLES[view]||'Главная';
+  $('group-label').textContent=group.label;
+  const nav=$('subnav');
+  if(nav.dataset.group!==group.root){
+    nav.dataset.group=group.root;nav.replaceChildren();
+    for(const [id,label] of group.items){
+      const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.go=id;
+      b.addEventListener('click',()=>show(id));nav.append(b);
+    }
+  }
+  for(const b of nav.children)b.classList.toggle('active',b.dataset.go===view);
+  $('back-button').hidden=view===group.root;
+  document.querySelectorAll('.nav[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===group.root));
+}
+$('back-button').onclick=()=>{
+  const active=document.querySelector('[data-panel]:not([hidden])');
+  const view=active?active.dataset.panel:'overview';
+  const group=navGroup(view);
+  show(view===group.root?'overview':group.root);
+};
+const legacyShow=show;
+show=function(view){legacyShow(view);syncNav(view);};
+(function compactPanels(){
+  /* The transfer form is the main task: keep it first, then compact the secondary actions. */
+  const pay=document.querySelector('[data-panel="payments"]');
+  if(pay){
+    const transfer=[...pay.children].find(x=>x.querySelector&&x.querySelector('#transfer-form'));
+    if(transfer){transfer.classList.add('transfer-primary');pay.prepend(transfer);}
+  }
+  for(const panel of document.querySelectorAll('[data-panel]')){
+    let run=[];
+    const flush=()=>{
+      if(run.length<2){run=[];return;}
+      const title=document.createElement('p');title.className='quick-title';title.textContent='Другие разделы';
+      const wrap=document.createElement('div');wrap.className='quick-grid';
+      run[0].before(title,wrap);
+      for(const el of run)wrap.append(el);
+      run=[];
+    };
+    for(const el of [...panel.children]){
+      if(el.classList&&el.classList.contains('network-entry'))run.push(el);else flush();
+    }
+    flush();
   }
 })();

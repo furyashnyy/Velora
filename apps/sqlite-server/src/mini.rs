@@ -30,6 +30,26 @@ enabled(&app)?;if !matches!(view.as_str(),"home"|"history"|"notifications"|"card
 pub(crate) async fn logout(State(app):State<App>,h:HeaderMap)->Api<Json<Value>> {
 core::telegram::logout(&app.db,bearer(&h)?).await?;ok()
 }
+pub(crate) async fn admin(State(app):State<App>,h:HeaderMap)->Api<Json<Value>> {
+    enabled(&app)?;
+    let token=bearer(&h)?;
+    if token.len()!=70 || !token.starts_with("vmini_") || !token[6..].bytes().all(|b|b.is_ascii_hexdigit()) {return Err(unauthorized());}
+    let hash=Sha256::digest(token.as_bytes()).to_vec();
+    let tid:Option<i64>=sqlx::query_scalar("SELECT l.telegram_id FROM mini_sessions s JOIN telegram_links l ON l.user_id=s.user_id WHERE s.token_hash=? AND s.expires_at>unixepoch()").bind(hash).fetch_optional(&app.db).await?;
+    let id=tid.ok_or_else(unauthorized)?;
+    if !owner::permitted(id){return Err(ApiError(StatusCode::FORBIDDEN,"forbidden"));}
+    throttle(&app,&format!("mini:admin:{id}"),30).await?;
+    let raw:String=sqlx::query_scalar("SELECT json_object('users',(SELECT count(*) FROM users),'sessions',(SELECT count(*) FROM sessions WHERE expires_at>unixepoch()),'institutions',(SELECT count(*) FROM institutions),'journals',(SELECT count(*) FROM journal))").fetch_one(&app.db).await?;
+    let Json(mut v)=json_text(&raw)?;
+    v["maintenance"]=core::maintenance::status(&app.db).await?;
+    v["admin"]=json!(true);
+    v["simulation"]=json!(true);
+    v["version"]=json!(env!("CARGO_PKG_VERSION"));
+    let now:String=sqlx::query_scalar("SELECT strftime('%Y-%m-%dT%H:%M:%SZ','now')").fetch_one(&app.db).await?;
+    v["as_of"]=json!(now);
+    tracing::info!(telegram_owner_id=id,action="mini_admin","owner read-only console");
+    Ok(Json(v))
+}
 pub(crate) async fn settings(State(app):State<App>,h:HeaderMap)->Api<Json<Value>> {
 limit(&app,&h,"mini:settings",30).await?;let mut v=core::telegram::settings(&app.db,&session_hash(&h)?).await?;v["configured"]=json!(launch_url(&app).is_some());Ok(Json(v))
 }

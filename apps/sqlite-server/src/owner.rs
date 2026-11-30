@@ -1,12 +1,15 @@
 use super::*;
-fn permitted(raw:&str,id:i64)->bool {
+pub(crate) fn permitted(id:i64)->bool {
+    let raw=std::env::var("TELEGRAM_OWNER_IDS").unwrap_or_default();
+    permitted_in(&raw,id)
+}
+fn permitted_in(raw:&str,id:i64)->bool {
     // Fail closed on malformed configuration. A Telegram username is never an authority.
     let ids:Option<Vec<i64>>=raw.split(',').map(|s|s.trim().parse::<i64>().ok().filter(|v|*v>0)).collect();
     ids.is_some_and(|ids|ids.contains(&id))
 }
 pub(crate) async fn console(app:&App,id:i64,cmd:&str)->Api<String>{
-    let allowed=std::env::var("TELEGRAM_OWNER_IDS").unwrap_or_default();
-    if !permitted(&allowed,id){return Ok("Команда недоступна.".into());}
+    if !permitted(id){return Ok("Команда недоступна.".into());}
     throttle(app,&format!("owner_status:{id}"),6).await?;
     if cmd=="/owner" {return Ok("Velora · Owner Console (только чтение)\n/owner_status — состояние платформы\n/owner_jobs — фоновые операции\n/owner_schema — состояние миграций\nФинансовые и системные изменения пока отключены.".into());}
     if cmd=="/owner_schema" {
@@ -27,4 +30,4 @@ pub(crate) async fn console(app:&App,id:i64,cmd:&str)->Api<String>{
     tracing::info!(telegram_owner_id=id,action="owner_status","owner read-only command");
     Ok(format!("SIMULATION · Velora {}\nБаза данных: доступна\nАккаунты: {}\nАктивные сессии: {}\nУчреждения: {}\nЗаписи журнала: {}",env!("CARGO_PKG_VERSION"),v["users"],v["sessions"],v["institutions"],v["journals"]))
 }
-#[cfg(test)] mod tests {use super::*;#[test] fn owner_allowlist(){assert!(permitted("12, 34",34));assert!(!permitted("12, broken",12));assert!(!permitted("",12));assert!(!permitted("12",13));assert!(!permitted("-12",-12));}}
+#[cfg(test)] mod tests {use super::*;#[test] fn owner_allowlist(){assert!(permitted_in("12, 34",34));assert!(!permitted_in("12, broken",12));assert!(!permitted_in("",12));assert!(!permitted_in("12",13));assert!(!permitted_in("-12",-12));}}

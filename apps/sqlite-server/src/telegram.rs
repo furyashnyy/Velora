@@ -23,6 +23,9 @@ fn private_message(update:&Value) -> Option<(i64,&str)> {
 async fn reply(app:&App,id:i64,text:&str) -> Api<String> {
     let mut words=text.split_whitespace(); let cmd=words.next().unwrap_or("");
     if matches!(cmd,"/owner"|"/owner_status"|"/owner_schema"|"/owner_jobs") { return owner::console(app,id,cmd).await; }
+    if cmd=="/start" || cmd=="/help" {
+        return Ok("Velora — симуляция банка.\n\nОстатки, операции и уведомления — на кнопках ниже.\nТолько вымышленные деньги, никаких реальных счетов.\n\nНикогда не отправляйте пароли и настоящие реквизиты.".into());
+    }
     if cmd=="/app" {
         return Ok(if mini::launch_url(app).is_some(){"Откройте Mini App кнопкой ниже. Сначала привяжите Telegram и включите доступ в профиле веб-банка. Только чтение, без переводов.".into()}else{"Mini App не настроен сервером.".into()});
     }
@@ -44,7 +47,36 @@ async fn reply(app:&App,id:i64,text:&str) -> Api<String> {
         if let Some(a)=v["accounts"].as_array(){for x in a {if let (Some(c),Some(n))=(x["currency"].as_str(),x["amount_minor"].as_str().and_then(|s|s.parse::<i128>().ok())){lines.push(format!("{}: {}{}.{:02}",c.trim_start_matches("SIM:"),if n<0{"−"}else{""},n.unsigned_abs()/100,n.unsigned_abs()%100));}}}
         return Ok(lines.join("\n"));
     }
-    Ok("Velora · финансовая симуляция.\n/balance — остатки\n/notifications — непрочитанные уведомления\n/link — привязка кодом из веб-банка\n/app — Mini App (если включён)\n/help — помощь\nНикогда не отправляйте пароли или настоящие реквизиты.".into())
+    Ok("Velora — симуляция банка.\n\n/balance — остатки\n/notifications — непрочитанные уведомления\n/link — привязка кодом из веб-банка\n/app — Mini App (если включён)\n/help — помощь\n\nНикогда не отправляйте пароли и настоящие реквизиты.".into())
+}
+fn menu_markup(app:&App,id:i64)->Value {
+    let mut rows=vec![
+        json!([{"text":"Баланс","callback_data":"v:balance"},{"text":"Уведомления","callback_data":"v:notifications"}]),
+        json!([{"text":"Помощь","callback_data":"v:help"}]),
+    ];
+    if let Some(url)=mini::launch_url(app){rows.push(json!([{"text":"Открыть Velora","web_app":{"url":url}}]));}
+    if owner::permitted(id){rows.push(json!([{"text":"Админ-панель","callback_data":"a:menu"}]));}
+    json!({"inline_keyboard":rows})
+}
+fn app_markup(app:&App)->Value {
+    match mini::launch_url(app){Some(url)=>json!({"inline_keyboard":[[{"text":"Открыть Velora","web_app":{"url":url}}]]}),None=>json!({"inline_keyboard":[]})}
+}
+fn callback_update(update:&Value)->Option<(i64,String,String)> {
+    let cb=update.get("callback_query")?;
+    let from=cb.get("from")?;
+    let id=from.get("id")?.as_i64()?;
+    if id<=0 || from.get("is_bot")?.as_bool()? {return None;}
+    let msg=cb.get("message")?;
+    let chat=msg.get("chat")?;
+    if chat.get("id")?.as_i64()? != id || chat.get("type")?.as_str()? != "private" {return None;}
+    let date=msg.get("date")?.as_u64()?;
+    let now=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+    if date>now.saturating_add(60) || now.saturating_sub(date)>600 {return None;}
+    let data=cb.get("data")?.as_str()?;
+    if data.is_empty() || data.len()>64 {return None;}
+    let cid=cb.get("id")?.as_str()?;
+    if cid.is_empty() || cid.len()>128 {return None;}
+    Some((id,data.to_owned(),cid.to_owned()))
 }
 // Only finite known error classes reach logs. Never include a reqwest URL or Telegram body.
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]
@@ -102,7 +134,7 @@ pub(crate) fn spawn(app:App) {
         tracing::info!("Telegram polling started");
         let mut offset=0i64;backoff=2;
         loop {
-            let response=bot_call(&client,&base,"getUpdates",json!({"offset":offset,"timeout":25,"limit":20,"allowed_updates":["message"]})).await;
+            let response=bot_call(&client,&base,"getUpdates",json!({"offset":offset,"timeout":25,"limit":20,"allowed_updates":["message","callback_query"]})).await;
             let updates=match response {
                 Ok(v) if v.is_array()=>v,
                 Err(BotFailure::Unauthorized)=>{tracing::error!("Telegram authorization rejected; worker stopped");return;},
@@ -114,6 +146,27 @@ pub(crate) fn spawn(app:App) {
                 if uid<offset {continue;}
                 offset=uid.saturating_add(1);
                 let Some((id,text))=private_message(update) else {continue;};
+                if let Some((id,data,cid))=callback_update(update) {
+                    let _=bot_call(&client,&base,"answerCallbackQuery",json!({"callback_query_id":cid})).await;
+                    let (answer,markup)=match data.as_str() {
+                        "v:balance"=>(reply(&app,id,"/balance").await.unwrap_or_else(|_|"Команда временно недоступна.".into()),menu_markup(&app,id)),
+                        "v:notifications"=>(reply(&app,id,"/notifications").await.unwrap_or_else(|_|"Команда временно недоступна.".into()),menu_markup(&app,id)),
+                        "v:help"=>(reply(&app,id,"/help").await.unwrap_or_else(|_|"Команда временно недоступна.".into()),menu_markup(&app,id)),
+                        "a:menu"=>(owner::console(&app,id,"/owner").await.unwrap_or_else(|_|"Команда недоступна.".into()),menu_markup(&app,id)),
+                        "a:status"=>(owner::console(&app,id,"/owner_status").await.unwrap_or_else(|_|"Команда недоступна.".into()),menu_markup(&app,id)),
+                        "a:jobs"=>(owner::console(&app,id,"/owner_jobs").await.unwrap_or_else(|_|"Команда недоступна.".into()),menu_markup(&app,id)),
+                        "a:schema"=>(owner::console(&app,id,"/owner_schema").await.unwrap_or_else(|_|"Команда недоступна.".into()),menu_markup(&app,id)),
+                        _=>("Кнопка устарела. Откройте /start.".into(),menu_markup(&app,id)),
+                    };
+                    let answer:String=answer.chars().take(4000).collect();
+                    let payload=json!({"chat_id":id,"text":answer,"protect_content":true,"reply_markup":markup});
+                    match bot_call(&client,&base,"sendMessage",payload).await {
+                        Ok(_)=>tracing::info!("Telegram reply delivered"),
+                        Err(e)=>tracing::warn!(?e,"Telegram reply not confirmed (no ambiguous resend)"),
+                    }
+                    tokio::time::sleep(Duration::from_millis(1100)).await;
+                    continue;
+                }
                 let Some(text)=normalized_command(text,&username) else {continue;};
                 let answer=match reply(&app,id,&text).await {
                     Ok(answer)=>answer,
@@ -122,9 +175,9 @@ pub(crate) fn spawn(app:App) {
                 // Bound messages by characters; no incoming text or user IDs are logged here.
                 let answer:String=answer.chars().take(4000).collect();
                 let mut payload=json!({"chat_id":id,"text":answer,"protect_content":true});
-                if text.split_whitespace().next()==Some("/app") {
-                    if let Some(url)=mini::launch_url(&app){payload["reply_markup"]=json!({"inline_keyboard":[[{"text":"Открыть Velora","web_app":{"url":url}}]]});}
-                }
+                let key=text.split_whitespace().next().unwrap_or("");
+                let markup=if matches!(key,"/start"|"/help"){Some(menu_markup(&app,id))}else if key=="/app"{Some(app_markup(&app))}else if key.starts_with("/owner"){Some(menu_markup(&app,id))}else{None};
+                if let Some(markup)=markup{payload["reply_markup"]=markup;}
                 match bot_call(&client,&base,"sendMessage",payload).await {
                     Ok(_)=>tracing::info!("Telegram reply delivered"),
                     Err(e)=>{tracing::warn!(?e,"Telegram reply not confirmed (no ambiguous resend)");if let BotFailure::RateLimit(n)=e{tokio::time::sleep(Duration::from_secs(n)).await;}}
@@ -135,7 +188,8 @@ pub(crate) fn spawn(app:App) {
     });
 }
 #[cfg(test)]
-mod tests {use super::*;#[test] fn rejects_groups_and_forged_sender(){let now=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();let mut v=json!({"message":{"chat":{"id":12,"type":"private"},"from":{"id":12,"is_bot":false},"date":now,"text":"/help"}});assert_eq!(private_message(&v),Some((12,"/help")));v["message"]["from"]["id"]=json!(13);assert!(private_message(&v).is_none());v["message"]["from"]["id"]=json!(12);v["message"]["chat"]["type"]=json!("group");assert!(private_message(&v).is_none());}}
+mod tests {use super::*;#[test] fn rejects_groups_and_forged_sender(){let now=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();let mut v=json!({"message":{"chat":{"id":12,"type":"private"},"from":{"id":12,"is_bot":false},"date":now,"text":"/help"}});assert_eq!(private_message(&v),Some((12,"/help")));v["message"]["from"]["id"]=json!(13);assert!(private_message(&v).is_none());v["message"]["from"]["id"]=json!(12);v["message"]["chat"]["type"]=json!("group");assert!(private_message(&v).is_none());}
+#[test] fn rejects_foreign_callbacks(){let now=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();let mut v=json!({"callback_query":{"id":"cb-1","from":{"id":12,"is_bot":false},"message":{"chat":{"id":12,"type":"private"},"date":now},"data":"v:balance"}});assert!(callback_update(&v).is_some());v["callback_query"]["from"]["id"]=json!(13);assert!(callback_update(&v).is_none());v["callback_query"]["from"]["id"]=json!(12);v["callback_query"]["message"]["chat"]["type"]=json!("group");assert!(callback_update(&v).is_none());v["callback_query"]["message"]["chat"]["type"]=json!("private");v["callback_query"]["data"]=json!("x".repeat(65));assert!(callback_update(&v).is_none());}}
 
 #[cfg(test)]
 mod transport_tests {

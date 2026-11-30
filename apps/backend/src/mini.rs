@@ -68,6 +68,20 @@ fn mini_hash(h:&HeaderMap)->Api<Vec<u8>>{
     let t=h.get(header::AUTHORIZATION).and_then(|v|v.to_str().ok()).and_then(|s|s.strip_prefix("Bearer ")).filter(|s|s.strip_prefix("vmini_").is_some_and(|r|r.len()==64&&r.bytes().all(|b|b.is_ascii_hexdigit()))).ok_or_else(unauthorized)?;
     Ok(hash_token(t))
 }
+pub(crate) async fn admin(State(app):State<App>,h:HeaderMap)->Api<Json<Value>>{
+    enabled(&app)?;
+    let tid:Option<i64>=sqlx::query_scalar("SELECT l.telegram_id FROM mini_sessions s JOIN telegram_links l ON l.user_id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now()").bind(mini_hash(&h)?).fetch_optional(&app.db).await?;
+    let id=tid.ok_or_else(unauthorized)?;
+    if !owner::permitted(id){return Err(ApiError(StatusCode::FORBIDDEN,"forbidden"));}
+    throttle(&app,&format!("mini:admin:{id}"),30).await?;
+    let mut v:Value=sqlx::query_scalar("SELECT jsonb_build_object('users',(SELECT count(*) FROM users),'sessions',(SELECT count(*) FROM sessions WHERE expires_at>now()),'institutions',(SELECT count(*) FROM institutions),'journals',(SELECT count(*) FROM journal))").fetch_one(&app.db).await?;
+    v["maintenance"]=sqlx::query_scalar("SELECT maintenance_status()").fetch_one(&app.db).await?;
+    v["admin"]=json!(true);v["simulation"]=json!(true);v["version"]=json!(env!("CARGO_PKG_VERSION"));
+    let now:String=sqlx::query_scalar("SELECT to_char(now() AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')").fetch_one(&app.db).await?;
+    v["as_of"]=json!(now);
+    tracing::info!(telegram_owner_id=id,action="mini_admin","owner read-only console");
+    Ok(Json(v))
+}
 pub(crate) async fn read(State(app):State<App>,Path(view):Path<String>,h:HeaderMap)->Api<Json<Value>>{
     enabled(&app)?;
     if !matches!(view.as_str(),"home"|"history"|"notifications"|"cards"){return Err(bad("mini_invalid"));}
