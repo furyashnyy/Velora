@@ -1,0 +1,34 @@
+use super::*;
+use axum::extract::Path;
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Change { expected_id:Option<Uuid> }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Invoice { amount_minor:String,description:String }
+
+
+pub(crate) async fn status(State(app):State<App>,Path(t):Path<Uuid>,h:HeaderMap)->Api<Json<Value>> {
+Ok(Json(core::devices::status(&app.db,&session_hash(&h)?,t).await?))
+}
+pub(crate) async fn issue(State(app):State<App>,Path(t):Path<Uuid>,h:HeaderMap,Json(b):Json<Change>)->Api<Json<Value>> {
+Ok(Json(core::devices::manage(&app.db,&session_hash(&h)?,t,b.expected_id,true).await?))
+}
+pub(crate) async fn revoke(State(app):State<App>,Path(t):Path<Uuid>,h:HeaderMap,Json(b):Json<Change>)->Api<Json<Value>> {
+Ok(Json(core::devices::manage(&app.db,&session_hash(&h)?,t,b.expected_id,false).await?))
+}
+pub(crate) async fn info(State(app):State<App>,h:HeaderMap)->Api<Json<Value>> {
+Ok(Json(core::devices::command(&app.db,bearer(&h)?,"info",None,None,None,None).await?))
+}
+pub(crate) async fn list(State(app):State<App>,h:HeaderMap)->Api<Json<Value>> {
+Ok(Json(core::devices::command(&app.db,bearer(&h)?,"list",None,None,None,None).await?))
+}
+pub(crate) async fn detail(State(app):State<App>,Path(p):Path<Uuid>,h:HeaderMap)->Api<Json<Value>> {
+Ok(Json(core::devices::command(&app.db,bearer(&h)?,"detail",None,Some(p),None,None).await?))
+}
+pub(crate) async fn create(State(app):State<App>,h:HeaderMap,Json(b):Json<Invoice>)->Api<Json<Value>> {
+Ok(Json(core::devices::command(&app.db,bearer(&h)?,"create",Some(idem(&h)?),None,Some(amount(&b.amount_minor)?),Some(&b.description)).await?))
+}
+pub(crate) async fn step(State(app):State<App>,Path((p,act)):Path<(Uuid,String)>,h:HeaderMap)->Api<Json<Value>> {
+if !matches!(act.as_str(),"capture"|"cancel"){return Err(bad("invalid_action"));}Ok(Json(core::devices::command(&app.db,bearer(&h)?,&act,None,Some(p),None,None).await?))
+}

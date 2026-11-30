@@ -1,0 +1,1 @@
+SELECT json_object('items',json(COALESCE((SELECT json_group_array(json_object('id',id,'version',version,'kind',kind,'label',label,'days',days,'rate_bps',rate_bps,'min_minor',CAST(min_minor AS TEXT),'max_minor',CAST(max_minor AS TEXT))) FROM (SELECT * FROM retail_terms WHERE active=1 ORDER BY kind,days)x),'[]')),'currency','SIM:VLR')

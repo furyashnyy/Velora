@@ -1,0 +1,1 @@
+SELECT json_object('linked_id',(SELECT CAST(telegram_id AS TEXT) FROM telegram_links WHERE user_id=?1),'pending_id',(SELECT CAST(claimed_id AS TEXT) FROM telegram_challenges WHERE user_id=?1 AND expires_at>unixepoch()),'pending',json(CASE WHEN EXISTS(SELECT 1 FROM telegram_challenges WHERE user_id=?1 AND expires_at>unixepoch()) THEN 'true' ELSE 'false' END))

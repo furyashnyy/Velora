@@ -1,0 +1,1 @@
+SELECT json_object('simulation',json('true'),'items',json(COALESCE(json_group_array(json_object('id',id,'bank',book,'currency',currency,'balance_minor',CAST(balance AS TEXT))),'[]'))) FROM (SELECT * FROM account_balances WHERE owner_id=?1 ORDER BY book,currency LIMIT 100)

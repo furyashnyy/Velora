@@ -1,0 +1,1 @@
+SELECT json_object('items',json(COALESCE((SELECT json_group_array(json_object('id',id,'label',label,'price_minor',CAST(price AS TEXT),'version',version,'stock',CAST(stock AS TEXT))) FROM (SELECT * FROM available_shop_products ORDER BY price)x),'[]')),'currency','SIM:VLR','seller','Luma Market (NPC)')

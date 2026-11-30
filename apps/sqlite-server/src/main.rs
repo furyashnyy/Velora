@@ -1,0 +1,240 @@
+mod mfa;
+mod mini;
+mod workspace;
+mod planning;
+mod maintenance;
+mod reports;
+mod extensions;
+mod atm;
+mod owner;
+mod access;
+mod devices;
+mod engagement;
+mod telegram;
+mod investments;
+mod support;
+mod management;
+mod monetary;
+mod economy;
+mod fx;
+mod regulation;
+mod companies;
+mod products;
+mod network;
+use axum::{Router, Json, extract::{State, Request}, http::{HeaderMap, StatusCode, header}, middleware::{self, Next}, response::{IntoResponse, Response, Html}, routing::{get, post}};
+use serde::Deserialize;
+use serde_json::{Value,json};
+use sha2::{Digest,Sha256};
+use sqlx::{SqlitePool,Sqlite,Transaction};
+use std::{sync::Arc,time::Duration,path::Path};
+use tokio::sync::Semaphore;
+use uuid::Uuid;
+use velora_money::parse_amount;
+use velora_sqlite_core as core;
+#[derive(Clone)]
+struct App { db:SqlitePool,hosts:Arc<Vec<String>>,password_slots:Arc<Semaphore>,bank_host:Option<String>,landing_host:Option<String>,mfa_key:Option<[u8;32]> }
+#[derive(Debug)]struct ApiError(StatusCode,&'static str);
+type Api<T>=Result<T,ApiError>;
+impl IntoResponse for ApiError {fn into_response(self)->Response{(self.0,Json(json!({"error":self.1}))).into_response()}}
+impl From<sqlx::Error> for ApiError {fn from(_:sqlx::Error)->Self{tracing::error!("database operation failed");Self(StatusCode::INTERNAL_SERVER_ERROR,"database_error")}}
+impl From<core::Error> for ApiError {fn from(e:core::Error)->Self{use core::Error::*;match e{
+Db(_)|Migration(_)=>Self(StatusCode::INTERNAL_SERVER_ERROR,"database_error"),Invalid=>bad("invalid_action"),Unauthorized=>unauthorized(),UsernameUnavailable=>conflict("username_unavailable"),LicenseUnavailable=>conflict("license_unavailable"),InsufficientFunds=>conflict("insufficient_funds"),AccountNotFound=>Self(StatusCode::NOT_FOUND,"account_not_found"),RecipientUnavailable=>bad("recipient_unavailable"),IdempotencyConflict=>conflict("idempotency_conflict"),NotFound=>Self(StatusCode::NOT_FOUND,"not_found"),Limit=>conflict("limit"),RateLimited=>Self(StatusCode::TOO_MANY_REQUESTS,"rate_limited"),Duplicate=>conflict("already_exists"),MfaRequired=>Self(StatusCode::FORBIDDEN,"mfa_required"),MfaInvalid=>Self(StatusCode::FORBIDDEN,"mfa_invalid"),MfaUnavailable=>Self(StatusCode::SERVICE_UNAVAILABLE,"mfa_unavailable"),PasswordIncorrect=>Self(StatusCode::FORBIDDEN,"password_incorrect"),MfaStateChanged=>conflict("mfa_state_changed"),CurrentSession=>conflict("current_session"),MiniNotLinked=>conflict("mini_not_linked"),MiniNotEnabled=>Self(StatusCode::FORBIDDEN,"mini_not_enabled"),MiniReplay=>conflict("mini_replay"),ScopeDenied=>Self(StatusCode::FORBIDDEN,"forbidden"),Final=>conflict("state_changed"),InsufficientBankReserves=>conflict("insufficient_bank_reserves"),TariffChanged=>conflict("tariff_changed"),CardVersionChanged=>conflict("card_version_changed"),CardUnavailable=>conflict("card_unavailable"),CredentialChanged=>conflict("credential_changed"),AtmStock=>conflict("atm_stock"),AtmCapacity=>conflict("atm_capacity"),InsufficientCash=>conflict("insufficient_cash")}}}
+fn bad(c:&'static str)->ApiError{ApiError(StatusCode::BAD_REQUEST,c)}
+fn unauthorized()->ApiError{ApiError(StatusCode::UNAUTHORIZED,"unauthorized")}
+fn conflict(c:&'static str)->ApiError{ApiError(StatusCode::CONFLICT,c)}
+fn ok()->Api<Json<Value>>{Ok(Json(json!({"ok":true})))}
+fn bearer(h:&HeaderMap)->Api<&str>{h.get(header::AUTHORIZATION).and_then(|v|v.to_str().ok()).and_then(|s|s.strip_prefix("Bearer ")).ok_or_else(unauthorized)}
+fn session_hash(h:&HeaderMap)->Api<Vec<u8>>{let s=bearer(h)?;if s.len()!=64||!s.bytes().all(|b|b.is_ascii_hexdigit()){return Err(unauthorized());}Ok(Sha256::digest(s.as_bytes()).to_vec())}
+fn idem(h:&HeaderMap)->Api<Uuid>{h.get("idempotency-key").and_then(|v|v.to_str().ok()).and_then(|s|Uuid::parse_str(s).ok()).ok_or_else(||bad("idempotency_key_required"))}
+fn amount(s:&str)->Api<i64>{parse_amount(s).ok_or_else(||bad("invalid_amount"))}
+fn optional_amount(s:Option<&str>)->Api<Option<i64>>{s.map(amount).transpose()}
+fn required<T>(x:Option<T>)->Api<T>{x.ok_or_else(||bad("invalid_action"))}
+fn integer(v:&Value,k:&str)->Api<i64>{required(v[k].as_i64())}
+fn string<'a>(v:&'a Value,k:&str)->Api<&'a str>{required(v[k].as_str())}
+fn uuid_field(v:&Value,k:&str)->Api<Uuid>{Uuid::parse_str(string(v,k)?).map_err(|_|bad("invalid_action"))}
+fn decision(s:&str)->Api<bool>{match s{"approve"=>Ok(true),"reject"=>Ok(false),_=>Err(bad("invalid_decision"))}}
+fn json_text(s:&str)->Api<Json<Value>>{serde_json::from_str(s).map(Json).map_err(|_|ApiError(StatusCode::INTERNAL_SERVER_ERROR,"database_error"))}
+fn merge(target:&mut Value,source:Value)->Api<()>{let t=target.as_object_mut().ok_or_else(||bad("invalid_projection"))?;let s=source.as_object().ok_or_else(||bad("invalid_projection"))?;for(k,v)in s{t.insert(k.clone(),v.clone());}Ok(())}
+fn password_permit(app:&App)->Api<tokio::sync::OwnedSemaphorePermit>{app.password_slots.clone().try_acquire_owned().map_err(|_|ApiError(StatusCode::TOO_MANY_REQUESTS,"busy"))}
+async fn actor_tx(tx:&mut Transaction<'_,Sqlite>,t:&[u8])->Api<String>{sqlx::query_scalar("SELECT user_id FROM sessions WHERE token_hash=? AND expires_at>unixepoch()").bind(t).fetch_optional(&mut **tx).await?.ok_or_else(unauthorized)}
+async fn actor(app:&App,h:&HeaderMap)->Api<String>{let t=session_hash(h)?;let mut tx=app.db.begin().await?;let u=actor_tx(&mut tx,&t).await?;tx.commit().await?;Ok(u)}
+async fn throttle(app:&App,key:&str,max:i64)->Api<()>{if !core::security::throttle(&app.db,key,max).await?{return Err(ApiError(StatusCode::TOO_MANY_REQUESTS,"rate_limited"));}Ok(())}
+async fn limit(app:&App,h:&HeaderMap,key:&str,max:i64)->Api<()>{let u=actor(app,h).await?;throttle(app,&format!("{key}:{u}"),max).await}
+#[derive(Deserialize)]#[serde(deny_unknown_fields)]struct Credentials{username:String,password:String}
+#[derive(Deserialize)]#[serde(deny_unknown_fields)]struct LoginCredentials{username:String,password:String,code:Option<String>}
+#[derive(Deserialize)]#[serde(deny_unknown_fields)]struct Transfer{from_id:Uuid,to_id:Uuid,amount_minor:String}
+async fn register(State(app):State<App>,Json(c):Json<Credentials>)->Api<Json<Value>>{let _p=password_permit(&app)?;Ok(Json(core::auth::register_user(&app.db,&c.username,c.password).await?))}
+async fn login(State(app):State<App>,Json(c):Json<LoginCredentials>)->Api<Json<Value>>{let _p=password_permit(&app)?;Ok(Json(core::auth::login(&app.db,app.mfa_key.as_ref(),&c.username,c.password,c.code.as_deref()).await?))}
+async fn logout(State(app):State<App>,h:HeaderMap)->Api<Json<Value>>{if !core::logout(&app.db,&session_hash(&h)?).await?{return Err(unauthorized());}ok()}
+async fn me(State(app):State<App>,h:HeaderMap)->Api<Json<Value>>{Ok(Json(core::reads::accounts(&app.db,&session_hash(&h)?).await?))}
+async fn history(State(app):State<App>,h:HeaderMap)->Api<Json<Value>>{Ok(Json(core::reads::history(&app.db,&session_hash(&h)?).await?))}
+async fn catalog(State(app):State<App>)->Api<Json<Value>>{Ok(Json(core::reads::catalog(&app.db).await?))}
+async fn transfer(State(app):State<App>,h:HeaderMap,Json(t):Json<Transfer>)->Api<Json<Value>>{limit(&app,&h,"transfer",60).await?;if t.from_id==t.to_id{return Err(bad("same_account"));}let v=core::transfer(&app.db,&session_hash(&h)?,idem(&h)?,t.from_id,t.to_id,amount(&t.amount_minor)?).await?;Ok(Json(json!({"id":v.id,"status":"settled","replayed":v.replayed})))}
+async fn health(State(app): State<App>) -> StatusCode { if sqlx::query_scalar::<_,i32>("SELECT 1").fetch_one(&app.db).await.is_ok() { StatusCode::OK } else { StatusCode::SERVICE_UNAVAILABLE } }
+fn bank_html(app: &App) -> String {
+    let html=include_str!("../../web/bank.html");
+    match &app.landing_host { Some(host)=>html.replace("href=\"/\"",&format!("href=\"https://{host}/\"")), None=>html.to_owned() }
+}
+async fn landing(State(app): State<App>, headers: HeaderMap) -> Html<String> {
+    let host=headers.get(header::HOST).and_then(|v|v.to_str().ok()).unwrap_or("").to_ascii_lowercase();
+    if app.bank_host.as_deref()==Some(host.as_str()) { return Html(bank_html(&app)); }
+    let html=include_str!("../../web/landing.html");
+    Html(match &app.bank_host { Some(host)=>html.replace("href=\"/bank\"",&format!("href=\"https://{host}/bank\"")), None=>html.to_owned() })
+}
+async fn bank(State(app): State<App>) -> Html<String> { Html(bank_html(&app)) }
+async fn terminal_page() -> Html<&'static str> { Html(include_str!("../../web/terminal.html")) }
+async fn terminal_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/terminal.js")) }
+async fn css() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/css; charset=utf-8")],include_str!("../../web/style.css")) }
+async fn extensions_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/extensions.js")) }
+async fn atm_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/atm.js")) }
+async fn access_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/access.js")) }
+async fn js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/bank.js")) }
+async fn product_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/products.js")) }
+async fn regulation_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/regulation.js")) }
+async fn investments_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/investments.js")) }
+async fn developers() -> Html<&'static str> { Html(include_str!("../../web/developers.html")) }
+async fn openapi() -> impl IntoResponse { ([(header::CONTENT_TYPE,"application/json; charset=utf-8")],include_str!("../../web/openapi.json")) }
+async fn engagement_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/engagement.js")) }
+async fn support_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/support.js")) }
+async fn management_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/management.js")) }
+async fn monetary_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/monetary.js")) }
+async fn economy_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/economy.js")) }
+async fn fx_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/fx.js")) }
+async fn network_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/network.js")) }
+async fn policy(State(app): State<App>, req: Request, next: Next) -> Response {
+    let host=req.headers().get(header::HOST).and_then(|v|v.to_str().ok()).unwrap_or("").to_ascii_lowercase();
+    if req.uri().path()!="/healthz" && !app.hosts.contains(&host) { return StatusCode::MISDIRECTED_REQUEST.into_response(); }
+    let is_mini=req.uri().path()=="/mini";
+    let request_id=Uuid::new_v4().to_string();
+    let started=std::time::Instant::now();
+    let method=req.method().clone();
+    let mut res=next.run(req).await;
+    if res.status().is_server_error() {
+        tracing::warn!(request_id=%request_id,method=%method,status=res.status().as_u16(),elapsed_ms=started.elapsed().as_millis() as u64,"HTTP server error");
+    }
+    if let Ok(value)=axum::http::HeaderValue::from_str(&request_id){res.headers_mut().insert("x-request-id",value);}
+    let h=res.headers_mut();
+    for (name,value) in [("cache-control","no-store"),("x-content-type-options","nosniff"),("referrer-policy","no-referrer"),("x-frame-options","DENY"),("content-security-policy","default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"),("permissions-policy","camera=(), microphone=(), geolocation=()")]{ h.insert(axum::http::HeaderName::from_static(name),axum::http::HeaderValue::from_static(value)); }
+    if is_mini {
+        // Telegram Web embeds the Mini App. Other pages and APIs stay frame-denied.
+        h.remove("x-frame-options");
+        h.insert(header::CONTENT_SECURITY_POLICY,axum::http::HeaderValue::from_static("default-src 'none'; script-src 'self' https://telegram.org/js/telegram-web-app.js; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors https://web.telegram.org; form-action 'none'"));
+    }
+    res
+}
+fn healthcheck() -> bool {
+    use std::io::{Read,Write};
+    let Ok(mut s)=std::net::TcpStream::connect_timeout(&"127.0.0.1:8080".parse().unwrap(),Duration::from_secs(2)) else {return false};
+    let _=s.set_read_timeout(Some(Duration::from_secs(3)));
+    if s.write_all(b"GET /healthz HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n").is_err(){return false;}
+    let mut response=String::new(); s.read_to_string(&mut response).is_ok() && response.starts_with("HTTP/1.1 200")
+}
+fn bounded_env(key:&str,default:u32,min:u32,max:u32)->Result<u32,Box<dyn std::error::Error>> {
+    match std::env::var(key) {
+        Ok(raw)=>raw.parse::<u32>().ok().filter(|v|(*v>=min)&&(*v<=max)).ok_or_else(||format!("invalid {key}").into()),
+        Err(std::env::VarError::NotPresent)=>Ok(default),
+        Err(_)=>Err(format!("invalid {key}").into()),
+    }
+}
+#[tokio::main]
+async fn main()->Result<(),Box<dyn std::error::Error>>{
+ if std::env::args().nth(1).as_deref()==Some("--healthcheck"){std::process::exit(if healthcheck(){0}else{1});}
+ tracing_subscriber::fmt::init();
+ if std::env::args().nth(1).as_deref()==Some("--version"){println!("velora-server SQLite candidate {}",env!("CARGO_PKG_VERSION"));return Ok(());}
+ let raw=std::env::var("SQLITE_PATH")?;let path=Path::new(&raw);if !path.is_absolute()||path.file_name().is_none(){return Err("SQLITE_PATH must be an absolute file path".into());}
+ let env=std::env::var("APP_ENV")?;if env!="development"{return Err("SQLite candidate only: APP_ENV=development required until live parity is verified".into());}
+ if std::env::var_os("DATABASE_URL").is_some()||std::env::var_os("MIGRATION_DATABASE_URL").is_some(){return Err("Do not supply PostgreSQL URLs to SQLite candidate".into());}
+ let parent=path.parent().ok_or("invalid SQLite path")?;
+ if !parent.is_dir(){return Err("create private SQLite parent directory first".into());}
+ #[cfg(unix)] {use std::os::unix::fs::PermissionsExt;if std::fs::metadata(parent)?.permissions().mode()&0o077!=0{return Err("SQLite directory must be private (0700)".into());}}
+ let init=std::env::args().nth(1).as_deref()==Some("--init");
+ if init==path.exists(){return Err(if init{"refusing to initialize existing SQLite file"}else{"SQLite file missing: run --init explicitly"}.into());}
+ if std::fs::symlink_metadata(parent)?.file_type().is_symlink(){return Err("SQLite directory cannot be a symlink".into());}
+ if init {
+   let mut o=std::fs::OpenOptions::new();o.write(true).create_new(true);
+   #[cfg(unix)] {use std::os::unix::fs::OpenOptionsExt;o.mode(0o600);}
+   o.open(path)?;
+ } else {let m=std::fs::symlink_metadata(path)?;if !m.is_file()||m.len()==0{return Err("not an initialized SQLite database".into());}
+   #[cfg(unix)] {use std::os::unix::fs::PermissionsExt;if m.permissions().mode()&0o077!=0{return Err("SQLite file must be private (0600)".into());}}
+ }
+ let db=if init{core::open(path).await}else{core::open_existing(path).await}.map_err(|_|"SQLite initialization or migration failed")?;
+ if init{db.close().await;return Ok(());}
+    let hosts:Vec<String>=std::env::var("ALLOWED_HOSTS")?.split(',').map(|s|s.trim().to_ascii_lowercase()).filter(|s|!s.is_empty()).collect();
+    if hosts.is_empty() || hosts.iter().any(|s|!s.bytes().all(|b|b.is_ascii_alphanumeric() || matches!(b,b'.'|b'-'|b':'))) { return Err("invalid ALLOWED_HOSTS".into()); }
+    let optional_host=|key: &str| -> Result<Option<String>,Box<dyn std::error::Error>> {
+        let host=std::env::var(key).unwrap_or_default().trim().to_ascii_lowercase();
+        if host.is_empty() { return Ok(None); }
+        if !hosts.contains(&host) { return Err(format!("{key} not in ALLOWED_HOSTS").into()); }
+        Ok(Some(host))
+    };
+    let bank_host=optional_host("BANK_HOST")?;
+    let landing_host=optional_host("LANDING_HOST")?;
+    if bank_host.is_some()!=landing_host.is_some() || (bank_host.is_some() && bank_host==landing_host) {return Err("configure two distinct hosts or neither".into());}
+let password_slots=bounded_env("VELORA_PASSWORD_SLOTS",1,1,8)?;
+ let app=App{db,hosts:Arc::new(hosts),password_slots:Arc::new(Semaphore::new(password_slots as usize)),bank_host,landing_host,mfa_key:mfa::configured_key()?};
+ telegram::spawn(app.clone());maintenance::spawn(app.db.clone());
+    let router=Router::new()
+    .route("/assets/mfa.js",get(mfa::js))
+    .route("/api/v1/security/mfa",get(mfa::status))
+    .route("/api/v1/security/mfa/begin",post(mfa::begin))
+    .route("/api/v1/security/mfa/confirm",post(mfa::confirm))
+    .route("/api/v1/security/mfa/cancel",post(mfa::cancel))
+    .route("/api/v1/security/mfa/change",post(mfa::change))
+    .route("/mini",get(mini::page))
+    .route("/assets/mini.js",get(mini::js))
+    .route("/assets/mini.css",get(mini::css))
+    .route("/api/v1/mini/exchange",post(mini::exchange))
+    .route("/api/v1/mini/view/{view}",get(mini::read))
+    .route("/api/v1/mini/logout",post(mini::logout))
+    .route("/api/v1/telegram/mini",get(mini::settings).post(mini::consent))
+    .route("/api/v1/workspace",get(workspace::snapshot))
+    .route("/api/v1/workspace/{action}",post(workspace::change))
+    .route("/api/v1/receipts/{journal}/{account}",get(workspace::receipt))
+    .route("/api/v1/requests/{id}",get(workspace::request_detail))
+    .route("/assets/workspace.js",get(workspace::js))
+    .route("/api/v1/planning",get(planning::snapshot))
+    .route("/api/v1/planning/export",get(planning::export))
+    .route("/api/v1/planning/categories",get(planning::categories))
+    .route("/api/v1/planning/recipient/{id}",get(planning::recipient))
+    .route("/api/v1/planning/notes",post(planning::notes))
+    .route("/api/v1/planning/{action}",post(planning::change))
+    .route("/assets/planning.js",get(planning::js))
+    .route("/api/v1/reports/history",get(reports::history))
+    .route("/api/v1/reports/summary",get(reports::summary))
+    .route("/api/v1/reports/export",get(reports::export))
+    .route("/assets/reports.js",get(reports::js))
+    .route("/assets/extensions.js",get(extensions_js))
+    .route("/api/v1/extensions",get(extensions::snapshot))
+    .route("/api/v1/extensions/{action}",post(extensions::change))
+    .route("/assets/access.js",get(access_js))
+    .route("/assets/atm.js",get(atm_js))
+    .route("/atm",get(bank))
+    .route("/api/v1/atm",get(atm::snapshot))
+    .route("/api/v1/history/export",get(atm::statement))
+    .route("/api/v1/atm/movements",post(atm::movement))
+    .route("/api/v1/security/password",post(access::change_password))
+    .route("/api/v1/security/sessions",get(access::sessions))
+    .route("/api/v1/security/sessions/revoke-others",post(access::revoke_others))
+    .route("/api/v1/security/sessions/{id}/revoke",post(access::revoke))
+    .route("/api/v1/developer/keys",get(access::keys).post(access::issue))
+    .route("/api/v1/developer/keys/{id}/revoke",post(access::revoke_key))
+    .route("/api/v1/developer/accounts",get(access::accounts))
+    .route("/api/v1/developer/history",get(access::history)).route("/terminal",get(terminal_page)).route("/assets/terminal.js",get(terminal_js)).route("/api/v1/network/terminals/{id}/credential",get(devices::status).post(devices::issue)).route("/api/v1/network/terminals/{id}/credential/revoke",post(devices::revoke)).route("/api/v1/device/info",get(devices::info)).route("/api/v1/device/payments",get(devices::list).post(devices::create)).route("/api/v1/device/payments/{id}",get(devices::detail)).route("/api/v1/device/payments/{id}/{action}",post(devices::step)).route("/",get(landing)).route("/bank",get(bank)).route("/assets/style.css",get(css)).route("/assets/bank.js",get(js)).route("/healthz",get(health)).route("/api/v1/catalog",get(catalog)).route("/api/v1/auth/register",post(register)).route("/api/v1/auth/login",post(login)).route("/api/v1/auth/logout",post(logout)).route("/api/v1/me",get(me)).route("/api/v1/history",get(history)).route("/api/v1/transfers",post(transfer)).route("/api/v1/companies",get(companies::list).post(companies::establish)).route("/api/v1/companies/quote",get(companies::quote)).route("/assets/products.js",get(product_js)).route("/api/v1/cards",get(products::cards).post(products::issue)).route("/api/v1/cards/{id}/status",post(products::card_change)).route("/api/v1/companies/{id}/movements",get(products::company_history).post(products::company_move)).route("/api/v1/licenses",get(products::licenses)).route("/api/v1/bank-applications",get(products::bank_list).post(products::bank_submit)).route("/api/v1/bank-applications/quote",get(products::bank_quote)).route("/api/v1/bank-applications/{id}/cancel",post(products::bank_cancel)).route("/assets/network.js",get(network_js)).route("/api/v1/network/quote",get(network::quote)).route("/api/v1/network/merchants",get(network::merchants).post(network::register)).route("/api/v1/network/terminals",post(network::terminal)).route("/api/v1/network/payments",get(network::list).post(network::create)).route("/api/v1/network/payments/{id}",get(network::detail)).route("/api/v1/network/payments/{id}/authorize",post(network::authorize)).route("/api/v1/network/payments/{id}/{action}",post(network::transition)).route("/assets/regulation.js",get(regulation_js)).route("/api/v1/permissions",get(regulation::permissions)).route("/api/v1/regulator/applications",get(regulation::queue)).route("/api/v1/regulator/applications/{id}/decision",post(regulation::decide)).route("/api/v1/banks",get(regulation::banks)).route("/api/v1/progression",get(regulation::progression).post(regulation::claim)).route("/api/v1/accounts",post(regulation::open)).route("/api/v1/settlements",post(regulation::settle)).route("/assets/fx.js",get(fx_js)).route("/api/v1/fx/markets",get(fx::markets)).route("/api/v1/fx/markets/{market}",get(fx::book)).route("/api/v1/fx/benchmarks",get(fx::benchmarks)).route("/api/v1/fx/markets/{market}/candles",get(fx::candles)).route("/api/v1/fx/wallets",post(fx::open)).route("/api/v1/fx/orders",get(fx::orders).post(fx::place)).route("/api/v1/fx/orders/{id}/cancel",post(fx::cancel)).route("/assets/economy.js",get(economy_js)).route("/api/v1/retail/terms",get(economy::terms)).route("/api/v1/retail/contracts",get(economy::contracts).post(economy::open)).route("/api/v1/retail/contracts/{id}/close",post(economy::close)).route("/api/v1/retail/contracts/{id}/repay",post(economy::repay)).route("/api/v1/retail/repayments",get(economy::repayments)).route("/api/v1/shop/products",get(economy::shop)).route("/api/v1/shop/purchases",get(economy::purchases).post(economy::buy)).route("/api/v1/jobs",get(economy::jobs).post(economy::create_job)).route("/api/v1/jobs/{id}/{action}",post(economy::job_action)).route("/assets/monetary.js",get(monetary_js)).route("/api/v1/central-banks",get(monetary::list)).route("/api/v1/central-banks/{cb}",get(monetary::detail)).route("/api/v1/central-banks/{cb}/governance",get(monetary::governance).post(monetary::submit)).route("/api/v1/central-banks/{cb}/proposals/{id}/decision",post(monetary::decide)).route("/assets/management.js",get(management_js)).route("/api/v1/managed-banks",get(management::list)).route("/api/v1/managed-banks/{bank}",get(management::detail)).route("/api/v1/managed-banks/{bank}/{action}",post(management::change)).route("/assets/investments.js",get(investments_js)).route("/assets/support.js",get(support_js)).route("/api/v1/investments",get(investments::snapshot)).route("/api/v1/investments/{action}",post(investments::change)).route("/api/v1/support",get(support::snapshot)).route("/api/v1/support/tickets/{id}",get(support::detail)).route("/api/v1/support/actions/{action}",post(support::change)).route("/developers",get(developers)).route("/developers/openapi.json",get(openapi)).route("/assets/engagement.js",get(engagement_js)).route("/api/v1/notifications",get(engagement::inbox)).route("/api/v1/notifications/read",post(engagement::mark)).route("/api/v1/loyalty",get(engagement::loyalty)).route("/api/v1/loyalty/{id}/claim",post(engagement::claim)).route("/api/v1/telegram",get(telegram::status)).route("/api/v1/telegram/begin",post(telegram::begin)).route("/api/v1/telegram/confirm",post(telegram::confirm)).route("/api/v1/telegram/unlink",post(telegram::unlink)).layer(axum::extract::DefaultBodyLimit::max(16*1024)).layer(middleware::from_fn_with_state(app.clone(),policy)).with_state(app);
+    let listener=tokio::net::TcpListener::bind(std::env::var("APP_BIND").unwrap_or_else(|_|"127.0.0.1:8080".into())).await?;
+    tracing::info!("Velora simulation listening");
+    axum::serve(listener,router).with_graceful_shutdown(shutdown_signal()).await?;
+    Ok(())
+}
+
+async fn shutdown_signal() {
+    #[cfg(unix)]
+    {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut term)=>{tokio::select!{ _=tokio::signal::ctrl_c()=>{}, _=term.recv()=>{} }}
+            Err(_)=>{let _=tokio::signal::ctrl_c().await;}
+        }
+    }
+    #[cfg(not(unix))]
+    {let _=tokio::signal::ctrl_c().await;}
+    tracing::info!("Shutdown requested; draining HTTP requests");
+}

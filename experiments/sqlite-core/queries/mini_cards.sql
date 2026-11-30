@@ -1,0 +1,1 @@
+SELECT json_object('items',json((SELECT json_group_array(json_object('design',design,'status',status,'created_at',strftime('%Y-%m-%dT%H:%M:%SZ',created_at,'unixepoch'),'expires_at',strftime('%Y-%m-%dT%H:%M:%SZ',expires_at,'unixepoch'))) FROM (SELECT * FROM virtual_cards WHERE owner_id=?1 ORDER BY created_at DESC,id LIMIT 50))))

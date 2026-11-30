@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bounded Linux build / disposable PostgreSQL QA, intended for a dedicated panel server.
+"""Bounded Linux build / disposable SQLite QA, intended for a dedicated panel server.
 No Docker, installs, panel administration, or production credentials. Python 3.11+.
 """
 import argparse, hashlib, importlib.util, json, os, re, secrets, shlex, shutil, signal, socket, subprocess, sys, tempfile, time, tomllib, urllib.request
@@ -156,80 +156,38 @@ def health(port,proc,timeout=60):
 
 
 def live(args):
-    require('initdb','pg_ctl','psql','postgres')
-    if os.geteuid()==0:raise RuntimeError('PostgreSQL requires an unprivileged user')
     binary=verified_binary()
-    env={k:v for k,v in clean_env().items() if not k.lower().endswith('_proxy')};pgver=run(['postgres','--version'],env,capture=True)
-    if not re.search(r'\b17\.',pgver):raise RuntimeError('PostgreSQL 17 required')
-    names=(['smoke.py']+sorted(x.name for x in (ROOT/'tests').glob('*_smoke.py'))) if args.all else (args.test or ['smoke.py'])
-    if args.mode=='bot':names=['bot']
-    for name in names:
-        base=Path(tempfile.mkdtemp(prefix='pg-',dir=WORK));data=base/'db';sock=base/'sock';sock.mkdir();password=secrets.token_hex(32);runtime=secrets.token_hex(32)
-        passfile=base/'password';passfile.write_text(password+'\n');passfile.chmod(0o600)
-        pgport=free_port();port=free_port()
-        while port==pgport:port=free_port()
-        try:
-            run(['initdb','-D',str(data),'-U','velora_test','--auth=scram-sha-256','--pwfile='+str(passfile),'--no-locale','--encoding=UTF8'],env,timeout=90)
-        except BaseException:
-            shutil.rmtree(base)
-            raise
-        finally:passfile.unlink(missing_ok=True)
-        pgopts=f'-h 127.0.0.1 -p {pgport} -k {shlex.quote(str(sock))} -c shared_buffers=32MB -c max_connections=20 -c work_mem=2MB -c maintenance_work_mem=32MB -c max_wal_size=128MB -c logging_collector=off'
-        started=False;app=None;botlog=None
-        try:
-            started=True
-            run(['pg_ctl','-D',str(data),'-l',str(base/'postgres.log'),'-o',pgopts,'-w','start'],env,timeout=60)
-            pg=env|dict(PGHOST='127.0.0.1',PGPORT=str(pgport),PGUSER='velora_test',PGPASSWORD=password,PGDATABASE='postgres',PGCONNECT_TIMEOUT='5')
-            run(['psql','-X','-v','ON_ERROR_STOP=1'],pg,stdin=f"CREATE ROLE velora_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '{runtime}';\nREVOKE CREATE ON SCHEMA public FROM PUBLIC;",label='provision disposable roles',timeout=30)
-            mig=env|{'MIGRATION_DATABASE_URL':f'postgresql://velora_test:{password}@127.0.0.1:{pgport}/postgres'}
-            run([str(binary),'--migrate-only'],mig,timeout=180,label='apply all migrations')
-            run([str(binary),'--migrate-only'],mig,timeout=180,label='verify migration replay')
-            appenv=env|dict(DATABASE_URL=f'postgresql://velora_runtime:{runtime}@127.0.0.1:{pgport}/postgres',APP_ENV='development',APP_BIND=f'127.0.0.1:{port}',ALLOWED_HOSTS=f'127.0.0.1:{port}',VELORA_MFA_KEY=secrets.token_hex(32),VELORA_DB_CONNECTIONS='4',VELORA_PASSWORD_SLOTS='1')
-            if name=='bot':
-                token=os.environ.get('TELEGRAM_BOT_TOKEN','')
-                if not token:raise RuntimeError('TELEGRAM_BOT_TOKEN missing in secret environment')
-                run([sys.executable,'scripts/telegram-check.py'],env|{'TELEGRAM_BOT_TOKEN':token},timeout=45,label='Telegram getMe / webhook preflight')
-                appenv['TELEGRAM_BOT_TOKEN']=token
-            if name=='bot':botlog=(base/'bot.log').open('w+b')
-            def launch():return subprocess.Popen([str(binary)],cwd=ROOT,env=appenv,stdin=subprocess.DEVNULL,stdout=botlog,stderr=subprocess.STDOUT if botlog else None,start_new_session=True)
-            app=launch();health(port,app)
-            if name=='bot':
-                print('Bot trial: send /start, /help, /balance, /notifications in your private chat now.',flush=True)
+    env={k:v for k,v in clean_env().items() if not k.lower().endswith('_proxy')}
+    if args.mode=='live':
+        cmd=[sys.executable,'scripts/live-check.py','--confirm-disposable','--binary',str(binary)]
+        for name in (args.test or ([] if args.all else ['smoke.py'])):cmd+=['--test',name]
+        if args.all:cmd+=['--require-all']
+        # Put all disposable SQLite databases under the monitored panel work directory.
+        run(cmd,env|{'TMPDIR':str(WORK)},timeout=7200)
+        return
+    token=os.environ.get('TELEGRAM_BOT_TOKEN','')
+    if not token:raise RuntimeError('TELEGRAM_BOT_TOKEN missing in secret environment')
+    run([sys.executable,'scripts/telegram-check.py'],env|{'TELEGRAM_BOT_TOKEN':token},timeout=45,label='Telegram getMe / webhook preflight')
+    with tempfile.TemporaryDirectory(prefix='sqlite-bot-',dir=WORK) as tmp:
+        base=Path(tmp);port=free_port();appenv=env|dict(SQLITE_PATH=str(base/'test.sqlite3'),APP_ENV='development',APP_BIND=f'127.0.0.1:{port}',ALLOWED_HOSTS=f'127.0.0.1:{port}',VELORA_MFA_KEY=secrets.token_hex(32),VELORA_PASSWORD_SLOTS='1',TELEGRAM_BOT_TOKEN=token)
+        run([str(binary),'--init'],appenv,timeout=60,label='initialize disposable SQLite')
+        with (base/'bot.log').open('w+b') as out:
+            app=subprocess.Popen([str(binary)],cwd=ROOT,env=appenv,stdin=subprocess.DEVNULL,stdout=out,stderr=subprocess.STDOUT,start_new_session=True)
+            try:
+                health(port,app)
+                print('Send /start, /help, /balance, /notifications to the test bot privately.',flush=True)
                 until=time.monotonic()+args.seconds
                 while time.monotonic()<until:
                     guard()
                     if app.poll() is not None:raise RuntimeError('backend stopped during bot trial')
                     time.sleep(2)
-                health(port,app)
-                # Only expose counts from known server markers, never raw logs/URLs.
-                with (base/'bot.log').open('rb') as log:
-                    log.seek(max(0,(base/'bot.log').stat().st_size-1024*1024));lines=log.read()
+                health(port,app);out.seek(max(0,(base/'bot.log').stat().st_size-1024*1024));lines=out.read()
                 polling=lines.count(b'Telegram polling started');replies=lines.count(b'Telegram reply delivered')
                 failures=sum(lines.count(x) for x in (b'Telegram identity check failed',b'Telegram polling unavailable',b'Telegram command failed',b'Telegram reply not confirmed',b'worker stopped',b'Telegram webhook configured',b'Telegram webhook preflight unavailable'))
                 print(f'Bot trial: polling={polling}, confirmed replies={replies}, observed errors={failures}',flush=True)
-                if not polling or not replies or failures:raise RuntimeError('Telegram trial incomplete or errors observed; send a private command during the test')
-                print('PASS: backend healthy and Telegram API confirmed at least one reply. Command content remains manual.')
-            else:
-                stop(app);app=launch();health(port,app)
-                testenv=pg|{'TEST_BASE_URL':f'http://127.0.0.1:{port}','VELORA_NATIVE_DISPOSABLE':'1','REQUIRE_FUNDED_APPLICATION':'1'}
-                for p in (ROOT/'tests').glob('*_smoke.py'):
-                    for k in re.findall(r'ALLOW_DISPOSABLE_[A-Z_]+',p.read_text()):testenv[k]='1'
-                if name=='products_smoke.py':run(['psql','-X','-v','ON_ERROR_STOP=1'],pg,stdin=(ROOT/'tests/reduced_tariff_DISPOSABLE_ONLY.sql').read_text(),timeout=30,label='disposable tariff fixture')
-                result=run([sys.executable,'tests/'+name],testenv,timeout=600,capture=True)
-                print(result)
-                if re.search(r'\bSKIP(?:PED)?\b',result,re.I):raise RuntimeError('unexplained skip')
-                if name=='mfa_smoke.py':run(['psql','-X','-v','ON_ERROR_STOP=1'],pg,stdin=(ROOT/'tests/mfa_permissions.sql').read_text(),timeout=30,label='MFA privilege checks')
-            result=run(['psql','-X','-qAt','-v','ON_ERROR_STOP=1'],pg,stdin='BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;\n'+(ROOT/'tests/ledger_checks.sql').read_text()+'\nCOMMIT;',capture=True,timeout=60,label='ledger reconciliation')
-            if result:raise RuntimeError('Ledger discrepancies returned')
-            print('PASS: '+name+' / ledger',flush=True)
-        finally:
-            if app is not None:stop(app)
-            if botlog is not None:botlog.close()
-            if started:
-                # No guard here: shutdown must still run after a disk-limit stop.
-                result=subprocess.run(['pg_ctl','-D',str(data),'-m','immediate','-w','stop'],env=env,timeout=30,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-                if result.returncode and (data/'postmaster.pid').exists():raise RuntimeError('disposable PostgreSQL stop failed; cluster retained in .panel-work')
-            shutil.rmtree(base)
+                if not polling or not replies or failures:raise RuntimeError('Telegram trial incomplete or errors observed')
+                print('PASS: backend healthy and Telegram API confirmed a reply')
+            finally:stop(app)
 
 
 def main():

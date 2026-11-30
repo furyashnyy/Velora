@@ -2,13 +2,14 @@
 """Live v0.8 scenario. Fresh disposable database only; never run in production."""
 import os, uuid, concurrent.futures
 from smoke import req, ok, make
-from regulation_smoke import sql
+import sqlite_fixture as fixture
 
 def key(): return str(uuid.uuid4())
 def main():
     assert os.environ.get('ALLOW_DISPOSABLE_MONETARY_TEST') == '1'
     a, _, ac = make(); b, _, bc = make(); outsider, _, _ = make()
-    sql("INSERT INTO cb_members SELECT 'cb-vlr',id,'proposer' FROM users WHERE username='%s'; INSERT INTO cb_members SELECT 'cb-vlr',id,'reviewer' FROM users WHERE username IN ('%s','%s');" % (ac['username'],ac['username'],bc['username']))
+    fixture.cb_role('cb-vlr','proposer',ac['username'])
+    fixture.cb_role('cb-vlr','reviewer',ac['username'],bc['username'])
     root='/central-banks/cb-vlr'; gov=root+'/governance'
     assert len(ok('/central-banks')['items'])==3
     assert req(gov)[0]==401

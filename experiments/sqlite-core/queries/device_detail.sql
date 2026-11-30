@@ -1,0 +1,1 @@
+SELECT json_object('id',id,'amount_minor',CAST(amount AS TEXT),'description',description,'status',status,'expires_at',strftime('%Y-%m-%dT%H:%M:%SZ',expires_at,'unixepoch'),'changed_at',strftime('%Y-%m-%dT%H:%M:%SZ',changed_at,'unixepoch')) FROM payment_intents WHERE terminal_id=?1 AND id=?2

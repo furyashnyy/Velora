@@ -1,0 +1,1 @@
+SELECT json_object('items',json((SELECT json_group_array(json_object('id',id,'identifier','SIMCARD-VELORA-'||id,'design',design,'status',status,'version',version,'expires_at',strftime('%Y-%m-%dT%H:%M:%SZ',expires_at,'unixepoch'),'account_id',account_id)) FROM (SELECT * FROM virtual_cards WHERE owner_id=?1 ORDER BY created_at DESC,id))))

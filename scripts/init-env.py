@@ -11,7 +11,7 @@ root=Path(__file__).resolve().parents[1]
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--domain',help='Use one HTTPS domain, e.g. arnos.dev (landing /, bank /bank)')
+    parser.add_argument('--domain',help='Use one HTTPS domain (landing /, bank /bank)')
     parser.add_argument('--bank-host',help='Optional separate HTTPS bank hostname; requires --domain')
     parser.add_argument('--telegram',action='store_true',help='Prompt for a fresh bot token without echoing')
     parser.add_argument('--owner-ids',default='',help='Optional comma-separated numeric Telegram user IDs')
@@ -25,9 +25,9 @@ def main():
     if args.output.exists() or args.output.is_symlink():parser.error('output already exists; preserve the current secrets')
     token=getpass.getpass('New Telegram bot token: ') if args.telegram else ''
     if args.telegram and not re.fullmatch(r'[0-9]+:[A-Za-z0-9_-]{20,100}',token):parser.error('invalid token format')
-    text=(root/'.env.example').read_text().replace('CHANGE_ME_RANDOM_HEX',secrets.token_hex(32)).replace('CHANGE_ME_OTHER_RANDOM_HEX',secrets.token_hex(32)).replace('VELORA_MFA_KEY=\n','VELORA_MFA_KEY='+secrets.token_hex(32)+'\n')
+    text=(root/'.env.example').read_text().replace('VELORA_MFA_KEY=\n','VELORA_MFA_KEY='+secrets.token_hex(32)+'\n')
     if domain:
-        text=text.replace('APP_ENV=development','APP_ENV=production').replace('ALLOWED_HOSTS=localhost:8080,127.0.0.1:8080','ALLOWED_HOSTS='+domain).replace('VELORA_DB_CONNECTIONS=12','VELORA_DB_CONNECTIONS=4').replace('VELORA_PASSWORD_SLOTS=4','VELORA_PASSWORD_SLOTS=1')
+        text=text.replace('ALLOWED_HOSTS=localhost:8080,127.0.0.1:8080','ALLOWED_HOSTS='+domain)
     if bank:
         text=text.replace('ALLOWED_HOSTS='+domain+'\n','ALLOWED_HOSTS='+domain+','+bank+'\n').replace('BANK_HOST=\n','BANK_HOST='+bank+'\n').replace('LANDING_HOST=\n','LANDING_HOST='+domain+'\n')
     text=text.replace('# VELORA_RUST_IMAGE=rust:bookworm','VELORA_RUST_IMAGE=rust:bookworm')

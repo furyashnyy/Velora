@@ -2,6 +2,64 @@
 
 Статусы: **частично** = написана часть исходников, но критерий полного раздела не выполнен; **открыто** = ещё не реализовано. Никакой раздел не отмечен завершённым. Приоритет P0 — корректность/безопасность и зависимости, P1 — продуктовые возможности, P2 — расширение и полировка. Этапы соответствуют §40 исходного ТЗ; работа может идти параллельно при соблюдении зависимостей.
 
+## SQLite candidate 9 (текущий)
+
+- [x] Перенести 12 оставшихся PostgreSQL fixture smoke-сценариев в SQLite runner; сохранить исходные сценарии отдельно.
+- [x] Read-only проверка Ledger, SQL prepare contract, изолированные test fixtures, миграция 0016 и восстановление нескольких security/Mini App API error contracts.
+- [ ] P0 собрать Rust и выполнить все 22 live HTTP smoke без skips; подтвердить response/status parity, Rust-тесты Telegram и scheduler.
+- [ ] P0 полноценный импорт всех доменных данных PostgreSQL с верификацией и rollback; Docker, real Telegram, native builds; только затем снять development gate.
+
+## SQLite candidate 8 (история)
+
+- [x] Source-level switch default workspace, Docker and Compose to SQLite, explicitly archived PostgreSQL rollback sources and 26 migrations preserved.
+- [x] HTTP route adapter, 137 declarations / 107 API paths, reporting/CSV/governance, Telegram/owner diagnostics, durable scheduler source, private explicit database initialization and new QA runner.
+- [x] Read-only ledger reconciliation and source export; tests for mismatches. **Not a data importer.**
+- [ ] P0 actual Rust build and tests (including prior Rust modules), compare API responses/status/error codes, fix compile and runtime defects; port all 12 legacy PostgreSQL-only HTTP fixtures, run all 22 scenarios without skips. Validate financial invariants and idempotency.
+- [ ] P0 complete legacy data import with explicit mapping, full domain rows and historical events, verified backup/restore, permissions, reconciliation, upgrade and rollback; then approve production mode, Docker and real Telegram QA. Never discard historical data or auto-create a new bank on a path mistake.
+
+## SQLite preview 7 (история)
+
+- [x] Исходники bank applications, approval/rejection/cancellation, three-book activation, deposit licensing and regulator queue.
+- [x] Исходники bank management roles, invitations, versioned draft/archive, owner/analyst/product_manager projections, audit/replay.
+- [x] Исходники CB policy, proposals/review/history, daily issuance cap, isolated issuance/withdrawal in VLR/NVA/ELN, public reserve statistics and privacy threshold.
+- [x] Исходники funded FX markets/wallets/hold/release, price-time matching and IOC/GTC, self-trade cancellation in Rust, PvP, partial fills, price improvement, book/candles/watchlist, private orders.
+- [x] Исходники share issuance/primary/secondary fixed-price offers, DvP, distributions from excess capital and immutable snapshot; backup reconciliation for all new domains.
+- [ ] P0: replace the active HTTP repository layer and background worker with SQLite, preserve exact response/status/error contracts, Telegram owner status, filtered reports/history/export, complete workspace/extension snapshots, scoped governance and route-level throttling. Compile and run Rust tests. Full import of existing PostgreSQL data with historical identifiers/allocations, reconciliation, recovery, then SQLite-only Compose/env and remove active PostgreSQL dependencies. No half-switched production runtime.
+- [ ] Verify all new and old Rust wrappers with actual Cargo, including cross-bank/FX, role enforcement, replay and transaction rollback. SQL tests alone do not prove these wrappers.
+
+## SQLite preview 6 (история)
+
+- [x] Исходники восьми SQLite domain blocks: вклады, кредиты, daily grants, shop, jobs, cashback, recalls, purchase insurance. SQL triggers, dynamic configuration, ledger events, private reads, backup reconciliation.
+- [x] Callable maturity/expiry routines for savings/jobs/protection; Rust integration scenario written (NOT RUN).
+- [ ] Полный паритет ошибок API, подключение этих модулей к HTTP и job scheduler, runtime проверки. Regulator roles currently require trusted provisioning; management/establishment still missing. No production SQLite runtime.
+- [ ] P0: bank establishment, licensing/reviews, bank management, central bank monetary policy, FX and securities/distributions, remaining report/API parity and durable worker, data import and full cutover.
+
+## SQLite preview 5 (история)
+
+- [x] Исходники Velora Pay: versioned fees, merchant/terminal registration, private list/detail, payment creation, card authorization, hold/capture/cancel/expire/refund, idempotency, ledger and event audit.
+- [x] Исходники POS: token hash, scope, credential rotation and revoke, device commands and audit.
+- [x] Исходники ATM: виртуальный кошелёк, capacity/daily limit, withdraw/deposit, snapshot, idempotency and audit.
+- [x] 43 новых SQL-теста, backup/upgrade; Rust integration source (NOT RUN).
+- [ ] P0: bank establishment and regulator/management/CB policies; grants, deposits/loans/jobs/shop, FX, securities, insurance and loyalty; durable jobs, full read-model/API parity, Rust/HTTP validation and safe data import/cutover. No production SQLite runtime yet.
+
+## SQLite preview 4 (история)
+
+- [x] Исходники компании: versioned quote, atomic formation, funded fee/capital, founder movements, idempotency, scoped reads.
+- [x] Исходники карты: issuance, license/cap, state version, event audit, scoped Mini App projection.
+- [x] Исходники запроса денег: create/pay/decline/cancel, exact amount, limits, expiry, private detail/list, notification projection, atomic settlement and replay.
+- [x] 38 SQL-тестов, backup domain reconciliation and upgrade. Rust tests written, NOT RUN.
+- [ ] P0: SQLite-only Rust/HTTP build, complete product parity, existing data import, cutover and removal of PostgreSQL from active deployment. Card payment network, bank licensing, FX, economy, investment and insurance remain open; see docs/SQLITE_PORT.md.
+
+## SQLite preview 3 (история)
+
+- [x] Исходники auth/MFA: Argon2id, лимит хеширования, login, TOTP/AES-GCM, enrollment/cancel, одноразовые recovery, смена/отключение, password change, step-up, developer API keys.
+- [x] Исходники support/inbox: приватные тикеты, назначение/освобождение, закрытие/ответ, idempotency, уведомления из Ledger и support.
+- [x] Исходники Telegram linking/consent/replay/session lifecycle, Mini App home/history/notifications; cards и HTTP-бот ещё не подключены.
+- [x] Обобщённый многокнижный SQLite Ledger с целочисленными парами, атомарным RTGS, reserve reconciliation, открытием лицензированного VLR-счёта, общей историей, заметками и backup.
+- [x] 45 новых SQL-тестов (106 SQLite, 166 Python всего); статические проверки. Rust integration tests написаны, NOT RUN.
+- [ ] Полный паритет и переключение основного сервера: весь HTTP, импорт/сверка существующей БД, банк/компании/лицензирование, гранты, валюты/FX, карты/POS/ATM, вклады/кредиты, CB/management, инвестиции, insurance, запросы денег, jobs, все API и тесты.
+- [ ] Полностью убрать PostgreSQL из рабочего Docker/Compose/env/tooling только после успешного cutover. `scripts/sqlite-cutover-check.py` пока возвращает 1.
+
 ## SQLite preview 2 (поверх 0.22.0)
 
 - [x] Исходники SQLite planning/workspace: бюджеты, контакты, заметки, экспорт, категории, шаблоны, собственные счета/история/квитанции, каталог, проверка получателя. 27 SQL-тестов PASS. FX watchlist и money request detail не перенесены.

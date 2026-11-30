@@ -1,14 +1,29 @@
-//! First SQLite port: the transactional VLR core only, NOT an HTTP replacement.
+//! Transactional SQLite domain layer. HTTP integration lives in apps/sqlite-server.
 use sqlx::{Sqlite, SqlitePool, Transaction, sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous}};
 use std::{path::Path, time::Duration};
 use uuid::Uuid;
 pub mod personal;
 pub mod reads;
 pub mod security;
+pub mod auth;
+pub mod support;
+pub mod telegram;
+pub mod inbox;
+pub mod settlement;
+pub mod business;
+pub mod requests;
+pub mod network;
+pub mod atm;
+pub mod devices;
+pub mod economy;
+pub mod institutions;
+pub mod shares;
+pub mod fx;
+pub mod maintenance;
 
 const FUND: &str = "00000000-0000-4000-8000-000000000004";
 #[derive(Debug)]
-pub enum Error { Db(sqlx::Error), Migration(sqlx::migrate::MigrateError), Invalid, Unauthorized, UsernameUnavailable, LicenseUnavailable, InsufficientFunds, AccountNotFound, RecipientUnavailable, IdempotencyConflict, NotFound, Limit, Duplicate }
+pub enum Error { Db(sqlx::Error), Migration(sqlx::migrate::MigrateError), Invalid, Unauthorized, UsernameUnavailable, LicenseUnavailable, InsufficientFunds, AccountNotFound, RecipientUnavailable, IdempotencyConflict, NotFound, Limit, RateLimited, Duplicate, MfaRequired, MfaInvalid, MfaUnavailable, PasswordIncorrect, MfaStateChanged, CurrentSession, MiniNotLinked, MiniNotEnabled, MiniReplay, ScopeDenied, Final, InsufficientBankReserves, TariffChanged, CardVersionChanged, CardUnavailable, CredentialChanged, AtmStock, AtmCapacity, InsufficientCash }
 impl From<sqlx::Error> for Error { fn from(e: sqlx::Error) -> Self { Self::Db(e) } }
 impl From<sqlx::migrate::MigrateError> for Error { fn from(e: sqlx::migrate::MigrateError) -> Self { Self::Migration(e) } }
 pub type Result<T> = std::result::Result<T, Error>;
@@ -18,11 +33,15 @@ pub struct Registration { pub user_id: String, pub account_id: String }
 pub struct Transfer { pub id: String, pub replayed: bool }
 fn id() -> String { Uuid::new_v4().to_string() }
 
-pub async fn open(path: &Path) -> Result<SqlitePool> {
+pub async fn open(path: &Path) -> Result<SqlitePool> { open_database(path,true).await }
+/// Open an existing Velora database without silently creating a new one.
+pub async fn open_existing(path:&Path)->Result<SqlitePool>{open_database(path,false).await}
+async fn open_database(path:&Path,create:bool)->Result<SqlitePool>{
     // Use a private local volume, never an NFS share. Each connection enforces FKs.
-    let opts=SqliteConnectOptions::new().filename(path).create_if_missing(true).foreign_keys(true).pragma("recursive_triggers", "ON")
+    let opts=SqliteConnectOptions::new().filename(path).create_if_missing(create).foreign_keys(true).pragma("recursive_triggers", "ON")
         .journal_mode(SqliteJournalMode::Wal).synchronous(SqliteSynchronous::Full).busy_timeout(Duration::from_secs(5));
     let pool=SqlitePoolOptions::new().max_connections(2).connect_with(opts).await?;
+    if !create {let n:i64=sqlx::query_scalar("SELECT count(*) FROM sqlite_schema WHERE type='table' AND name IN ('writer_gate','_sqlx_migrations','users','accounts')").fetch_one(&pool).await?;if n!=4{pool.close().await;return Err(Error::Invalid);}}
     sqlx::migrate!("./migrations").run(&pool).await?;
     Ok(pool)
 }

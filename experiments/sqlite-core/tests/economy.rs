@@ -1,0 +1,20 @@
+use velora_sqlite_core::{self as core,economy,business,reads,Error};
+use serde_json::Value;
+use uuid::Uuid;
+fn id(v:&Value)->Uuid{Uuid::parse_str(v["id"].as_str().unwrap()).unwrap()}
+#[tokio::test]
+async fn eight_economy_domains_and_replay(){
+ let dir=std::env::temp_dir().join(format!("velora-economy-{}",Uuid::new_v4()));std::fs::create_dir(&dir).unwrap();let p=core::open(&dir.join("db.sqlite3")).await.unwrap();
+ let alice=core::register(&p,"alice","$argon2id$fixture",&[1;32]).await.unwrap();let bob=core::register(&p,"bob","$argon2id$fixture",&[2;32]).await.unwrap();let charlie=core::register(&p,"charlie","$argon2id$fixture",&[3;32]).await.unwrap();
+ sqlx::query("UPDATE settings SET value=12345 WHERE key='daily_grant_minor'").execute(&p).await.unwrap();
+ let grant=economy::daily_grant(&p,&[1;32]).await.unwrap();assert_eq!(grant["amount_minor"],"12345");assert_eq!(economy::daily_grant(&p,&[1;32]).await.unwrap()["replayed"],true);
+ let k=Uuid::new_v4();let saving=id(&economy::open_retail(&p,&[1;32],k,"save-30",1,10000).await.unwrap());assert_eq!(economy::open_retail(&p,&[1;32],k,"save-30",1,10000).await.unwrap()["replayed"],true);assert!(matches!(economy::open_retail(&p,&[1;32],k,"save-30",1,11000).await,Err(Error::IdempotencyConflict)));assert!(economy::close_saving(&p,&[2;32],saving).await.is_err());assert_eq!(economy::close_saving(&p,&[1;32],saving).await.unwrap()["status"],"early_closed");
+ let loan=id(&economy::open_retail(&p,&[1;32],Uuid::new_v4(),"loan-30",1,10000).await.unwrap());let interest:i64=sqlx::query_scalar("SELECT interest FROM retail_state WHERE id=?").bind(loan.to_string()).fetch_one(&p).await.unwrap();let k=Uuid::new_v4();economy::repay(&p,&[1;32],k,loan,interest+10000).await.unwrap();assert_eq!(economy::repay(&p,&[1;32],k,loan,interest+10000).await.unwrap()["replayed"],true);
+ let purchase=id(&economy::buy(&p,&[1;32],Uuid::new_v4(),"coffee",1,10).await.unwrap());assert_eq!(economy::cashback(&p,&[1;32],purchase).await.unwrap()["amount_minor"],"90");assert_eq!(economy::cashback(&p,&[1;32],purchase).await.unwrap()["replayed"],true);
+ let k=Uuid::new_v4();let policy=id(&economy::protect(&p,&[1;32],k,purchase,1).await.unwrap());assert_eq!(economy::protect(&p,&[1;32],k,purchase,1).await.unwrap()["replayed"],true);assert!(economy::claim_protection(&p,&[1;32],Uuid::new_v4(),policy).await.is_err());
+ for u in [&bob.user_id,&charlie.user_id]{sqlx::query("INSERT INTO regulator_members(user_id) VALUES(?)").bind(u).execute(&p).await.unwrap();}
+ let r=id(&economy::propose_recall(&p,&[2;32],Uuid::new_v4(),"coffee",1,"Simulation recall").await.unwrap());assert!(economy::decide_recall(&p,&[2;32],Uuid::new_v4(),r,true).await.is_err());economy::decide_recall(&p,&[3;32],Uuid::new_v4(),r,true).await.unwrap();assert!(economy::buy(&p,&[1;32],Uuid::new_v4(),"coffee",1,1).await.is_err());assert_eq!(economy::claim_protection(&p,&[1;32],Uuid::new_v4(),policy).await.unwrap()["status"],"paid");
+ let a=Uuid::parse_str(&alice.account_id).unwrap();let b=Uuid::parse_str(&bob.account_id).unwrap();let c=Uuid::parse_str(&charlie.account_id).unwrap();core::transfer(&p,&[2;32],Uuid::new_v4(),b,a,100000).await.unwrap();core::transfer(&p,&[3;32],Uuid::new_v4(),c,a,100000).await.unwrap();
+ let company=id(&business::establish(&p,&[1;32],Uuid::new_v4(),"Company",1).await.unwrap());let j=id(&economy::create_job(&p,&[1;32],Uuid::new_v4(),company,"Task","Simulation test",10000).await.unwrap());economy::job_action(&p,&[2;32],j,"accept").await.unwrap();economy::job_action(&p,&[2;32],j,"submit").await.unwrap();economy::job_action(&p,&[1;32],j,"approve").await.unwrap();assert_eq!(economy::job_action(&p,&[1;32],j,"approve").await.unwrap()["replayed"],true);assert_eq!(reads::accounts(&p,&[2;32]).await.unwrap()["accounts"][0]["balance_minor"],"10000");
+ assert_eq!(economy::mature_savings(&p).await.unwrap(),0);assert_eq!(economy::expire_jobs(&p).await.unwrap(),0);assert_eq!(economy::expire_protection(&p).await.unwrap(),0);p.close().await;std::fs::remove_dir_all(dir).unwrap();
+}

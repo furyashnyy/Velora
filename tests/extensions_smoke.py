@@ -2,7 +2,8 @@
 """Live v0.15 scenarios. Fresh disposable database only: recall permanently stops a test product version."""
 import os, uuid, concurrent.futures
 from smoke import req, ok, make
-from regulation_smoke import sql, balance
+from regulation_smoke import balance
+import sqlite_fixture as fixture
 
 def k(): return str(uuid.uuid4())
 def call(t,op,body,key=None): return ok('/extensions/'+op,body,t,key or k())
@@ -14,7 +15,7 @@ def main():
     assert os.environ.get('ALLOW_DISPOSABLE_EXTENSION_TEST')=='1'
     a,aa,ac=make(); b,ba,bc=make(); r,ra,rc=make(); s,sa,sc=make()
     assert req('/extensions')[0]==401
-    sql("INSERT INTO regulator_members(user_id) SELECT id FROM users WHERE username IN ('%s','%s');"%(rc['username'],sc['username']))
+    fixture.role("regulator_members",rc['username'],sc['username'])
     assert snap(r)['regulator'] and not snap(a)['regulator']
     # Request is not a debit. Only named payer can settle. Concurrent duplicate settlement exactly once.
     start_a,start_b=balance(a),balance(b); payload={'reference':ba['id'],'amount_minor':'500','text':'Virtual lunch'}; key=k()
@@ -32,7 +33,7 @@ def main():
     assert req('/extensions/pay',pay,b,k())[0]==409
     mr2=call(a,'request',payload)['id']; assert call(b,'decline',{'reference':mr2})['status']=='declined'
     mr3=call(a,'request',payload)['id']; assert call(a,'cancel_request',{'reference':mr3})['status']=='cancelled'
-    mr4=call(a,'request',payload)['id']; sql("UPDATE money_requests SET expires_at=now()-interval '1 second' WHERE id='%s';"%mr4)
+    mr4=call(a,'request',payload)['id']; fixture.expire_request(mr4)
     assert next(x for x in snap(a)['requests'] if x['id']==mr4)['status']=='expired'
     assert req('/extensions/pay',{'reference':mr4,'amount_minor':'500'},b,k())[0]==409
     # Buy and cover a real simulation receipt. No arbitrary claims and no self-approval.
@@ -59,7 +60,8 @@ def main():
     other=next(x for x in products if x['id']!='coffee' and int(x['price_minor'])<=10000)
     purchase2=ok('/shop/purchases',{'product':other['id'],'version':other['version'],'quantity':1},b,k())['id']
     policy2=call(b,'protect',{'reference':purchase2,'version':ver})['id']
-    sql("UPDATE protection_policies SET opened_at=now()-interval '40 days',expires_at=now()-interval '8 days' WHERE id='%s'; SELECT expire_protection();"%policy2)
+    fixture.expire_policy(policy2)
+    fixture.wait_for(lambda: next(x for x in snap(b)['policies'] if x['id']==policy2)['status']=='expired')
     assert next(x for x in snap(b)['policies'] if x['id']==policy2)['status']=='expired'
     # Company payouts are proportional to actual holdings and keep recorded initial capital.
     for t,src in [(r,ra),(s,sa)]: transfer(t,src['id'],aa['id'],90000)

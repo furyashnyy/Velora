@@ -27,20 +27,15 @@ def authority(value):
 def check(env):
     errors=[];warnings=[]
     def fail(key,msg):errors.append(f'{key}: {msg}')
-    for k in ('POSTGRES_DB','POSTGRES_USER'):
-        if not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]{0,62}',env.get(k,'')):fail(k,'invalid database identifier')
-    if env.get('POSTGRES_USER')=='velora_runtime':fail('POSTGRES_USER','must differ from runtime role')
-    for k in ('POSTGRES_PASSWORD','RUNTIME_DB_PASSWORD'):
-        if not re.fullmatch(r'[A-Fa-f0-9]{64}',env.get(k,'')):fail(k,'use a random 64-character hex value (URL-safe)')
-    if env.get('POSTGRES_PASSWORD')==env.get('RUNTIME_DB_PASSWORD'):fail('RUNTIME_DB_PASSWORD','must differ from migration password')
     mode=env.get('APP_ENV','')
-    if mode not in ('development','production'):fail('APP_ENV','development or production required')
+    if mode!='development':fail('APP_ENV','development required until SQLite live QA passes')
+    if not re.fullmatch(r'/var/lib/velora/[A-Za-z0-9_-]+\.(?:sqlite3?|db)',env.get('SQLITE_PATH','')):fail('SQLITE_PATH','use an absolute file in the persistent /var/lib/velora directory')
     hosts=[h.strip().lower() for h in env.get('ALLOWED_HOSTS','').split(',')]
     if not all(authority(h) for h in hosts) or len(hosts)!=len(set(hosts)):fail('ALLOWED_HOSTS','use distinct hostnames or IPv4, optionally with a port')
     bank,landing=(env.get(k,'').lower() for k in ('BANK_HOST','LANDING_HOST'))
     if bool(bank)!=bool(landing) or (bank and bank==landing):fail('BANK_HOST/LANDING_HOST','set both distinct hosts or neither')
     if bank and (bank not in hosts or landing not in hosts):fail('BANK_HOST/LANDING_HOST','must be in ALLOWED_HOSTS')
-    for k,lo,hi in [('VELORA_DB_CONNECTIONS',1,32),('VELORA_PASSWORD_SLOTS',1,8)]:
+    for k,lo,hi in [('VELORA_PASSWORD_SLOTS',1,8)]:
         if k in env and (not re.fullmatch(r'[0-9]{1,3}',env[k]) or not lo<=int(env[k])<=hi):fail(k,f'expected {lo}–{hi}')
     key=env.get('VELORA_MFA_KEY','')
     if key and (not re.fullmatch(r'[0-9a-fA-F]{64}',key) or set(key)=={'0'}):fail('VELORA_MFA_KEY','invalid 32-byte hex secret')
@@ -59,9 +54,10 @@ def check(env):
             good=u.scheme=='https' and not u.username and not u.password and not u.query and not u.fragment and u.path in ('','/') and authority(a) and a in hosts and (not bank or a==bank) and bool(token)
         except ValueError:good=False
         if not good:fail('TELEGRAM_MINI_ORIGIN','must be an allowed HTTPS bank origin and bot must be configured')
-    if mode=='production':warnings.append('APP_ENV: production is not an approval to deploy; live Rust/SQL/upgrade/Telegram tests remain mandatory')
-    for k in ('DATABASE_URL','MIGRATION_DATABASE_URL'):
-        if k in env:fail(k,'Compose constructs these separately; remove manual override from .env')
+    for k in env:
+        if k.startswith(('POSTGRES_','RUNTIME_DB_')) or k in ('DATABASE_URL','MIGRATION_DATABASE_URL','VELORA_DB_CONNECTIONS'):
+            fail(k,'legacy configuration; remove from SQLite deployment')
+    warnings.append('SQLite candidate: Rust/HTTP parity and data import remain unverified; use a private disposable environment')
     return errors,warnings
 
 def main():

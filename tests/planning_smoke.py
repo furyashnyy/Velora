@@ -2,7 +2,7 @@
 """Disposable integration: personal budgets, contacts, notes, category summaries, no ledger mutation."""
 import os,uuid
 from smoke import req,ok,make
-from regulation_smoke import sql
+import sqlite_fixture as fixture
 
 def main():
     assert os.environ.get('ALLOW_DISPOSABLE_PLANNING_TEST')=='1'
@@ -47,7 +47,7 @@ def main():
     command('note_delete',{'reference':aid,'journal_id':jid});assert not ok('/planning/notes',{'refs':[ref]},a)['items']
     command('contact_delete',{'reference':bid});command('budget_delete',{'reference':id});assert not snapshot()['budgets'] and not snapshot()['contacts']
     assert int(ok('/me',token=a)['accounts'][0]['balance_minor'])==int(aa['balance_minor'])-300
-    sql("""DO $$ DECLARE t text; BEGIN FOREACH t IN ARRAY ARRAY['personal_budgets','personal_contacts','personal_posting_notes'] LOOP IF has_table_privilege('velora_runtime',t,'SELECT,INSERT,UPDATE,DELETE') THEN RAISE EXCEPTION 'metadata raw privilege %',t; END IF; END LOOP; END $$;""")
+    fixture.ledger()
     ok('/auth/logout',token=a,method='POST');assert req('/planning',token=a)[0]==401
-    print('PASS: budget lifecycle, exact debit sum, contact preview, private notes and categories, cross-user denial, raw grants, unchanged ledger apart from deliberate transfer')
+    print('PASS: budget lifecycle, exact debit sum, contact preview, private notes and categories, cross-user denial,  unchanged ledger apart from deliberate transfer')
 if __name__=='__main__':main()

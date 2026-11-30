@@ -1,0 +1,38 @@
+use super::*;
+use axum::extract::Path;
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Init { init_data:String }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Consent { action:String,password:Option<String>,code:Option<String> }
+pub(crate) fn launch_url(app:&App)->Option<String>{
+    telegram::bot_token()?;
+    let raw=std::env::var("TELEGRAM_MINI_ORIGIN").ok()?;
+    let u=url::Url::parse(&raw).ok()?;
+    if u.scheme()!="https"||!u.username().is_empty()||u.password().is_some()||u.path()!="/"||u.query().is_some()||u.fragment().is_some(){return None;}
+    let host=u.host_str()?;
+    let authority=match u.port(){Some(p)=>format!("{host}:{p}"),None=>host.to_owned()};
+    if !app.hosts.contains(&authority)||app.bank_host.as_ref().is_some_and(|b|b!=&authority){return None;}
+    Some(u.join("/mini").ok()?.to_string())
+}
+fn enabled(app:&App)->Api<()>{launch_url(app).map(|_|()).ok_or_else(||ApiError(StatusCode::SERVICE_UNAVAILABLE,"mini_disabled"))}
+
+pub(crate) async fn page()->Html<&'static str>{Html(include_str!("../../web/mini.html"))}
+pub(crate) async fn js()->impl IntoResponse{([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/mini.js"))}
+pub(crate) async fn css()->impl IntoResponse{([(header::CONTENT_TYPE,"text/css; charset=utf-8")],include_str!("../../web/mini.css"))}
+pub(crate) async fn exchange(State(app):State<App>,Json(b):Json<Init>)->Api<Json<Value>> {
+enabled(&app)?;let bot=telegram::bot_token().ok_or_else(unauthorized)?;Ok(Json(core::telegram::exchange(&app.db,&b.init_data,&bot).await?))
+}
+pub(crate) async fn read(State(app):State<App>,Path(view):Path<String>,h:HeaderMap)->Api<Json<Value>> {
+enabled(&app)?;if !matches!(view.as_str(),"home"|"history"|"notifications"|"cards"){return Err(bad("mini_invalid"));}Ok(Json(core::telegram::read(&app.db,bearer(&h)?,&view).await?))
+}
+pub(crate) async fn logout(State(app):State<App>,h:HeaderMap)->Api<Json<Value>> {
+core::telegram::logout(&app.db,bearer(&h)?).await?;ok()
+}
+pub(crate) async fn settings(State(app):State<App>,h:HeaderMap)->Api<Json<Value>> {
+limit(&app,&h,"mini:settings",30).await?;let mut v=core::telegram::settings(&app.db,&session_hash(&h)?).await?;v["configured"]=json!(launch_url(&app).is_some());Ok(Json(v))
+}
+pub(crate) async fn consent(State(app):State<App>,h:HeaderMap,Json(b):Json<Consent>)->Api<Json<Value>> {
+actor(&app,&h).await?;if b.action=="enable"{enabled(&app)?;}let _permit=password_permit(&app)?;let mut v=core::telegram::consent(&app.db,&session_hash(&h)?,app.mfa_key.as_ref(),&b.action,b.password,b.code.as_deref()).await?;v["configured"]=json!(launch_url(&app).is_some());Ok(Json(v))
+}

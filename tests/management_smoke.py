@@ -2,15 +2,16 @@
 """Live integration test. Only use a fresh, disposable local database."""
 import os, uuid
 from smoke import req, ok, make
-from regulation_smoke import sql, submit, ROOT
+from regulation_smoke import submit, ROOT
+import sqlite_fixture as fixture
 
 def key(): return str(uuid.uuid4())
 
 def main():
     assert os.environ.get('ALLOW_DISPOSABLE_MANAGEMENT_TEST')=='1', 'Requires explicit disposable database confirmation'
-    sql((ROOT/'tests/reduced_tariff_DISPOSABLE_ONLY.sql').read_text())
+    fixture.reduced_tariff()
     owner, _, oc=make(); reviewer, _, rc=make(); analyst, _, ac=make(); pm, _, pc=make(); outsider, _, xc=make()
-    sql("INSERT INTO regulator_members(user_id) SELECT id FROM users WHERE username='%s';" % rc['username'])
+    fixture.role("regulator_members",rc['username'])
     def activate(t):
         a,_=submit(t)
         return ok('/regulator/applications/'+a+'/decision',{'decision':'approve','reason':'Disposable management test'},reviewer)['institution_id']
@@ -58,7 +59,7 @@ def main():
     assert ok(path+'/decline',{'version':4},pm,key())['status']=='declined'
     assert req(path,token=pm)[0]==403
     d=ok(path,token=owner);assert d['drafts'][0]['archived'] and len(d['events'])>=10
-    sql((ROOT/'tests/ledger_checks.sql').read_text())
+    fixture.ledger()
     print('PASS: role isolation, invitation consent, revocation, replay, version conflicts, draft lifecycle, capital registry, trial balance')
 
 if __name__=='__main__': main()

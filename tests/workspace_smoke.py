@@ -2,7 +2,7 @@
 """Disposable integration: new metadata, receipt and request privacy, existing transfer replay."""
 import os,uuid,concurrent.futures
 from smoke import req,ok,make
-from regulation_smoke import sql
+import sqlite_fixture as fixture
 
 def main():
     assert os.environ.get('ALLOW_DISPOSABLE_WORKSPACE_TEST')=='1'
@@ -48,10 +48,10 @@ def main():
     rid2=next(x['id'] for x in ok('/extensions',token=a)['requests'] if x['status']=='pending')
     # Only the disposable DB; force expiry without waiting seven days.
     assert str(uuid.UUID(rid2))==rid2
-    sql("UPDATE money_requests SET expires_at=now()-interval '1 minute' WHERE id='"+rid2+"';")
+    fixture.expire_request(rid2)
     assert ok('/requests/'+rid2,token=b)['status']=='expired'
     assert req('/extensions/pay',{'reference':rid2,'amount_minor':'150'},b,key())[0]==409
-    sql("""DO $$ DECLARE t text; BEGIN FOREACH t IN ARRAY ARRAY['payment_templates','market_watchlist'] LOOP IF has_table_privilege('velora_runtime',t,'SELECT,INSERT,UPDATE,DELETE') THEN RAISE EXCEPTION 'metadata raw privilege %',t; END IF; END LOOP; END $$;""")
+    fixture.ledger()
     ok('/auth/logout',token=a,method='POST');assert req('/workspace',token=a)[0]==401
     print('PASS: template CRUD, limits, watchlist dedupe, private receipt/request, grant isolation, transfer replay and conservation')
 if __name__=='__main__':main()

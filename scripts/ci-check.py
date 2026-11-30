@@ -9,7 +9,7 @@ def digest(path):
 
 def source_digest(root):
     files=[]
-    for folder in ('apps/backend','apps/web','crates','sdk','migrations'):
+    for folder in ('apps/sqlite-server','experiments/sqlite-core','apps/web','crates','sdk'):
         for p in (root/folder).rglob('*'):
             if p.is_file() and not {'target','__pycache__'}.intersection(p.relative_to(root).parts):files.append(p)
     files.extend([root/'Cargo.toml',root/'Cargo.lock'])

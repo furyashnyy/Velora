@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       live:
-        description: Run disposable PostgreSQL 17 integration tests (Docker)
+        description: Run disposable SQLite HTTP scenarios
         type: boolean
         default: false
       strict:
@@ -79,5 +79,6 @@ jobs:
         run: |
           cp artifacts/ci/Cargo.lock Cargo.lock
           python3 scripts/verify-build.py artifacts/ci
-      - name: Isolated SQL and HTTP scenarios
-        run: python3 scripts/live-check.py --confirm-disposable
+          chmod +x artifacts/ci/velora-server artifacts/ci/velora-terminal
+      - name: Isolated SQLite and HTTP scenarios
+        run: python3 scripts/live-check.py --confirm-disposable --binary artifacts/ci/velora-server --require-all

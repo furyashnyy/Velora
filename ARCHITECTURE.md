@@ -1,3 +1,5 @@
+> SQLite candidate 8: Default candidate runtime is SQLite with local WAL and one writer, no database service; legacy PostgreSQL source is archived outside the default workspace. Full import and live parity remain open. See docs/SQLITE_PORT.md.
+
 # Архитектура и ADR (0.1.0)
 
 ## ADR-001: модульный монолит

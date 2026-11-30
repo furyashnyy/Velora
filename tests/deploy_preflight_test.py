@@ -1,6 +1,6 @@
 import importlib.util,tempfile,unittest
 from pathlib import Path
-spec=importlib.util.spec_from_file_location('preflight',Path(__file__).resolve().parents[1]/'scripts/deploy-preflight.py');p=importlib.util.module_from_spec(spec);spec.loader.exec_module(p)
+spec=importlib.util.spec_from_file_location('preflight',Path(__file__).resolve().parents[1]/'scripts/deploy-preflight-postgres-legacy.py');p=importlib.util.module_from_spec(spec);spec.loader.exec_module(p)
 class PreflightTests(unittest.TestCase):
     def setUp(self):self.env={'POSTGRES_DB':'velora','POSTGRES_USER':'velora','POSTGRES_PASSWORD':'a'*64,'RUNTIME_DB_PASSWORD':'b'*64,'APP_ENV':'development','ALLOWED_HOSTS':'localhost:8080,127.0.0.1:8080','VELORA_MFA_KEY':'c'*64}
     def check_error(self,key,value):self.env[key]=value;self.assertTrue(any(x.startswith(key) for x in p.check(self.env)[0]))

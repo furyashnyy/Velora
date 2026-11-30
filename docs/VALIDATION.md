@@ -1,3 +1,79 @@
+# SQLite candidate 9 — текущий отчёт
+
+- PASS: 374 Python tests in five disjoint groups (131 + 81 + 56 + 46 + 60), including 25 new tests (16 disposable fixtures, 3 SQL contract checks, 6 audit/order checks). The larger combined group timed out; individual groups were rerun successfully. This includes SQL/fixture and static checks, not Rust or live HTTP.
+- PASS: SQLite migration 0016 clean install and upgrade from 0015 with prior session events intact; atomic password audit and rollback, stable same-second support messages, Mini session cap order and cascading deletion. All 15 previous SQLite migrations unchanged (archive comparison). SQL prepare checks cover inline SQLx queries and SQL files against actual schema; the SQLx bookkeeping table is represented for EXPLAIN only. No claims about Rust parameter types or dynamic API behavior.
+- PASS: 22 smoke files exist, no previous `PG_FIXTURES` skip mechanism; all 12 formerly blocked scripts adapted. Their actual HTTP execution is NOT RUN. The ordinary engagement/mini smoke checks disabled bot endpoints and local revocation; signed Telegram protocol test is Rust source only.
+- NOT RUN: `python3 scripts/live-check.py --confirm-disposable --require-all` exited 2 before testing because server binary is missing. Cargo/rustc/Docker unavailable. Rust signed protocol / scheduler retries tests, real API comparison, Telegram, mobile, Docker and full data import not verified. No GitHub push or deployment.
+
+# SQLite candidate 8 — текущий отчёт
+
+- PASS: полный Python regression run, 344/344, 73.044 s (273 прежних SQLite-теста, 11 новых adapter/config checks и 60 прежних QA tool tests); отдельно 5/5 reconciliation tests. Итого 349 Python checks (две группы), из них 289 SQLite/adapter/reconciliation checks, включая статические проверки. Это не Rust/HTTP execution.
+- PASS: 137 HTTP route declarations copied exactly (107 API paths), new report SQL filters/cursor/privacy, governance role SQL, scheduler schema/savepoint/upgrade, env generator and rejection of legacy variables, reconciliation exact/missing/changed/duplicate/no-float.
+- PASS: `scripts/static-check.py`, `scripts/sqlite-cutover-check.py` (zero matching indicators in default runtime source/config; not a Cargo dependency resolution or parity proof). Historical SQL preserved. Rust compiler unavailable.
+- NOT RUN: cargo generate-lockfile, compile, Rust unit/integration, all live HTTP, Docker build, real Telegram, native builds, full import. Attempt to run `scripts/live-check.py --confirm-disposable` returned nonzero: no binary. 12 legacy fixtures need conversion; all current HTTP smoke are unexecuted. No GitHub push or deployment.
+
+---
+
+# SQLite preview 7 — исторические результаты
+
+- PASS: `PYTHONDONTWRITEBYTECODE=1 python -m unittest discover -s tests -p '*_test.py'` — 333/333 tests, including 273 SQLite tests (46 new in `tests/sqlite_institutions_test.py`), SQLite 3.46.1. Actual final full run: 69.429 seconds. Initial regression detected the additional FX finite allocations; the conservation assertion now includes the FX funding amount. Initial new FX tests exposed an unsupported correlated ORDER BY reference; corrected to reference the taker via its immutable ID. Final suite passes.
+- PASS: bank tariff version and dynamic fee/capital/collateral, escrow, ownership, self-review denial, approval/3-book reserve, rejected/cancelled release, private role projections, draft bounds, CB policy/version/privacy and emission/withdrawal in VLR/NVA/ELN, dynamic caps, share supply/reservations, primary and secondary DvP, competing purchase, capital-preserving distributions, FX funded initial liquidity with no artificial trade volume, price-time, partial fill, price improvement, cancellation, private orders and watchlist cap, upgrade/backup and corruption detection.
+- PASS: `python scripts/static-check.py`, original 26 PostgreSQL migrations, original specification, Python/JS/JSON/TOML/YAML. SQLite 0001–0011 unchanged. New 0012–0014 clean and upgrade from preview 6 exercised. Read-only smoke for cb_public, cb_detail, regulator_queue executed.
+- FAIL (expected, still open): `python scripts/sqlite-cutover-check.py` returns 1 (14 active PostgreSQL runtime/config files; 122 historical function declarations). The SQLite code is not yet attached to the original HTTP routes.
+- NOT RUN: Rust compile/test (cargo and rustc unavailable); Rust integration scenario `experiments/sqlite-core/tests/institutions.rs` source only. SQL tests validate database transactions/queries; role management Rust wrapper and match loop/IOC behavior require Rust execution. No Docker, real Telegram, native builds, data import or HTTP end-to-end verification. No GitHub push or production deployment.
+
+---
+
+# SQLite preview 6 — текущие результаты
+
+- PASS: 287 Python tests in three sequential groups (121 + 83 + 83); 227 SQLite tests including 40 new in `tests/sqlite_economy_test.py`; SQLite 3.46.1. A single full-suite invocation timed out; groups independently passed, with no omitted `_test.py` modules.
+- PASS: migrations 0011 from a clean database and preview 5, old journal rows intact, three finite fund allocations, grants, savings/loans, shop/stock, jobs, cashback, recalls and protection. Dynamic terms/limits, idempotency constraints, ownership, expiry/maturity with controlled fixture clock, competing purchases/grants, backup verification and tampered leg rejection.
+- PASS: `python3 scripts/static-check.py`, original PostgreSQL migrations 0001–0026 and original specification hashes, Python/JS/JSON/TOML/YAML syntax. Previous SQLite 0001–0010 migration hashes unchanged. Two historical upgrade test loops explicitly pinned to their named preview endpoints; new test checks preview 5 to 6 preserving old journal and validating the new allocations.
+- FAIL (expected): `python3 scripts/sqlite-cutover-check.py`, 14 active PostgreSQL runtime/config files. No SQLite HTTP cutover.
+- NOT RUN: Rust compile/test (cargo and rustc unavailable), real HTTP integration, Docker, Telegram and mobile. The Rust economy integration test is source only. No user DB imported. No production deployment. GitHub not updated by this release.
+
+Reproduce the complete Python regression (or run the following three groups separately if execution time is limited):
+
+```sh
+python3 -m unittest discover -s tests -p '*_test.py'
+PYTHONPATH=tests python3 -m unittest deploy_preflight_test init_env_test panel_tools_test source_guard_test sqlite_core_test sqlite_personal_test sqlite_sessions_test sqlite_backup_test
+PYTHONPATH=tests python3 -m unittest sqlite_auth_support_test sqlite_settlement_test sqlite_business_test
+PYTHONPATH=tests python3 -m unittest sqlite_network_test sqlite_economy_test
+python3 scripts/static-check.py
+python3 scripts/sqlite-check.py  # requires a real Rust toolchain, includes Rust tests
+```
+
+---
+
+# SQLite preview 5 — текущие результаты
+
+- PASS: `python3 -m unittest discover -s tests -p '*_test.py'` — 247 tests, including 43 new SQLite tests (187 SQLite total); 33 seconds in the development container. Actual SQLite triggers and read SQL, not Rust or HTTP execution.
+- PASS: payment hold/capture/refund, cancel and expiry, concurrency and insufficient funds rollback, ownership/card/license/amount checks, POS scope and immutable revocation, ATM stock/limit/cash checks, schema upgrade and backup reconciliation.
+- PASS: static syntax and previous migration/specification integrity checks. Existing 26 PostgreSQL migrations and first 8 SQLite migrations unchanged.
+- FAIL (expected): cutover checker, 14 active runtime/config files with PostgreSQL indicators. PostgreSQL still required by main backend.
+- NOT RUN: cargo/rustc unavailable; added Rust test source only. Docker, live HTTP, Telegram and Android not run. No production data imported, no full SQLite cutover, no public deployment. Existing UI unchanged.
+
+---
+
+# SQLite preview 4 — текущие результаты
+
+- PASS: full Python suite, 204 tests (144 SQLite); 38 new SQLite tests in `tests/sqlite_business_test.py`; actual SQLite 3.46.1.
+- PASS: `python3 scripts/static-check.py` (26 previous migrations and original specification preserved).
+- FAIL (expected): `python3 scripts/sqlite-cutover-check.py` — 14 runtime/config files have PostgreSQL indicators; 122 historical SQL function declarations. Not a complete cutover.
+- NOT RUN: Rust compile/test, HTTP SQLite end-to-end, Docker, Telegram, mobile; cargo/rustc unavailable. No public deployment, no existing data imported. No fake product fallbacks.
+
+---
+
+# SQLite preview 3 — текущие результаты
+
+- PASS: `python3 -m unittest discover -s tests -p '*_test.py'` — 166 tests, включая 45 новых живых SQLite тестов.
+- PASS: `python3 scripts/sqlite-check.py --sql-only` — 106 SQLite tests. Это тесты SQL/ограничений/конкурентности, не Rust.
+- PASS: `python3 scripts/static-check.py` — неизменность всех 26 PostgreSQL migrations и original SPECIFICATION; Python/JSON/TOML/JS/YAML и static Compose/API.
+- FAIL (ожидаемо): `python3 scripts/sqlite-cutover-check.py` — PostgreSQL остаётся в runtime. Не считать переход завершённым.
+- NOT RUN: SQLite Rust crate compile/tests, HTTP API with SQLite, real Telegram, Docker, full data import/reconciliation. No toolchain or runnable SQLite HTTP backend. Browser code unchanged; browser tests NOT RUN.
+
+---
+
 # SQLite preview 2 — текущая проверка
 
 - Python `python3 -m unittest discover -s tests -p '*_test.py'`: 121 tests PASS; SQLite SQL tests execute actual migrations and read queries, not Rust wrappers.

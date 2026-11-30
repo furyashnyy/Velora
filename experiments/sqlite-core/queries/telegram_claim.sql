@@ -1,0 +1,1 @@
+UPDATE telegram_challenges SET claimed_id=?1 WHERE token_hash=?2 AND expires_at>unixepoch() AND (claimed_id IS NULL OR claimed_id=?1) AND ?1>0 AND NOT EXISTS(SELECT 1 FROM telegram_links WHERE telegram_id=?1)

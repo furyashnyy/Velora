@@ -1,3 +1,5 @@
+> SQLite candidate 8: Current candidate default is SQLite; use QUICKSTART.md and DEPLOYMENT_ARNOS.md in a private environment. PostgreSQL instructions below are historical, not default Compose.
+
 # Coolify (только закрытая тестовая среда)
 
 1. Создать Docker Compose ресурс из одного приватного репозитория. Compose file: `compose.yaml`.

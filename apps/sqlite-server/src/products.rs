@@ -1,0 +1,46 @@
+use super::*;
+use axum::extract::Path;
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Issue { design:String }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct CardChange { status:String,version:i64 }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Movement { direction:String,counterparty:Uuid,amount_minor:String }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct BankApplication { name:String,tariff_version:i64 }
+
+
+pub(crate) async fn cards(State(app):State<App>,h:HeaderMap)->Api<Json<Value>> {
+Ok(Json(core::business::cards(&app.db,&session_hash(&h)?).await?))
+}
+pub(crate) async fn issue(State(app):State<App>,h:HeaderMap,Json(b):Json<Issue>)->Api<Json<Value>> {
+limit(&app,&h,"card",30).await?; Ok(Json(core::business::issue_card(&app.db,&session_hash(&h)?,idem(&h)?,&b.design).await?))
+}
+pub(crate) async fn card_change(State(app):State<App>,Path(id):Path<Uuid>,h:HeaderMap,Json(b):Json<CardChange>)->Api<Json<Value>> {
+limit(&app,&h,"card",30).await?; Ok(Json(core::business::change_card(&app.db,&session_hash(&h)?,id,b.version,&b.status).await?))
+}
+pub(crate) async fn company_move(State(app):State<App>,Path(id):Path<Uuid>,h:HeaderMap,Json(b):Json<Movement>)->Api<Json<Value>> {
+limit(&app,&h,"company_move",60).await?; Ok(Json(core::business::company_move(&app.db,&session_hash(&h)?,idem(&h)?,id,&b.direction,b.counterparty,amount(&b.amount_minor)?).await?))
+}
+pub(crate) async fn company_history(State(app):State<App>,Path(id):Path<Uuid>,h:HeaderMap)->Api<Json<Value>> {
+Ok(Json(core::business::company_history(&app.db,&session_hash(&h)?,id).await?))
+}
+pub(crate) async fn bank_quote(State(app):State<App>,h:HeaderMap)->Api<Json<Value>> {
+Ok(Json(core::institutions::bank_quote(&app.db,&session_hash(&h)?).await?))
+}
+pub(crate) async fn bank_submit(State(app):State<App>,h:HeaderMap,Json(b):Json<BankApplication>)->Api<Json<Value>> {
+limit(&app,&h,"bank_application",15).await?; Ok(Json(core::institutions::submit_bank(&app.db,&session_hash(&h)?,idem(&h)?,&b.name,b.tariff_version).await?))
+}
+pub(crate) async fn bank_list(State(app):State<App>,h:HeaderMap)->Api<Json<Value>> {
+Ok(Json(core::institutions::bank_applications(&app.db,&session_hash(&h)?,false).await?))
+}
+pub(crate) async fn bank_cancel(State(app):State<App>,Path(id):Path<Uuid>,h:HeaderMap)->Api<Json<Value>> {
+limit(&app,&h,"bank_application",15).await?; Ok(Json(core::institutions::bank_cancel(&app.db,&session_hash(&h)?,id).await?))
+}
+pub(crate) async fn licenses(State(app):State<App>)->Api<Json<Value>> {
+let raw:String=sqlx::query_scalar("SELECT json_object('items',json_group_array(json_object('institution_id',institution_id,'kind',kind,'status',status))) FROM (SELECT * FROM institution_licenses ORDER BY institution_id,kind)").fetch_one(&app.db).await?; json_text(&raw)
+}

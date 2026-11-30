@@ -1,0 +1,39 @@
+"""Compile SQL with actual SQLite schema using EXPLAIN; never execute mutations. Not Rust compilation."""
+import json,re,sqlite3,unittest
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1];CORE=ROOT/'experiments/sqlite-core';APP=ROOT/'apps/sqlite-server'
+QUERY=re.compile(r'sqlx::query(?:_scalar|_as)?(?:\s*::\s*<[^>]*>)?\(\s*("(?:[^"\\]|\\.)*")')
+class QueryContract(unittest.TestCase):
+ @classmethod
+ def setUpClass(cls):
+    cls.db=sqlite3.connect(':memory:');cls.db.execute('PRAGMA foreign_keys=ON');cls.db.execute('PRAGMA recursive_triggers=ON')
+    for p in sorted((CORE/'migrations').glob('*.sql')):cls.db.executescript(p.read_text())
+    # SQLx's internal table does not exist when running migration SQL without Rust.
+    cls.db.execute('CREATE TABLE _sqlx_migrations(version BIGINT PRIMARY KEY,description TEXT NOT NULL,installed_on TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,success BOOLEAN NOT NULL,checksum BLOB NOT NULL,execution_time BIGINT NOT NULL)')
+ @classmethod
+ def tearDownClass(cls):cls.db.close()
+ def prepare(self,q):
+    try:self.db.execute('EXPLAIN '+q)
+    except sqlite3.ProgrammingError as e:
+      n=re.search(r'uses (\d+)',str(e))
+      if not n:raise
+      self.db.execute('EXPLAIN '+q,[None]*int(n[1]))
+ def test_inline_rust_sql(self):
+    count=0
+    for p in sorted([*CORE.glob('src/*.rs'),*APP.glob('src/*.rs')]):
+      for m in QUERY.finditer(p.read_text()):
+        with self.subTest(file=p.name,query=m[1][:80]):self.prepare(json.loads(m[1]))
+        count+=1
+    self.assertGreaterEqual(count,288)
+ def test_sql_files(self):
+    files=sorted([*CORE.glob('queries/*.sql'),*APP.glob('queries/*.sql')]);self.assertGreaterEqual(len(files),62)
+    for p in files:
+      with self.subTest(file=p.name):self.prepare(p.read_text())
+ def test_include_sql_exists(self):
+    count=0
+    for p in sorted([*CORE.glob('src/*.rs'),*APP.glob('src/*.rs')]):
+      for name in re.findall(r'include_str!\("([^"\n]+\.sql)"\)',p.read_text()):
+        with self.subTest(file=p.name,include=name):self.assertTrue((p.parent/name).is_file())
+        count+=1
+    self.assertGreater(count,50)
+if __name__=='__main__':unittest.main()

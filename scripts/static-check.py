@@ -22,12 +22,12 @@ try:import yaml
 except ImportError:sys.exit('NOT RUN: YAML checks require PyYAML; static suite incomplete')
 for p in files:
     if p.suffix in {'.yaml','.yml'}:yaml.safe_load(p.read_text())
-compose=yaml.safe_load((root/'compose.yaml').read_text())
+compose=yaml.safe_load((root/'compose.postgres-legacy.yaml').read_text())
 services=compose['services'];assert 'MIGRATION_DATABASE_URL' not in services['app']['environment'];assert 'DATABASE_URL' not in services['migrate']['environment'];assert not services['postgres'].get('ports');assert services['migrate']['restart']=='no'
 assert services['app']['depends_on']['migrate']['condition']=='service_completed_successfully'
 assert services['migrate']['networks']==['database']
 print('PASS: YAML syntax and static Compose credential/network separation',flush=True)
-api=json.loads((root/'apps/web/openapi.json').read_text());main=(root/'apps/backend/src/main.rs').read_text();assert api['info']['version']=='0.22.0'
+api=json.loads((root/'apps/web/openapi.json').read_text());main=(root/'apps/sqlite-server/src/main.rs').read_text();assert api['info']['version']=='0.22.0'
 for route in ['/reports/history','/reports/summary','/reports/export','/planning','/planning/notes','/planning/categories','/planning/export','/planning/{action}','/planning/recipient/{id}','/workspace','/workspace/{action}','/receipts/{journal}/{account}','/requests/{id}','/mini/exchange','/mini/view/{view}','/mini/logout','/telegram/mini']:
     assert route in api['paths'] and '"/api/v1'+route+'"' in main,route
 print('PASS: report route declarations and OpenAPI version',flush=True)
@@ -47,3 +47,11 @@ for key in ('VELORA_DB_CONNECTIONS','VELORA_PASSWORD_SLOTS'):
     assert key in services['app']['environment'] and key not in services['migrate']['environment']
 assert (root/'QUICKSTART.md').is_file()
 print('PASS: panel resource settings are runtime-only (static)')
+
+active=yaml.safe_load((root/'compose.yaml').read_text())
+assert set(active['services'])=={'app'} and set(active['volumes'])=={'sqlite_data'}
+assert 'SQLITE_PATH' in active['services']['app']['environment'] and 'DATABASE_URL' not in active['services']['app']['environment']
+assert not active['services']['app'].get('ports')
+ws=tomllib.loads((root/'Cargo.toml').read_text())['workspace']
+assert 'apps/backend' not in ws['members'] and 'apps/sqlite-server' in ws['members'] and 'experiments/sqlite-core' in ws['members']
+print('PASS: default Cargo and Compose use SQLite only (static)')

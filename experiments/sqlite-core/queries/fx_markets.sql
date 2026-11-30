@@ -1,0 +1,1 @@
+SELECT json_object('items',json(COALESCE(json_group_array(json_object('id',id,'base',base,'quote',quote,'active',json(CASE active WHEN 1 THEN 'true' ELSE 'false' END),'lot_minor',CAST(lot_minor AS TEXT),'fee_minor','0')),'[]')),'reference',(SELECT reference_note FROM currency_reference WHERE currency='SIM:VLR')) FROM (SELECT * FROM fx_markets ORDER BY id)

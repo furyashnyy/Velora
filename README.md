@@ -2,7 +2,35 @@
 
 **Симуляция. Не настоящие деньги.** Монорепозиторий финансовой игры на Rust. Инкрементальная версия разработки, не полноценный релиз и не готовый публичный сервис.
 
-## SQLite preview 2
+## SQLite candidate 9 (текущий)
+
+Все 22 HTTP smoke-сценария теперь используют SQLite: 12 прежних PostgreSQL fixture-сценариев адаптированы, исходные тесты сохранены в `tests/legacy_postgres/`. Новый runner не пропускает их. `scripts/check-ledger.py` проверяет SQLite в read-only режиме. Миграция 0016 сохраняет аудит смены пароля и порядок событий поддержки/Mini App. Добавлены SQL-contract checks. **374 Python-проверки прошли; Rust, живой HTTP, Docker, Telegram и импорт старых данных остаются непроверенными или незавершёнными.** Запуск только в закрытой тестовой среде.
+
+## SQLite candidate 8 (история)
+
+Стандартные Cargo workspace, Dockerfile, Compose и `.env.example` переключены на SQLite. HTTP-адаптер `apps/sqlite-server` повторяет все 137 деклараций маршрутов старого сервера (107 API-путей) и связывает их с SQLite domain layer. Миграция 0015 — постоянный планировщик пяти фоновых операций. PostgreSQL-реализация и 26 исходных миграций сохранены только как отдельно запускаемый исторический/rollback контур. **Не считать это готовой production миграцией:** компиляция Rust, точный HTTP-паритет, полный импорт существующих данных и live QA не подтверждены. Запуск кандидата разрешён только с `APP_ENV=development`, база создаётся явно `--init`. Не направлять публичный домен до проверок. См. [актуальный быстрый запуск](QUICKSTART.md), [отчёт](docs/VALIDATION.md) и [остаточные блокеры](docs/SQLITE_PORT.md).
+
+## SQLite preview 7 (история)
+
+Добавлены SQLite 0012–0014: фондирование заявок на учреждение банка, регуляторное решение и активация/депозитная лицензия, кабинет банка (штат, роли, продуктовые черновики), ЦБ (ставки и изолированные операции выпуска/изъятия в трёх валютах), обеспеченный FX (GTC/IOC, price-time, PvP, стакан, свечи, watchlist), доли компаний (первичные/вторичные предложения, DvP) и распределение средств с сохранением капитала. Экономические параметры читаются из БД, стартовая ликвидность фондирована. Изолированная библиотека пока не является заменой HTTP backend. **Не удаляйте PostgreSQL из рабочего deployment до интеграции, импорта и успешных проверок.** [Состояние и ограничения](docs/SQLITE_PORT.md).
+
+## SQLite preview 6 (история)
+
+В одном инкременте перенесены восемь направлений: вклады, кредиты, ежедневные гранты, магазин, оплачиваемые задания, кешбэк, отзывы товаров и страхование покупок. Ставки, цены, лимиты и сроки хранятся в SQLite. Миграция 0011 добавляет конечные фонды, журнал ожидаемых проводок и событий, приватные read models и Rust-функции. Основной HTTP backend и Compose всё ещё используют PostgreSQL; интеграция, Rust-сборка и импорт не завершены. [Подробности](docs/SQLITE_PORT.md).
+
+## SQLite preview 5 (история)
+
+Перенесены исходники Velora Pay (торговые точки, терминалы, авторизация, резерв, захват, отмена, истечение, возврат), POS-ключи и виртуальная касса ATM. 10 SQLite-миграций, 187 SQLite-тестов / 247 Python-тестов всего. Рабочий HTTP backend и Compose пока используют PostgreSQL; Rust и интеграция не проверены. [Подробности и блокеры](docs/SQLITE_PORT.md).
+
+## SQLite preview 4 (история)
+
+Продолжен перенос компаний, виртуальных карт, адресных запросов денег и связанных уведомлений. 8 SQLite migrations, 38 новых SQL-тестов. Отдельная Rust-библиотека; основной HTTP backend и Compose по-прежнему PostgreSQL. [Подробности и блокеры](docs/SQLITE_PORT.md).
+
+## SQLite preview 3 (история)
+
+Новые исходники SQLite: Argon2id и MFA, смена пароля, API-ключи, поддержка, уведомления, привязка Telegram, Mini App auth, открытие регулируемых VLR-счетов и RTGS через атомарный многокнижный Ledger. 106 SQLite SQL-тестов / 166 Python-тестов всего прошли. Rust и HTTP-интеграция не проверены. **PostgreSQL пока остаётся обязательным для основного сервера; полного перехода нет.** `python3 scripts/sqlite-check.py` проверяет изолированную SQLite-библиотеку (нужен Rust); `--sql-only` проверяет только SQLite-запросы. [Статус переноса](docs/SQLITE_PORT.md).
+
+## SQLite preview 2 (история)
 
 Второй инкремент переноса БД: личные данные, шаблоны, собственные операции, сессии и backup. [Отчёт и ограничения SQLite](docs/SQLITE_PORT.md). Основное приложение всё ещё использует PostgreSQL; полноценный SQLite cutover не завершён.
 
@@ -10,7 +38,7 @@
 
 [Короткая инструкция: Coolify, Hydrodactyl, сборка Linux и Telegram](QUICKSTART.md).
 
-## v0.22.0 — текущий инкремент
+## v0.22.0 — исторический инкремент
 
 Инфраструктура импорта в Git и ручной CI, контроль исходников/секретов, идентичности бинарников и lockfile, preflight конфигурации, исправления panel/Docker QA. 54 Python-теста PASS, static PASS. GitHub-подключение подтвердило пустой репозиторий; прямой Git и Hydrodactyl из среды недоступны. Реальной Rust/PostgreSQL/Docker/Telegram сборки ещё нет. [RELEASE_V022](docs/RELEASE_V022.md), [проверки](docs/VALIDATION.md).
 
@@ -42,27 +70,7 @@ Telegram Mini App: отдельные короткие read-only сессии, H
 
 ## Быстрый запуск для тестирования
 
-Требуется Docker Engine + Compose v2 и Python 3 (для генерации секретов/тестов).
-
-```sh
-python3 scripts/init-env.py
-docker compose -f compose.yaml -f compose.local.yaml up --build -d
-docker compose logs migrate
-docker compose logs -f app
-```
-
-Откройте `http://localhost:8080`, банк — `http://localhost:8080/bank`.
-Создайте два аккаунта (разные вымышленные username, пароль от 12 символов). Скопируйте идентификатор счёта второго, войдите в первый, отправьте 10 VLR. Проверьте историю и остатки обоих.
-
-```sh
-python3 tests/smoke.py
-python3 tests/companies_smoke.py
-python3 tests/products_smoke.py
-python3 tests/network_smoke.py
-docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < tests/ledger_checks.sql
-```
-
-В SQL-проверках ожидаются пустые результаты. Smoke создаёт пользователей и операции — **только тестовая БД**. `docker compose down` сохраняет данные; `down -v` уничтожает тестовую БД, не применяйте к нужным данным.
+Используйте [QUICKSTART.md](QUICKSTART.md). Не запускайте smoke на рабочей базе. SQLite Compose не включает сервисы `postgres` и `migrate`.
 
 ### Проверка заявки на банк
 
@@ -74,7 +82,7 @@ Rust 1.98 (baseline), Cargo, Node.js для синтаксической про�
 
 ### Coolify
 
-Один Compose-проект, `app` (сервер и веб) на внутреннем 8080, PostgreSQL отдельно, без открытых портов. Traefik используется существующий. Подробности в [docs/DEPLOYMENT_COOLIFY.md](docs/DEPLOYMENT_COOLIFY.md).
+Один контейнер `app`, локальный SQLite volume, внутренний 8080. Тестовый режим; не публиковать через Traefik до live QA. [Настройка](docs/DEPLOYMENT_ARNOS.md).
 
 ### Состояние
 
@@ -89,7 +97,7 @@ Rust 1.98 (baseline), Cargo, Node.js для синтаксической про�
 
 [ТЗ](docs/SPECIFICATION.md) · [TODO](TODO.md) · [Архитектура](ARCHITECTURE.md) · [Безопасность](SECURITY.md) · [API](docs/API_REFERENCE.md) · [Ledger](docs/LEDGER.md) · [Изменения](CHANGELOG.md). Название и палитра предварительные; лицензия не назначена до выбора владельцем.
 
-## English
+## English (historical PostgreSQL-era project description; current start instructions: QUICKSTART.md)
 
 Velora Finance is a Rust monorepo for a fictional financial simulation. No real money, real cards, payment networks or external exchanges. This increment contains source code for accounts, registration, a funded starter grant, intra-bank transfers, an immutable journal and a responsive web UI. The source has not yet been compiled or run with PostgreSQL; see the validation report. Run the local Compose command above with generated secrets. All major remaining requirements are tracked in TODO.md and the original specification. Do not deploy publicly yet. License is pending owner approval.
 
@@ -178,6 +186,6 @@ git commit -m "Initial virtual finance foundation"
 - Только на свежей одноразовой БД: `ALLOW_DISPOSABLE_EXTENSION_TEST=1 python3 tests/extensions_smoke.py`, затем `python3 scripts/check-ledger.py`. Проверка Rust и PostgreSQL не выполнена в среде разработки; не публиковать до живых тестов.
 
 
-## SQLite migration (experimental)
+## SQLite migration (historical notes)
 
 See [SQLite port status](docs/SQLITE_PORT.md) and [arnos.dev setup](docs/DEPLOYMENT_ARNOS.md). The full server currently still requires PostgreSQL.

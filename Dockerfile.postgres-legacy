@@ -1,0 +1,11 @@
+ARG RUST_IMAGE=rust:bookworm
+FROM ${RUST_IMAGE} AS build
+WORKDIR /src
+COPY . .
+RUN cargo build --release --manifest-path apps/backend/Cargo.toml
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/* && useradd --system --uid 10001 --no-create-home velora
+COPY --from=build /src/apps/backend/target/release/velora-server /usr/local/bin/velora-server
+USER 10001
+EXPOSE 8080
+ENTRYPOINT ["/usr/local/bin/velora-server"]

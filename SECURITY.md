@@ -1,3 +1,5 @@
+> SQLite candidate 8: SQLite candidate remains development-only, not production approved. File access is administrative authority; enforce private local volume and single backend replica. No PostgreSQL role separation in SQLite. Full import, Rust and HTTP QA remain blockers.
+
 # Безопасность: ранний инкремент, не production
 
 | Угроза | Реализованное ограничение | Открытый риск / необходимая проверка |

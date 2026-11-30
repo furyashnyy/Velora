@@ -2,7 +2,7 @@
 """Live integration test; requires explicit permission for disposable DB role provisioning."""
 import os, uuid, concurrent.futures
 from smoke import req, ok, make
-from regulation_smoke import sql
+import sqlite_fixture as fixture
 
 def key(): return str(uuid.uuid4())
 def act(token, op, body, idem=None): return ok('/support/actions/'+op,body,token,idem or key())
@@ -10,7 +10,7 @@ def act(token, op, body, idem=None): return ok('/support/actions/'+op,body,token
 def main():
     assert os.environ.get('ALLOW_DISPOSABLE_SUPPORT_TEST')=='1'
     customer,_,_=make(); outsider,_,_=make(); a1,_,c1=make(); a2,_,c2=make()
-    sql("INSERT INTO support_agents(user_id) SELECT id FROM users WHERE username IN ('%s','%s');"%(c1['username'],c2['username']))
+    fixture.role("support_agents",c1['username'],c2['username'])
     assert req('/support')[0]==401
     data={'subject':'Test simulation ticket','body':'Virtual account question'}; idem=key()
     ticket=act(customer,'create',data,idem)['id']; assert act(customer,'create',data,idem)['replayed']

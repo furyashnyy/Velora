@@ -1,0 +1,1 @@
+SELECT json_object('items',json(COALESCE((SELECT json_group_array(json_object('id',id,'contract_id',contract_id,'amount',CAST(amount AS TEXT),'principal',CAST(principal AS TEXT),'interest',CAST(interest AS TEXT),'created_at',strftime('%Y-%m-%dT%H:%M:%SZ',created_at,'unixepoch'))) FROM (SELECT * FROM loan_payments WHERE actor=?1 ORDER BY created_at DESC LIMIT 100)x),'[]')))

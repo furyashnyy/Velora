@@ -1,0 +1,2 @@
+use super::*;
+pub(crate) fn spawn(db:SqlitePool){tokio::spawn(async move{let mut ticks=tokio::time::interval(Duration::from_secs(3));ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);loop{ticks.tick().await;for _ in 0..5{match core::maintenance::run_due(&db).await{Ok(None)=>break,Ok(Some(v))=>if v["outcome"]!="ok"{tracing::warn!(job=v["name"].as_str().unwrap_or("unknown"),outcome=v["outcome"].as_str().unwrap_or("unknown"),"maintenance retry scheduled");},Err(_)=>{tracing::error!("maintenance transaction failed");break;}}}}});}

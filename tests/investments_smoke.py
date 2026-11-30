@@ -2,7 +2,8 @@
 """Live integration test, only disposable database; never run on production."""
 import os, uuid, concurrent.futures
 from smoke import req, ok, make
-from regulation_smoke import sql, ROOT, balance
+from regulation_smoke import ROOT, balance
+import sqlite_fixture as fixture
 
 def key(): return str(uuid.uuid4())
 def command(token, op, data, idem=None): return ok('/investments/'+op,data,token,idem or key())
@@ -45,6 +46,6 @@ def main():
     assert balance(other)==before-450 and balance(buyer)==seller_before+450
     assert position(other,cid)['units']==3 and position(buyer,cid)['units']==1 and company_balance(founder,cid)==cb+400
     assert not ok('/investments',token=d1)['trades']
-    sql((ROOT/'tests/ledger_checks.sql').read_text())
+    fixture.ledger()
     print('PASS: issuance, scoped ownership, tariff, replay, reservations, partial primary placement, secondary purchase, concurrency and balances. Inspect SQL results.')
 if __name__=='__main__':main()

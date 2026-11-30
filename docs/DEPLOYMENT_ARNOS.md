@@ -1,3 +1,27 @@
+# arnos.dev — SQLite candidate configuration
+
+**Only after live QA and import approval:** route `arnos.dev` and `bank.arnos.dev` to the same `app:8080` using existing Traefik. Currently keep the test instance private and `APP_ENV=development`.
+
+```dotenv
+APP_ENV=development
+SQLITE_PATH=/var/lib/velora/velora.sqlite3
+ALLOWED_HOSTS=arnos.dev,bank.arnos.dev
+BANK_HOST=bank.arnos.dev
+LANDING_HOST=arnos.dev
+VELORA_MFA_KEY=
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_MINI_ORIGIN=https://bank.arnos.dev
+TELEGRAM_OWNER_IDS=
+VELORA_RUST_IMAGE=rust:bookworm
+VELORA_PASSWORD_SLOTS=1
+```
+
+Generate the MFA key locally (`python3 -c "import secrets; print(secrets.token_hex(32))"`), preserve any existing key for future import, enter a fresh token and confirmed numeric owner IDs privately. Leave MINI origin empty when bot disabled. Do not copy real secrets into Git. PostgreSQL variables are not used in default Compose. SQLite file belongs to private local volume. See [QUICKSTART](../QUICKSTART.md).
+
+---
+
+Historical PostgreSQL configuration below: not default deployment.
+
 # Настройка arnos.dev (текущий PostgreSQL backend)
 
 Для чистой установки после прохождения серверных QA:

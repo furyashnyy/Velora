@@ -1,3 +1,45 @@
+# SQLite candidate 9 (v0.22.0 base)
+
+- Port all 12 remaining PostgreSQL-dependent smoke fixtures to the SQLite live QA runner; preserve the historical suite separately. No smoke is intentionally skipped in default full run.
+- Disposable database fixture guard, transaction-based test clock, read-only Ledger CLI, SQL prepare contract checks.
+- Additive migration 0016 restores password change audit and stable message/Mini App session ordering; restore specific auth/MFA/Mini App API errors.
+- Add 25 Python regression checks and Rust signed Mini App / scheduler failure tests. Python 374/374, Rust/HTTP not run. No full import, Docker or production release.
+
+# SQLite candidate 8 (v0.22.0 base)
+
+- Default Rust workspace and Compose now use SQLite; explicit `--init`, private volume and development-only startup gate. Legacy PostgreSQL source and migrations preserved for recovery.
+- 137 route declarations mapped to SQLite adapter; filtered reports, CSV, governance, Telegram owner status and durable maintenance scheduler (0015).
+- SQLite QA runner, env/preflight, panel build/live/bot paths and read-only ledger reconciliation. No real Rust compilation, full import or HTTP parity yet.
+
+# SQLite migration preview 7 (v0.22.0 base)
+
+- SQLite 0012–0014: funded bank formation, regulatory review and reserve/equity activation; role-scoped bank management and drafts; central-bank governance and facilities in all three currencies; funded FX with real reserves, partial fills, price-time, price improvement, GTC/IOC and watchlists; existing fixed-price securities and capital-preserving distributions.
+- Dynamic configuration, immutable event links, public reserve/statistics and scoped reads; backup detects missing settlements, share supply/reservation errors, FX hold and fill mismatch. New Rust wrappers and an integration test are source only.
+- Prior PostgreSQL runtime and original migrations preserved. No production cutover, data import or HTTP integration in this preview.
+
+# SQLite migration preview 6 (v0.22.0 base)
+
+- SQLite 0011: funded daily grants, versioned retail savings and loan contracts, partial repayments, store inventory and versioned prices, funded jobs and deadlines, purchase-time loyalty policy and cashback caps, two-regulator recall decisions and funded purchase protection. All amounts/rates/limits come from database configuration; seed defaults match original product terms.
+- Append-only business events, expected ledger legs, atomic settlement triggers, reserve/asset reconciliation, privacy-scoped query projections and restart-safe expiry/maturity functions. Rust wrappers and an integration test are provided, not compiled here.
+- Prior PostgreSQL runtime and original migrations preserved. No production cutover or HTTP integration in this preview.
+
+# SQLite migration preview 5 (v0.22.0 base)
+
+- SQLite 0009: versioned acquiring tariffs, company-funded merchant/terminal registrations, payment intents and append-only action state machine; real reserve accounts, capture/release/refund, expiry, replay-aware Rust functions, scoped list/detail and account reserve projection.
+- SQLite 0010: terminal-scoped hashed credentials, compare-and-swap rotation/revocation, device events and commands, virtual ATM wallets, stock, daily limits, withdrawal/deposit, immutable journal links and private snapshot.
+- 43 new SQLite tests incl. concurrency, migration upgrade, backup and tampering; 247 Python tests total. Added a Rust integration scenario (NOT RUN). No active PostgreSQL code/migration removed; no full cutover.
+
+# SQLite migration preview 4 (v0.22.0 base)
+
+- Added SQLite migrations 0007–0008, Rust company/card/request operations, private read models, Mini card projection, request notifications and additional backup reconciliation.
+- 38 new actual SQLite tests and three Rust integration scenarios (NOT RUN). All PostgreSQL migrations and original specification preserved; active PostgreSQL runtime unchanged. Full cutover remains blocked.
+
+# SQLite migration preview 3 (v0.22.0 base)
+
+- Added SQLite migrations 0004–0006: auth/MFA state, developer keys, support, inbox, Telegram linking and Mini App consent/sessions, atomic RTGS settlement across books, reserve reconciliation, unified journal/notes.
+- Added Rust implementations for password hashing/login, TOTP/recovery, step-up, password/key management, support operations, notifications, Telegram and VLR account opening/RTGS. Still an isolated crate; cards in Mini App and other unported domains are not implemented here.
+- Added 45 real SQLite tests, Rust integration test sources, SQLite-only test runner, fail-closed cutover inventory and extended backup checks. Full Python suite 166 PASS, SQLite 106 PASS, static PASS. Rust and HTTP NOT RUN. PostgreSQL runtime and original 26 migrations preserved. No production cutover.
+
 # SQLite migration preview 2 (v0.22.0 base)
 
 - Ported personal planning, templates, account/receipt/history/catalog reads, session metadata and revocation, throttling and cleanup to the isolated SQLite Rust library. Added two additive SQLite migrations and actual SQLite query/constraint tests.

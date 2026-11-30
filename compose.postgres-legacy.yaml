@@ -1,0 +1,85 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.postgres-legacy
+      args:
+        RUST_IMAGE: ${VELORA_RUST_IMAGE:-rust:bookworm}
+    image: ${VELORA_IMAGE:-velora-finance:0.22.0-postgres-legacy}
+    environment:
+      DATABASE_URL: postgresql://velora_runtime:${RUNTIME_DB_PASSWORD:?required}@postgres:5432/${POSTGRES_DB:?required}
+      APP_ENV: ${APP_ENV:?required}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:?required}
+      APP_BIND: 0.0.0.0:8080
+      VELORA_DB_CONNECTIONS: ${VELORA_DB_CONNECTIONS:-12}
+      VELORA_PASSWORD_SLOTS: ${VELORA_PASSWORD_SLOTS:-4}
+      VELORA_MFA_KEY: ${VELORA_MFA_KEY:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_MINI_ORIGIN: ${TELEGRAM_MINI_ORIGIN:-}
+      TELEGRAM_OWNER_IDS: ${TELEGRAM_OWNER_IDS:-}
+      BANK_HOST: ${BANK_HOST:-}
+      LANDING_HOST: ${LANDING_HOST:-}
+    expose: ["8080"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    stop_grace_period: 30s
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [default, database]
+    healthcheck:
+      test: [CMD, /usr/local/bin/velora-server, --healthcheck]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+    logging:
+      options: {max-size: "10m", max-file: "3"}
+  # One-shot setup job; only app serves HTTP, Telegram and background jobs.
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile.postgres-legacy
+      args:
+        RUST_IMAGE: ${VELORA_RUST_IMAGE:-rust:bookworm}
+    image: ${VELORA_IMAGE:-velora-finance:0.22.0-postgres-legacy}
+    command: ["--migrate-only"]
+    environment:
+      MIGRATION_DATABASE_URL: postgresql://${POSTGRES_USER:?required}:${POSTGRES_PASSWORD:?required}@postgres:5432/${POSTGRES_DB:?required}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [database]
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?required}
+      POSTGRES_USER: ${POSTGRES_USER:?required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+      RUNTIME_DB_PASSWORD: ${RUNTIME_DB_PASSWORD:?required}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infrastructure/postgres/01-runtime.sh:/docker-entrypoint-initdb.d/01-runtime.sh:ro
+    networks: [database]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    logging:
+      options: {max-size: "10m", max-file: "3"}
+volumes:
+  postgres_data:
+networks:
+  database:
+    internal: true

@@ -2,7 +2,7 @@
 """Live integration for v0.16 reports, scoped access and migration grants. Disposable only."""
 import csv, io, os, urllib.request, uuid, time
 from smoke import req, ok, make, BASE
-from regulation_smoke import sql
+import sqlite_fixture as fixture
 
 def main():
     assert os.environ.get('ALLOW_DISPOSABLE_REPORTS_TEST')=='1'
@@ -36,16 +36,12 @@ def main():
     with urllib.request.urlopen(r,timeout=10) as response:
         assert response.headers['Content-Type'].startswith('text/csv');lines=list(csv.DictReader(io.StringIO(response.read().decode())))
     assert len(lines)==3 and all(x['simulation']=='NOT REAL MONEY' and x['account_id']==aa['id'] for x in lines)
-    # Explicit catalog-based privilege assertions (no mutation).
-    sql("""DO $$ BEGIN
-      IF has_table_privilege('velora_runtime','accounts','INSERT') OR has_table_privilege('velora_runtime','users','INSERT') OR has_table_privilege('velora_runtime','sessions','INSERT,DELETE') OR has_table_privilege('velora_runtime','outbox','INSERT') OR has_table_privilege('velora_runtime','transfers','INSERT') OR has_table_privilege('velora_runtime','grants','INSERT') OR has_function_privilege('velora_runtime','post_pair(uuid,text,text,text,uuid,uuid,uuid,uuid,bigint)','EXECUTE') THEN RAISE EXCEPTION 'runtime bypass privileges'; END IF;
-      IF NOT has_function_privilege('velora_runtime','core_transfer(bytea,uuid,uuid,uuid,bigint)','EXECUTE') OR NOT has_table_privilege('velora_runtime','_sqlx_migrations','SELECT') THEN RAISE EXCEPTION 'required runtime privileges missing'; END IF;
-    END $$;""")
+    fixture.ledger()
     # Session cap: age only the test bucket between calls to avoid legitimate login throttling.
     for _ in range(10):
-        sql(f"UPDATE auth_attempts SET window_start=now()-interval '2 minutes' WHERE bucket='login:{ca['username']}';")
+        fixture.age_login(ca['username'])
         current=ok('/auth/login',ca)['token']
     assert len(ok('/security/sessions',token=current)['items'])==10
     assert req('/me',token=a)[0]==401
-    print('PASS: pagination, filters, cross-user denial, exact totals, CSV, DB grants, session cap')
+    print('PASS: pagination, filters, cross-user denial, exact totals, CSV,  session cap')
 if __name__=='__main__':main()
