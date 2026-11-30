@@ -728,3 +728,53 @@ body.dark .hero-art{background:linear-gradient(160deg,#171b2b,#1d2237);border-co
   .page-title h1{font-size:21px}
   .subnav button{font-size:12px;padding:7px 10px}
 }
+
+/* ============================================================
+   v0.24: auth wizard, card pages, six mobile sections
+   ============================================================ */
+.auth{position:relative;overflow:hidden}
+.auth-progress{height:3px;border-radius:99px;background:var(--field);margin:18px 0 4px;overflow:hidden}
+.auth-progress i{display:block;height:100%;width:33%;border-radius:99px;background:var(--blue);transition:width .38s var(--ease-out, cubic-bezier(.22,1,.36,1))}
+.auth-step{display:none}
+.auth-step.is-active{display:grid;gap:14px;animation:authSwipeForward .42s cubic-bezier(.22,1,.36,1) both}
+.auth[data-motion="back"] .auth-step.is-active{animation-name:authSwipeBack}
+.auth-step h1{font-size:26px;margin:0}
+.auth-step .muted{margin:-6px 0 2px}
+.auth-back{align-self:flex-start;background:transparent;border:0;color:var(--muted);font-size:12.5px;font-weight:600;padding:4px 0;min-height:auto}
+.auth-back:hover{color:var(--text)}
+.auth-note{font-size:12px;line-height:1.45;margin-top:14px}
+@keyframes authSwipeForward{from{opacity:0;transform:translateX(34px);filter:blur(2px)}to{opacity:1;transform:none;filter:none}}
+@keyframes authSwipeBack{from{opacity:0;transform:translateX(-34px);filter:blur(2px)}to{opacity:1;transform:none;filter:none}}
+
+.card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px;margin-top:14px}
+.card-tile{display:block;padding:0;border:0;background:transparent;text-align:left;border-radius:20px;max-width:380px}
+.card-tile .card-preview{width:100%;max-width:100%;margin:0}
+.card-tile:focus-visible{outline:2px solid var(--blue);outline-offset:4px}
+.card-tile:hover .card-tile-visual{box-shadow:0 24px 42px -26px rgba(34,30,120,.8)}
+.card-tile-visual{cursor:pointer}
+.card-empty{display:grid;gap:12px;justify-items:start;padding:10px 0 4px}
+.card-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px;margin:18px 0}
+.card-meta-row{background:var(--field);border-radius:12px;padding:11px 13px;min-width:0}
+.card-meta-row span{display:block;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:3px}
+.card-meta-row strong{display:block;font-size:13.5px;font-weight:600;overflow-wrap:anywhere}
+[data-panel="card-detail"] .card-flip-wrap{margin-bottom:0}
+@media(max-width:700px){
+  .nav{font-size:9px;gap:2px;padding:7px 1px}
+  .nav .icon{width:19px;height:19px}
+  .card-grid{grid-template-columns:1fr}
+}
+@media(max-width:380px){
+  .nav{font-size:8.5px;padding:6px 1px}
+  .nav .icon{width:18px;height:18px}
+}
+
+/* Card flip: identical size on both sides, no hover transform on the back */
+.card-flip-inner,.card-flip-wrap.is-flipped .card-flip-inner{height:258px!important}
+.card-flip-inner{transition:transform .55s cubic-bezier(.22,1,.36,1)!important}
+.card-preview.card-face-front:hover,
+.card-flip-wrap:not(.is-flipped) .card-face-front:hover{transform:none!important}
+.card-preview.card-face-back,.card-preview.card-face-back:hover{transform:rotateY(180deg)!important}
+.card-meta-row.card-meta-wide{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 10px}
+.card-meta-row.card-meta-wide span{grid-column:1/-1}
+.card-meta-row.card-meta-wide code{font-size:12px;overflow-wrap:anywhere;color:var(--text)}
+.card-meta-row.card-meta-wide .soft{min-height:34px;padding:7px 11px;font-size:12px}

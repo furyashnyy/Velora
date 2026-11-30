@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Velora">
+  <defs>
+    <linearGradient id="velora-g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4f46e5"/>
+      <stop offset="1" stop-color="#7c3aed"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="18" fill="url(#velora-g)"/>
+  <path d="M12.5 15h10.9L32 41.6 40.6 15h10.9L38.8 49H25.2L12.5 15Z" fill="#fff"/>
+  <circle cx="49.5" cy="15" r="4.5" fill="#fff" fill-opacity=".38"/>
+</svg>

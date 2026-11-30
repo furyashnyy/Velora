@@ -58,3 +58,25 @@ body.dark .primary{color:#0a0c11}
 .vp-bar i{width:100%;background:var(--accent)}
 @media(max-width:380px){nav#navigation button{font-size:10px}}
 
+
+/* === v0.24: one motion language — text and lists swipe right to left === */
+.register-box{display:grid;gap:10px;margin-top:12px;padding-top:4px}
+.register-box label{font-size:12.5px;font-weight:600;color:var(--muted)}
+.register-box input{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px;color:var(--text);font:inherit}
+.register-box input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 18%,transparent)}
+.panel-enter{animation:vSwipeIn .42s cubic-bezier(.22,1,.36,1) both}
+@keyframes vSwipeIn{from{opacity:0;transform:translateX(28px);clip-path:inset(0 0 0 100%)}to{opacity:1;transform:none;clip-path:inset(0 0 0 0)}}
+.row,.account{animation:vRowWipe .4s cubic-bezier(.22,1,.36,1) both}
+@keyframes vRowWipe{from{opacity:0;transform:translateX(20px);clip-path:inset(0 0 0 100%)}to{opacity:1;transform:none;clip-path:inset(0 0 0 0)}}
+.row:nth-child(2),.account:nth-child(2){animation-delay:40ms}
+.row:nth-child(3),.account:nth-child(3){animation-delay:80ms}
+.row:nth-child(4){animation-delay:120ms}
+.row:nth-child(5){animation-delay:160ms}
+.row:nth-child(n+6){animation-delay:200ms}
+.v-ripple{display:none!important}
+nav button[aria-current=page] svg{animation:none}
+button:not(:disabled):active{transform:none}
+#navigation.owner-mode{grid-template-columns:1fr}
+#navigation.owner-mode button{font-size:12px;padding:10px}
+.entry .auth-note{font-size:12px}
+@media(prefers-reduced-motion:reduce){.panel-enter,.row,.account{animation:none!important;clip-path:none!important}}

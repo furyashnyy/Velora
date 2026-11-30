@@ -43,9 +43,55 @@ pub async fn summary(pool:&SqlitePool,telegram_id:i64)->Result<Option<Value>>{au
 async fn event(tx:&mut Transaction<'_,Sqlite>,u:&str,kind:&str)->Result<()> {sqlx::query("INSERT INTO mini_access_events(user_id,kind) VALUES(?,?)").bind(u).bind(kind).execute(&mut **tx).await?;Ok(())}
 pub async fn settings(pool:&SqlitePool,t:&[u8])->Result<Value>{let mut tx=pool.begin().await?;let u=actor(&mut tx,t).await?;let v=value(&mut tx,include_str!("../queries/mini_settings.sql"),&u).await?;tx.commit().await?;Ok(v)}
 pub async fn consent(pool:&SqlitePool,t:&[u8],key:Option<&[u8;32]>,action:&str,password:Option<String>,proof:Option<&str>)->Result<Value>{let u=auth::user_for_token(pool,t).await?;auth::rate(pool,&format!("mini:consent:{u}"),5).await?;let expected=match action{"enable"=>Some(auth::password_for(pool,&u,password.ok_or(Error::Invalid)?).await?),"disable"|"revoke" if password.is_none()&&proof.is_none()=>None,_=>return Err(Error::Invalid)};let mut tx=writer(pool).await?;if actor(&mut tx,t).await?!=u{return Err(Error::Unauthorized);}match action{"enable"=>{auth::password_still(&mut tx,&u,&expected.ok_or(Error::Invalid)?).await?;let n:i64=sqlx::query_scalar("SELECT count(*) FROM telegram_links WHERE user_id=?").bind(&u).fetch_one(&mut *tx).await?;if n==0{return Err(Error::MiniNotLinked);}auth::consume(&mut tx,&u,key,proof).await?;if sqlx::query("INSERT INTO mini_consents(user_id) VALUES(?) ON CONFLICT DO NOTHING").bind(&u).execute(&mut *tx).await?.rows_affected()==1{event(&mut tx,&u,"enabled").await?;}},"disable"=>{if sqlx::query("DELETE FROM mini_consents WHERE user_id=?").bind(&u).execute(&mut *tx).await?.rows_affected()==1{event(&mut tx,&u,"disabled").await?;}},"revoke"=>{sqlx::query("DELETE FROM mini_sessions WHERE user_id=?").bind(&u).execute(&mut *tx).await?;event(&mut tx,&u,"revoked").await?;},_=>return Err(Error::Invalid)}let v=value(&mut tx,include_str!("../queries/mini_settings.sql"),&u).await?;tx.commit().await?;Ok(v)}
-pub async fn exchange(pool:&SqlitePool,init_data:&str,bot_token:&str)->Result<Value>{if bot_token.is_empty(){return Err(Error::Unauthorized);}let now=SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_|Error::Unauthorized)?.as_secs();let (tid,proof)=verify(init_data,bot_token,now).ok_or(Error::Unauthorized)?;auth::rate(pool,&format!("mini:exchange:{tid}"),5).await?;let mut tx=writer(pool).await?;let u:String=sqlx::query_scalar("SELECT l.user_id FROM telegram_links l JOIN mini_consents c ON c.user_id=l.user_id WHERE l.telegram_id=?").bind(tid).fetch_optional(&mut *tx).await?.ok_or(Error::MiniNotEnabled)?;if sqlx::query("INSERT INTO mini_proofs VALUES(?,unixepoch()+600) ON CONFLICT DO NOTHING").bind(proof).execute(&mut *tx).await?.rows_affected()!=1{return Err(Error::MiniReplay);}let token=format!("vmini_{}",auth::hex(&auth::random::<32>()));sqlx::query("INSERT INTO mini_sessions(token_hash,user_id,expires_at) VALUES(?,?,unixepoch()+900)").bind(auth::digest(&token)).bind(&u).execute(&mut *tx).await?;event(&mut tx,&u,"exchanged").await?;tx.commit().await?;Ok(json!({"token":token,"expires_in":900,"scope":"mini:read"}))}
+pub fn verify_init(init_data:&str,bot_token:&str)->Result<(i64,Vec<u8>)>{if bot_token.is_empty(){return Err(Error::Unauthorized);}let now=SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_|Error::Unauthorized)?.as_secs();verify(init_data,bot_token,now).ok_or(Error::Unauthorized)}
+pub async fn exchange(pool:&SqlitePool,init_data:&str,bot_token:&str)->Result<Value>{let (tid,proof)=verify_init(init_data,bot_token)?;auth::rate(pool,&format!("mini:exchange:{tid}"),5).await?;let mut tx=writer(pool).await?;let linked:i64=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM telegram_links WHERE telegram_id=?)").bind(tid).fetch_one(&mut *tx).await?;if linked==0{return Err(Error::MiniNotLinked);}let u:String=sqlx::query_scalar("SELECT l.user_id FROM telegram_links l JOIN mini_consents c ON c.user_id=l.user_id WHERE l.telegram_id=?").bind(tid).fetch_optional(&mut *tx).await?.ok_or(Error::MiniNotEnabled)?;if sqlx::query("INSERT INTO mini_proofs VALUES(?,unixepoch()+600) ON CONFLICT DO NOTHING").bind(proof).execute(&mut *tx).await?.rows_affected()!=1{return Err(Error::MiniReplay);}let token=format!("vmini_{}",auth::hex(&auth::random::<32>()));sqlx::query("INSERT INTO mini_sessions(token_hash,user_id,expires_at) VALUES(?,?,unixepoch()+900)").bind(auth::digest(&token)).bind(&u).execute(&mut *tx).await?;event(&mut tx,&u,"exchanged").await?;tx.commit().await?;Ok(json!({"token":token,"expires_in":900,"scope":"mini:read"}))}
+/// New Telegram-only account. One Telegram identity can own exactly one Velora account.
+pub async fn register_telegram(pool:&SqlitePool,init_data:&str,bot_token:&str,username:&str)->Result<Value>{
+    let (tid,_)=verify_init(init_data,bot_token)?;
+    auth::rate(pool,&format!("mini:register:{tid}"),3).await?;
+    let name=username.trim();
+    if !(3..=32).contains(&name.len())||!name.bytes().all(|b|b.is_ascii_lowercase()||b.is_ascii_digit()||b==b'_'){return Err(Error::Invalid);}
+    let linked:i64=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM telegram_links WHERE telegram_id=?)").bind(tid).fetch_one(pool).await?;
+    if linked!=0{return Err(Error::Duplicate);}
+    let taken:i64=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE username=?)").bind(name).fetch_one(pool).await?;
+    if taken!=0{return Err(Error::UsernameUnavailable);}
+    let secret=format!("velora-tg-{}",auth::hex(&auth::random::<24>()));
+    let hash=auth::hash_password(secret).await?;
+    let token=format!("vmini_{}",auth::hex(&auth::random::<32>()));
+    let reg=super::register(pool,name,&hash,&auth::digest(&token)).await?;
+    let mut tx=writer(pool).await?;
+    let n=sqlx::query("INSERT INTO telegram_links(user_id,telegram_id) SELECT ?,? WHERE NOT EXISTS(SELECT 1 FROM telegram_links WHERE user_id=? OR telegram_id=?)").bind(&reg.user_id).bind(tid).bind(&reg.user_id).bind(tid).execute(&mut *tx).await?.rows_affected();
+    if n!=1{return Err(Error::Duplicate);}
+    sqlx::query("INSERT INTO telegram_link_events(user_id,event) VALUES(?,'linked')").bind(&reg.user_id).execute(&mut *tx).await?;
+    sqlx::query("INSERT INTO mini_consents(user_id) VALUES(?)").bind(&reg.user_id).execute(&mut *tx).await?;
+    sqlx::query("INSERT INTO mini_sessions(token_hash,user_id,expires_at) VALUES(?,?,unixepoch()+900)").bind(auth::digest(&token)).bind(&reg.user_id).execute(&mut *tx).await?;
+    event(&mut tx,&reg.user_id,"exchanged").await?;
+    tx.commit().await?;
+    Ok(json!({"token":token,"expires_in":900,"scope":"mini:read"}))
+}
+/// Owner-only console session. Authorization (env allowlist) is checked by the HTTP layer.
+pub async fn owner_session(pool:&SqlitePool,telegram_id:i64)->Result<Value>{
+    if telegram_id<=0{return Err(Error::Invalid);}
+    auth::rate(pool,&format!("mini:owner:{telegram_id}"),6).await?;
+    let token=format!("vown_{}",auth::hex(&auth::random::<32>()));
+    let mut tx=writer(pool).await?;
+    sqlx::query("DELETE FROM owner_sessions WHERE expires_at<=unixepoch()").execute(&mut *tx).await?;
+    sqlx::query("INSERT INTO owner_sessions(token_hash,telegram_id,expires_at) VALUES(?,?,unixepoch()+900)").bind(auth::digest(&token)).bind(telegram_id).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(json!({"token":token,"expires_in":900,"scope":"owner:read"}))
+}
+pub async fn owner_identity(pool:&SqlitePool,token:&str)->Result<i64>{
+    if token.len()!=70||!token.starts_with("vown_")||!token[5..].bytes().all(|b|b.is_ascii_hexdigit()){return Err(Error::Unauthorized);}
+    sqlx::query_scalar("SELECT telegram_id FROM owner_sessions WHERE token_hash=? AND expires_at>unixepoch()").bind(auth::digest(token)).fetch_optional(pool).await?.ok_or(Error::Unauthorized)
+}
+pub async fn owner_logout(pool:&SqlitePool,token:&str)->Result<bool>{
+    if token.len()!=70||!token.starts_with("vown_"){return Ok(false);}
+    let mut tx=writer(pool).await?;
+    let n=sqlx::query("DELETE FROM owner_sessions WHERE token_hash=?").bind(auth::digest(token)).execute(&mut *tx).await?.rows_affected();
+    tx.commit().await?;Ok(n==1)
+}
 fn mini_hash(token:&str)->Result<Vec<u8>>{if token.len()!=70||!token.starts_with("vmini_")||!token[6..].bytes().all(|b|b.is_ascii_hexdigit()){return Err(Error::Unauthorized);}Ok(auth::digest(token))}
 pub async fn read(pool:&SqlitePool,token:&str,view:&str)->Result<Value>{let h=mini_hash(token)?;let mut tx=writer(pool).await?;let u:String=sqlx::query_scalar("SELECT user_id FROM mini_sessions WHERE token_hash=? AND expires_at>unixepoch()").bind(h).fetch_optional(&mut *tx).await?.ok_or(Error::Unauthorized)?;let n:i64=sqlx::query_scalar(include_str!("../queries/throttle.sql")).bind(format!("mini:read:{u}")).fetch_one(&mut *tx).await?;if n>60{tx.commit().await?;return Err(Error::RateLimited);}let mut v=match view{"home"=>{let mut v=value(&mut tx,include_str!("../queries/accounts_network.sql"),&u).await?;v["unread"]=value(&mut tx,include_str!("../queries/inbox_snapshot.sql"),&u).await?["unread"].clone();v},"cards"=>value(&mut tx,include_str!("../queries/mini_cards.sql"),&u).await?,"history"=>value(&mut tx,include_str!("../queries/mini_history.sql"),&u).await?,"notifications"=>{let mut v=value(&mut tx,include_str!("../queries/inbox_snapshot.sql"),&u).await?;if let Some(items)=v["items"].as_array_mut(){for x in items{if let Some(o)=x.as_object_mut(){o.remove("ticket");o.remove("event_id");}}}v},_=>return Err(Error::Invalid)};v["simulation"]=json!(true);let now:String=sqlx::query_scalar("SELECT strftime('%Y-%m-%dT%H:%M:%SZ','now')").fetch_one(&mut *tx).await?;v["as_of"]=json!(now);tx.commit().await?;Ok(v)}
 pub async fn logout(pool:&SqlitePool,token:&str)->Result<bool>{let mut tx=writer(pool).await?;let u:Option<String>=sqlx::query_scalar("DELETE FROM mini_sessions WHERE token_hash=? RETURNING user_id").bind(mini_hash(token)?).fetch_optional(&mut *tx).await?;if let Some(u)=u{event(&mut tx,&u,"logout").await?;tx.commit().await?;Ok(true)}else{tx.commit().await?;Ok(false)}}
 pub async fn cleanup(pool:&SqlitePool)->Result<()>{let mut tx=writer(pool).await?;let r=cleanup_tx(&mut tx).await?;tx.commit().await?;Ok(r)}
-pub(crate) async fn cleanup_tx(tx:&mut Transaction<'_,Sqlite>)->Result<()>{for q in ["DELETE FROM telegram_challenges WHERE expires_at<=unixepoch()","DELETE FROM mini_sessions WHERE expires_at<=unixepoch()","DELETE FROM mini_proofs WHERE expires_at<=unixepoch()","DELETE FROM mini_access_events WHERE created_at<unixepoch()-2592000"]{sqlx::query(q).execute(&mut **tx).await?;}Ok(())}
+pub(crate) async fn cleanup_tx(tx:&mut Transaction<'_,Sqlite>)->Result<()>{for q in ["DELETE FROM telegram_challenges WHERE expires_at<=unixepoch()","DELETE FROM mini_sessions WHERE expires_at<=unixepoch()","DELETE FROM owner_sessions WHERE expires_at<=unixepoch()","DELETE FROM mini_proofs WHERE expires_at<=unixepoch()","DELETE FROM mini_access_events WHERE created_at<unixepoch()-2592000"]{sqlx::query(q).execute(&mut **tx).await?;}Ok(())}

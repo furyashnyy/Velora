@@ -1,10 +1,10 @@
 'use strict';
 (() => {
  const $=id=>document.getElementById(id), tg=window.Telegram?.WebApp;
- let token=null,deadline=0,expiry=null,view='home',generation=0,busy=false,adminData=null;
+ let token=null,ownerToken=null,ownerMode=false,deadline=0,expiry=null,view='home',generation=0,busy=false;
  const titles={home:'Счета',history:'История операций',notifications:'Уведомления',cards:'Виртуальные карты',admin:'Админ-панель'};
  const names={transfer:'Перевод',grant:'Стартовый грант',daily_grant:'Ежедневный грант',rtgs:'Межбанковский перевод',payment_hold:'Резерв оплаты',payment_capture:'Оплата',payment_refund:'Возврат',shop_purchase:'Покупка',cashback:'Кешбэк',fx_trade:'Валютная сделка',support_reply:'Ответ поддержки',money_requested:'Запрос денег',money_request_paid:'Запрос оплачен'};
- const messages={unauthorized:'Сессия или данные входа истекли. Закройте Mini App и откройте снова.',mini_not_enabled:'Доступ не разрешён. В веб-банке привяжите Telegram и включите Mini App.',mini_disabled:'Mini App не настроен сервером.',mini_replay:'Этот запуск уже использован. Закройте Mini App и откройте снова.',rate_limited:'Слишком много попыток. Попробуйте позже.',database_error:'Сервис временно недоступен.'};
+ const messages={unauthorized:'Сессия или данные входа истекли. Закройте Mini App и откройте снова.',mini_not_enabled:'Доступ не включён. В веб-банке откройте профиль → Telegram и разрешите Mini App.',mini_not_linked:'Этот Telegram не привязан к аккаунту Velora. Привяжите его в веб-банке: Профиль → Telegram.',mini_disabled:'Mini App не настроен сервером.',mini_replay:'Этот запуск уже использован. Закройте Mini App и откройте снова.',rate_limited:'Слишком много попыток. Попробуйте позже.',duplicate:'Этот Telegram уже привязан к аккаунту Velora. Войдите в него.',username_unavailable:'Это имя уже занято. Выберите другое.',invalid_action:'Имя: 3–32 латинских строчных символа, цифры или _.',database_error:'Сервис временно недоступен.'};
  const say=e=>messages[e.message]||'Не удалось получить данные. Проверьте соединение.';
  const node=(tag,text,cls)=>{const x=document.createElement(tag);if(text!=null)x.textContent=String(text);if(cls)x.className=cls;return x;};
  const date=s=>{const d=new Date(s);return Number.isNaN(d.getTime())?'Дата недоступна':d.toLocaleString('ru-RU');};
@@ -17,7 +17,13 @@
   if(body!==undefined){options.method='POST';options.headers['Content-Type']='application/json';options.body=JSON.stringify(body);}
   const r=await fetch('/api/v1/mini/'+path,options);const d=await r.json();if(!r.ok)throw Error(d.error||'server_error');return d;
  }
- function end(message){++generation;token=null;deadline=0;adminData=null;clearTimeout(expiry);$('admin-nav').hidden=true;$('navigation').classList.remove('has-admin');$('content').replaceChildren();$('welcome').textContent='Личный кабинет';$('message').textContent='';$('freshness').textContent='';$('signed').hidden=true;$('navigation').hidden=true;$('entry').hidden=false;$('connect').hidden=true;$('close').hidden=!tg;$('entry-status').textContent=message;lock(false);}
+ function end(message){
+  ++generation;token=null;ownerToken=null;ownerMode=false;deadline=0;clearTimeout(expiry);
+  document.querySelectorAll('#navigation [data-view]').forEach(b=>{b.hidden=b.id==='admin-nav';});
+  $('admin-nav').hidden=true;$('navigation').classList.remove('has-admin','owner-mode');
+  $('content').replaceChildren();$('welcome').textContent='Личный кабинет';$('message').textContent='';$('freshness').textContent='';$('signed').hidden=true;$('navigation').hidden=true;
+  $('entry').hidden=false;$('connect').hidden=true;$('register-box').hidden=true;$('owner-connect').hidden=true;$('close').hidden=!tg;$('entry-status').textContent=message;lock(false);
+ }
  function theme(dark){document.body.classList.toggle('dark',dark);try{tg?.setHeaderColor?.(dark?'#10141c':'#f1f3f7');tg?.setBackgroundColor?.(dark?'#10141c':'#f1f3f7');}catch{}}
  theme(tg?.colorScheme==='dark'||(!tg&&matchMedia('(prefers-color-scheme: dark)').matches));$('theme').onclick=()=>theme(!document.body.classList.contains('dark'));
  function row(title,detail,sum,sign){const r=node('div',null,'row'),l=node('div');l.append(node('strong',title),node('small',detail));r.append(l);if(sum)r.append(node('span',sum,'amount '+(sign||'')));return r;}
@@ -35,7 +41,7 @@
    const m=d.maintenance||{};
    box.append(node('p','Только чтение · владелец платформы','muted'));
    for(const [label,value] of [['Аккаунты',d.users],['Активные сессии',d.sessions],['Учреждения',d.institutions],['Проводки',d.journals],['Ошибки фоновых задач',m.failures??0]])box.append(row(label,'',String(value??'—')));
-   box.append(node('p','Версия '+d.version,'muted'));
+   box.append(row('Версия',String(d.version),''));box.append(row('Снимок','',date(d.as_of)));
   }else if(view==='cards'){
    const designs={azure:'Azure',midnight:'Midnight',lilac:'Lilac'},statuses={active:'Активна',frozen:'Заморожена',closed:'Закрыта'};
    for(const a of d.items||[])box.append(row('Velora '+(designs[a.design]||a.design),(statuses[a.status]||a.status)+' · до '+date(a.expires_at)));
@@ -43,28 +49,78 @@
   if(!box.children.length)box.append(node('p','Нет данных.','muted'));
   $('freshness').textContent='Данные на '+date(d.as_of);
  }
- async function load(next){if(!token||busy)return;if(Date.now()>=deadline){end(messages.unauthorized);return;}
-  view=next;const seq=++generation;lock(true);$('title').textContent=titles[view];$('content').replaceChildren(node('p','Загрузка…','muted'));$('content').setAttribute('aria-busy','true');$('freshness').textContent='';$('message').textContent='';for(const b of document.querySelectorAll('[data-view]')){if(b.dataset.view===view)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}
-  try{const d=view==='admin'?await request('admin'):await request('view/'+view);if(seq!==generation||!token)return;render(d);const c=$('content');c.classList.remove('panel-enter');void c.offsetWidth;c.classList.add('panel-enter');}catch(e){if(seq!==generation)return;if(e.message==='unauthorized'){end(messages.unauthorized);return;}$('content').replaceChildren();$('message').textContent=say(e);$('freshness').textContent='Данные не получены.';}finally{if(seq===generation){$('content').setAttribute('aria-busy','false');lock(false);}}
+ async function load(next){
+  if(!token&&!ownerToken)return;
+  if(ownerMode)next='admin';
+  if(!ownerMode&&Date.now()>=deadline){end(messages.unauthorized);return;}
+  view=next;const seq=++generation;lock(true);
+  $('title').textContent=titles[view];$('content').replaceChildren(node('p','Загрузка…','muted'));$('content').setAttribute('aria-busy','true');$('freshness').textContent='';$('message').textContent='';
+  for(const b of document.querySelectorAll('[data-view]')){if(b.dataset.view===view)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}
+  try{
+   const credential=ownerMode?ownerToken:token;
+   const d=view==='admin'?await request('admin',undefined,credential):await request('view/'+view,undefined,credential);
+   if(seq!==generation||(!token&&!ownerToken))return;
+   render(d);const c=$('content');c.classList.remove('panel-enter');void c.offsetWidth;c.classList.add('panel-enter');
+  }catch(e){if(seq!==generation)return;if(e.message==='unauthorized'){end(messages.unauthorized);return;}$('content').replaceChildren();$('message').textContent=say(e);$('freshness').textContent='Данные не получены.';}
+  finally{if(seq===generation){$('content').setAttribute('aria-busy','false');lock(false);}}
  }
- $('connect').onclick=async()=>{if(busy||!tg?.initData)return;lock(true);$('entry-status').textContent='Подтверждаем данные Telegram…';const seq=++generation;
-  try{const d=await request('exchange',{init_data:tg.initData},null);if(seq!==generation)return;if(!/^vmini_[a-f0-9]{64}$/.test(d.token)||d.scope!=='mini:read'||d.expires_in!==900)throw Error('invalid_response');token=d.token;deadline=Date.now()+d.expires_in*1000;expiry=setTimeout(()=>end(messages.unauthorized),d.expires_in*1000);$('entry').hidden=true;$('signed').hidden=false;$('navigation').hidden=false;lock(false);try{const a=await request('admin');if(a?.admin===true){adminData=a;$('admin-nav').hidden=false;$('navigation').classList.add('has-admin');}}catch{}await load('home');}
-  catch(e){if(seq===generation){end(say(e));}}finally{if(seq===generation)lock(false);}
+ async function tryAdmin(){
+  try{const a=await request('admin');if(a?.admin===true){$('admin-nav').hidden=false;$('navigation').classList.add('has-admin');}}catch{}
+ }
+ function beginSession(d){
+  if(!/^vmini_[a-f0-9]{64}$/.test(d.token)||d.scope!=='mini:read'||d.expires_in!==900)throw Error('invalid_response');
+  token=d.token;deadline=Date.now()+d.expires_in*1000;expiry=setTimeout(()=>end(messages.unauthorized),d.expires_in*1000);
+  $('entry').hidden=true;$('signed').hidden=false;$('navigation').hidden=false;$('navigation').classList.remove('owner-mode');
+  document.querySelectorAll('#navigation [data-view]').forEach(b=>{b.hidden=b.id==='admin-nav';});
+  lock(false);
+ }
+ function beginOwner(d){
+  if(!/^vown_[a-f0-9]{64}$/.test(d.token)||d.scope!=='owner:read')throw Error('invalid_response');
+  ownerToken=d.token;ownerMode=true;
+  $('entry').hidden=true;$('signed').hidden=false;$('navigation').hidden=false;
+  $('navigation').classList.add('owner-mode','has-admin');$('admin-nav').hidden=false;
+  document.querySelectorAll('#navigation [data-view]').forEach(b=>{if(b.dataset.view!=='admin')b.hidden=true;});
+  lock(false);
+ }
+ $('connect').onclick=async()=>{
+  if(busy||!tg?.initData)return;lock(true);$('entry-status').textContent='Подтверждаем данные Telegram…';const seq=++generation;
+  try{const d=await request('exchange',{init_data:tg.initData},null);if(seq!==generation)return;beginSession(d);await tryAdmin();await load('home');}
+  catch(e){if(seq===generation){$('entry-status').textContent=say(e);lock(false);}}
+  finally{if(seq===generation)lock(false);}
  };
- $('refresh').onclick=()=>load(view);for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>load(b.dataset.view);
- $('signout').onclick=async()=>{if(busy||!token)return;const t=token;end('Сессия завершена локально.');lock(true);try{await request('logout',{},t);$('entry-status').textContent='Сессия завершена.';}catch{$('entry-status').textContent='Локальный выход выполнен. Серверная сессия может действовать до истечения срока; её можно отозвать в веб-банке.';}finally{lock(false);}};
- $('close').onclick=()=>tg?.close?.();document.addEventListener('visibilitychange',()=>{if(!document.hidden&&token&&Date.now()>=deadline)end(messages.unauthorized);});
- if(tg?.initData){$('entry-status').textContent='Данные Telegram получены. Подтвердите вход в режим чтения.';$('connect').hidden=false;$('close').hidden=false;try{tg.ready();tg.expand();}catch{}}
- else{$('entry-status').textContent='Откройте приложение из личного чата с ботом командой /app. В обычном браузере вход Mini App недоступен.';$('close').hidden=!tg;}
+ $('register').onclick=async()=>{
+  if(busy||!tg?.initData)return;
+  const username=$('reg-username').value.trim().toLowerCase();
+  if(!/^[a-z0-9_]{3,32}$/.test(username)){$('entry-status').textContent=messages.invalid_action;return;}
+  lock(true);$('entry-status').textContent='Создаём аккаунт…';const seq=++generation;
+  try{const d=await request('register',{init_data:tg.initData,username},null);if(seq!==generation)return;beginSession(d);await tryAdmin();await load('home');}
+  catch(e){if(seq===generation){$('entry-status').textContent=say(e);lock(false);}}
+  finally{if(seq===generation)lock(false);}
+ };
+ $('owner-connect').onclick=async()=>{
+  if(busy||!tg?.initData)return;lock(true);const seq=++generation;
+  try{const d=await request('owner',{init_data:tg.initData},null);if(seq!==generation)return;beginOwner(d);await load('admin');}
+  catch(e){if(seq===generation){$('entry-status').textContent=say(e);lock(false);}}
+  finally{if(seq===generation)lock(false);}
+ };
+ for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>load(b.dataset.view);
+ $('signout').onclick=async()=>{
+  if(busy)return;const t=ownerMode?ownerToken:token;end('Сессия завершена локально.');lock(true);
+  try{await request('logout',{},t);$('entry-status').textContent='Сессия завершена.';}catch{$('entry-status').textContent='Локальный выход выполнен. Серверная сессия истечёт сама.';}finally{lock(false);}
+ };
+ $('close').onclick=()=>tg?.close?.();
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&token&&!ownerMode&&Date.now()>=deadline)end(messages.unauthorized);});
+ if(tg?.initData){
+  $('entry-status').textContent='Telegram подтверждён. Войдите в привязанный аккаунт или создайте новый.';
+  $('connect').hidden=false;$('register-box').hidden=false;$('close').hidden=false;
+  try{tg.ready();tg.expand();}catch{}
+  request('owner',{init_data:tg.initData},null).then(d=>{if(/^vown_[a-f0-9]{64}$/.test(d.token)&&d.scope==='owner:read'){$('owner-connect').hidden=false;window.__ownerData=d;}}).catch(()=>{});
+ }else{
+  $('entry-status').textContent='Откройте приложение из личного чата с ботом командой /app. В обычном браузере вход Mini App недоступен.';$('close').hidden=!tg;
+ }
  const pre=$('velora-preloader');
  const hidePre=()=>{if(pre&&!pre.classList.contains('is-done'))setTimeout(()=>pre.classList.add('is-done'),180);};
  if(document.readyState==='complete')hidePre();else window.addEventListener('load',hidePre,{once:true});
  setTimeout(hidePre,900);
- document.addEventListener('pointerdown',e=>{
-  const btn=e.target.closest('button');if(!btn||btn.disabled)return;
-  const r=btn.getBoundingClientRect(),d=Math.max(r.width,r.height),s=document.createElement('span');
-  s.className='v-ripple';s.style.width=s.style.height=d+'px';
-  s.style.left=(e.clientX-r.left-d/2)+'px';s.style.top=(e.clientY-r.top-d/2)+'px';
-  btn.appendChild(s);s.addEventListener('animationend',()=>s.remove(),{once:true});
- });
+ setInterval(()=>{if(document.hidden||busy||(!token&&!ownerToken))return;const el=document.activeElement;if(el&&['INPUT','TEXTAREA','SELECT'].includes(el.tagName))return;load(view);},60000);
 })();

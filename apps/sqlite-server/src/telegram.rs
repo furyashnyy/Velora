@@ -145,7 +145,6 @@ pub(crate) fn spawn(app:App) {
                 let Some(uid)=update["update_id"].as_i64().filter(|v|*v>=0) else {continue;};
                 if uid<offset {continue;}
                 offset=uid.saturating_add(1);
-                let Some((id,text))=private_message(update) else {continue;};
                 if let Some((id,data,cid))=callback_update(update) {
                     let _=bot_call(&client,&base,"answerCallbackQuery",json!({"callback_query_id":cid})).await;
                     let (answer,markup)=match data.as_str() {
@@ -167,6 +166,7 @@ pub(crate) fn spawn(app:App) {
                     tokio::time::sleep(Duration::from_millis(1100)).await;
                     continue;
                 }
+                let Some((id,text))=private_message(update) else {continue;};
                 let Some(text)=normalized_command(text,&username) else {continue;};
                 let answer=match reply(&app,id,&text).await {
                     Ok(answer)=>answer,
