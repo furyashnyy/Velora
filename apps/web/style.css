@@ -845,3 +845,5 @@ body.dark .danger-zone h2,body.dark .soft.danger{color:#fca5a5}
   .rev-headline{font-size:26px}
 }
 @media(max-width:380px){.rev-headline{font-size:26px}.rev-screen h1{font-size:27px}.rev-shell{padding:20px 16px 22px}.rev-hero-photo{height:34vh}}
+
+.rev-auth[hidden]{display:none!important}
