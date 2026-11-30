@@ -3,3 +3,35 @@
 body.dark{--bg:#141722;--text:#f4f6fb;--muted:#a9b3c5;--blue:#85b3ff;--soft:#26344d;color-scheme:dark}body.dark .card{background:#1c2330}body.dark input,body.dark select,body.dark .row{border-color:#384050}body.dark .primary{color:#101828}.mobile-tabs{display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px;scrollbar-width:thin}.mobile-tabs button{flex:none;background:transparent;color:var(--muted);font-size:14px;min-height:44px;padding:10px 12px}.mobile-tabs button[aria-current=page]{background:var(--soft);color:var(--blue)}#mobile-freshness{font-size:12px;min-height:18px}.row strong{white-space:normal;overflow-wrap:anywhere;max-width:45%;text-align:right}header{flex-wrap:wrap;margin-bottom:28px}#mobile-theme{font-size:13px;padding:9px 12px}
 .mobile-row-action{font-size:13px;min-height:44px;padding:8px 12px}.row:has(.mobile-row-action){flex-wrap:wrap}.row:has(.mobile-row-action)>div{flex:1 1 50%}.row:has(.mobile-row-action)>.mobile-row-action{flex:1 1 auto}#mobile-detail{margin-top:16px;border-top:1px solid var(--muted);padding-top:12px;overflow-wrap:anywhere}#mobile-detail h3{margin:0 0 8px}#mobile-transfer-confirm button+button{margin-top:8px}#mobile-transfer-warning{font-size:13px}#mobile-transfer-summary{overflow-wrap:anywhere}#mobile-extra-items>.mobile-row-action{margin-bottom:8px}.mobile-tabs{scroll-snap-type:x proximity}.mobile-tabs button{scroll-snap-align:start}
 #mobile-page-title{font-size:clamp(28px,7vw,42px);overflow-wrap:anywhere;min-width:0}.head>#refresh{flex-shrink:0}.mobile-section-jump{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px;margin:6px 0 0;font-size:13px;color:var(--muted)}.mobile-section-jump select{padding:10px;font-size:14px;min-height:44px;background:var(--bg);color:var(--text)}
+
+/* === Velora Mobile Motion System === */
+#velora-preloader{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:var(--bg);pointer-events:none;transition:opacity .45s cubic-bezier(.22,1,.36,1),transform .48s cubic-bezier(.22,1,.36,1),visibility .48s}
+#velora-preloader.is-done{opacity:0;transform:scale(1.035);visibility:hidden}
+.vp-box{display:flex;flex-direction:column;align-items:center;gap:14px}
+.vp-emblem{position:relative;width:64px;height:64px;display:grid;place-items:center;border-radius:20px;background:var(--soft);color:var(--blue);animation:vpFloat 2.2s ease-in-out infinite}
+.vp-emblem::before{content:"";position:absolute;inset:-5px;border-radius:24px;border:2px solid var(--blue);opacity:.22;animation:vpPulseRing 1.6s cubic-bezier(.22,1,.36,1) infinite}
+.vp-star{width:32px;height:32px;animation:vpStarSpin 1.8s cubic-bezier(.34,1.56,.64,1) infinite}
+.vp-word{font-size:20px;font-weight:800;letter-spacing:-.05em;color:var(--text)}
+.vp-bar{width:120px;height:4px;border-radius:99px;background:rgba(120,130,150,.22);overflow:hidden}
+.vp-bar i{display:block;height:100%;width:45%;border-radius:99px;background:var(--blue);animation:vpBarSlide 1.05s ease-in-out infinite}
+@keyframes vpFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes vpPulseRing{0%{transform:scale(.92);opacity:.4}100%{transform:scale(1.24);opacity:0}}
+@keyframes vpStarSpin{0%{transform:rotate(0deg) scale(.92)}50%{transform:rotate(90deg) scale(1.06)}100%{transform:rotate(180deg) scale(.92)}}
+@keyframes vpBarSlide{0%{transform:translateX(-110%)}100%{transform:translateX(240%)}}
+body{transition:background-color .32s cubic-bezier(.22,1,.36,1),color .32s cubic-bezier(.22,1,.36,1)}
+.card{transition:background-color .32s cubic-bezier(.22,1,.36,1),transform .28s cubic-bezier(.22,1,.36,1)}
+button{position:relative;overflow:hidden;transition:transform .16s cubic-bezier(.34,1.56,.64,1),background-color .2s,color .2s,box-shadow .22s}
+button:not(:disabled):active{transform:scale(.96);transition-duration:.08s}
+.v-ripple{position:absolute;border-radius:50%;background:currentColor;opacity:.18;transform:scale(0);pointer-events:none;animation:vRipple .5s cubic-bezier(.22,1,.36,1) forwards}
+.primary .v-ripple{background:#fff;opacity:.28}
+@keyframes vRipple{to{transform:scale(2.5);opacity:0}}
+.panel-enter{animation:vPanelIn .32s cubic-bezier(.22,1,.36,1) both}
+@keyframes vPanelIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+.row{animation:vRowIn .32s cubic-bezier(.22,1,.36,1) both}
+.row:nth-child(2){animation-delay:35ms}
+.row:nth-child(3){animation-delay:70ms}
+.row:nth-child(4){animation-delay:105ms}
+.row:nth-child(5){animation-delay:140ms}
+.row:nth-child(n+6){animation-delay:175ms}
+@keyframes vRowIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}

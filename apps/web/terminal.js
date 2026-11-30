@@ -9,7 +9,7 @@ function money(n){let v=BigInt(n);return (v/100n).toLocaleString('ru-RU')+','+St
 function minor(s){s=s.trim().replace(',','.');if(!/^\d{1,11}(\.\d{1,2})?$/.test(s))return null;const [a,b='']=s.split('.');const n=BigInt(a)*100n+BigInt(b.padEnd(2,'0'));return n>0n&&n<=1000000000000n?String(n):null;}
 async function run(fn){if(busy)return;busy=true;message();document.querySelectorAll('button, input, select').forEach(b=>{b.dataset.wasDisabled=String(b.disabled);b.disabled=true;});try{await fn();}catch(e){message(e.message||'Ошибка соединения.',true);}finally{busy=false;document.querySelectorAll('button, input, select').forEach(b=>{if('wasDisabled'in b.dataset){b.disabled=b.dataset.wasDisabled==='true';delete b.dataset.wasDisabled;}});sync();}}
 function sync(){$('issue-key').disabled=!owner||!selected||credential===undefined;$('revoke-key').disabled=!owner||!selected||!credential;$('capture').disabled=current?.status!=='authorized';$('cancel-payment').disabled=!['pending','authorized'].includes(current?.status);$('receipt').hidden=current?.status!=='captured';$('invoice-submit').disabled=!!pending;$('invoice-amount').disabled=!!pending;$('invoice-desc').disabled=!!pending;$('invoice-retry').hidden=!pending;$('invoice-key').hidden=!pending;$('invoice-key').textContent=pending?'Ключ повторного запроса: '+pending.key:'';}
-function tab(which){if(busy)return;hideKey();$('device-panel').hidden=which!=='device';$('owner-panel').hidden=which!=='owner';$('device-tab').setAttribute('aria-pressed',String(which==='device'));$('owner-tab').setAttribute('aria-pressed',String(which==='owner'));message();}
+function tab(which){if(busy)return;hideKey();const dp=$('device-panel'),op=$('owner-panel');const wasD=dp.hidden,wasO=op.hidden;dp.hidden=which!=='device';op.hidden=which!=='owner';if(which==='device'&&wasD){dp.classList.remove('panel-enter');void dp.offsetWidth;dp.classList.add('panel-enter');}if(which==='owner'&&wasO){op.classList.remove('panel-enter');void op.offsetWidth;op.classList.add('panel-enter');}$('device-tab').setAttribute('aria-pressed',String(which==='device'));$('owner-tab').setAttribute('aria-pressed',String(which==='owner'));message();}
 $('device-tab').onclick=()=>tab('device');$('owner-tab').onclick=()=>tab('owner');
 async function loadCredential(){credential=undefined;$('credential-state').textContent='Загрузка…';if(!selected){$('credential-state').textContent='Нет зарегистрированных терминалов.';return;}const r=await api('/network/terminals/'+selected+'/credential',owner);credential=r.credential;$('credential-state').textContent=credential?(credential.active?'Ключ активен до ':'Ключ истёк: ')+new Date(credential.expires_at).toLocaleString('ru-RU'):'Ключ ещё не выпущен.';}
 $('owner-form').onsubmit=e=>{e.preventDefault();run(async()=>{const password=$('owner-password').value;$('owner-password').value='';const r=await api('/auth/login','',{username:$('owner-name').value,password});owner=r.token;try{const m=await api('/network/merchants',owner);$('terminal-select').replaceChildren();for(const a of m.items)for(const t of a.terminals){const o=document.createElement('option');o.value=t.id;o.textContent=a.name+' · '+t.name;$('terminal-select').append(o);}selected=$('terminal-select').value;$('owner-login').hidden=true;$('owner-work').hidden=false;await loadCredential();}catch(e){owner='';$('owner-login').hidden=false;$('owner-work').hidden=true;throw e;}});};
@@ -30,3 +30,26 @@ async function copy(s){await navigator.clipboard.writeText(s);message('Скоп�
 $('copy-key').onclick=()=>run(()=>copy($('new-key').value));$('copy-payment').onclick=()=>run(()=>copy(current.id));
 $('receipt').onclick=()=>run(async()=>{if(current?.status!=='captured')return;await loadPayment(current.id);if(current.status!=='captured')throw Error('Платёж больше не оплачен.');const el=$('print-receipt');el.textContent=['VELORA PAY','СИМУЛЯЦИЯ / НЕ НАСТОЯЩИЕ ДЕНЬГИ','НЕ ФИСКАЛЬНЫЙ ЧЕК','',$('merchant-name').textContent,$('terminal-name').textContent,current.description,money(current.amount_minor),'Статус: оплачено','ID: '+current.id,'Дата: '+new Date(current.changed_at).toISOString()].join('\n');el.hidden=false;try{window.print();}finally{el.hidden=true;el.textContent='';}});
 sync();
+(()=>{
+  const pre=$('velora-preloader');
+  const hidePre=()=>{if(pre&&!pre.classList.contains('is-done'))setTimeout(()=>pre.classList.add('is-done'),180);};
+  if(document.readyState==='complete')hidePre();else window.addEventListener('load',hidePre,{once:true});
+  setTimeout(hidePre,900);
+  window.addEventListener('pageshow',()=>{document.body.classList.remove('page-leaving');if(pre)pre.classList.add('is-done');});
+  document.addEventListener('pointerdown',e=>{
+    const btn=e.target.closest('.primary,.soft,.pos-tabs button,.pos-list button');
+    if(!btn||btn.disabled)return;
+    const r=btn.getBoundingClientRect(),d=Math.max(r.width,r.height),s=document.createElement('span');
+    s.className='v-ripple';s.style.width=s.style.height=d+'px';
+    s.style.left=(e.clientX-r.left-d/2)+'px';s.style.top=(e.clientY-r.top-d/2)+'px';
+    btn.appendChild(s);s.addEventListener('animationend',()=>s.remove(),{once:true});
+  });
+  document.addEventListener('click',e=>{
+    const a=e.target.closest('a[href]');
+    if(!a||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||a.target==='_blank'||a.hasAttribute('download'))return;
+    const href=a.getAttribute('href');
+    if(!href||href.startsWith('#')||href.startsWith('/api/')||!href.startsWith('/'))return;
+    e.preventDefault();document.body.classList.add('page-leaving');
+    setTimeout(()=>{location.href=a.href;},190);
+  });
+})();

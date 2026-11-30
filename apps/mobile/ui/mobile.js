@@ -14,7 +14,7 @@ const mobileTitles={transfer:'Перевод VLR',contacts:'Получатели
 function mobileRow(title,detail,amount=''){const el=document.createElement('div'),desc=document.createElement('div'),sub=document.createElement('small'),sum=document.createElement('strong');el.className='row';desc.textContent=title;sub.textContent=detail;desc.append(sub);sum.textContent=amount;el.append(desc,sum);$('mobile-extra-items').append(el);return el;}
 async function mobileLoad(view){
  clearMobileMeta();mobileHistoryCursor=null;$('mobile-history-more').hidden=true;$('mobile-meta').hidden=!['contacts','templates','budgets'].includes(view);mobileView=view;$('mobile-page-title').textContent=view==='home'?'Главная':mobileTitles[view];$('mobile-section-select').value=view;for(const b of document.querySelectorAll('[data-mobile-view]')){if(b.dataset.mobileView===view)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}
- $('mobile-home').hidden=view!=='home';$('mobile-extra').hidden=view==='home';$('mobile-period-box').hidden=view!=='reports';$('mobile-extra-items').replaceChildren();$('mobile-transfer').hidden=view!=='transfer';closeMobileDetail();
+ $('mobile-home').hidden=view!=='home';$('mobile-extra').hidden=view==='home';const tgt=view==='home'?$('mobile-home'):$('mobile-extra');tgt.classList.remove('panel-enter');void tgt.offsetWidth;tgt.classList.add('panel-enter');$('mobile-period-box').hidden=view!=='reports';$('mobile-extra-items').replaceChildren();$('mobile-transfer').hidden=view!=='transfer';closeMobileDetail();
  if(view==='transfer'){ $('mobile-extra-title').textContent='Новый перевод';syncMobileSource();return;}
  if(view==='home'){await snapshot();return;}
  $('mobile-extra-title').textContent=mobileTitles[view];$('mobile-freshness').textContent='Загрузка…';
@@ -63,3 +63,16 @@ function openMobileMeta(x=null){if(busy)return;clearMobileMeta();const budget=mo
 function deleteMobileMeta(action,reference){if(confirm('Удалить сохранённую запись?'))run(async()=>{await invoke('personal_metadata',{action,reference});await mobileLoad(mobileView);text('Запись удалена.');});}
 $('mobile-meta-new').onclick=()=>openMobileMeta();$('mobile-meta-cancel').onclick=clearMobileMeta;
 $('mobile-meta-form').onsubmit=e=>{e.preventDefault();run(async()=>{const budget=mobileView==='budgets',contact=mobileView==='contacts',label=$('mobile-meta-label').value.trim(),recipient=$('mobile-meta-recipient').value.trim().toLowerCase(),amountMinor=contact?null:mobileMinor($('mobile-meta-amount').value);if(!label||(!contact&&!amountMinor)||(!budget&&!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(recipient)))throw Error('Проверьте название, реквизиты и сумму.');const body=contact?{action:'contact_set',reference:recipient,label}:budget?{action:'budget_set',reference:mobileMetaRef,label,amountMinor,currency:$('mobile-meta-currency').value,eventType:$('mobile-meta-event').value}:{action:'template_set',reference:mobileMetaRef,label,recipient,amountMinor};await invoke('personal_metadata',body);await mobileLoad(mobileView);text('Запись сохранена.');});};
+(()=>{
+  const pre=$('velora-preloader');
+  const hidePre=()=>{if(pre&&!pre.classList.contains('is-done'))setTimeout(()=>pre.classList.add('is-done'),180);};
+  if(document.readyState==='complete')hidePre();else window.addEventListener('load',hidePre,{once:true});
+  setTimeout(hidePre,900);
+  document.addEventListener('pointerdown',e=>{
+    const btn=e.target.closest('button');if(!btn||btn.disabled)return;
+    const r=btn.getBoundingClientRect(),d=Math.max(r.width,r.height),s=document.createElement('span');
+    s.className='v-ripple';s.style.width=s.style.height=d+'px';
+    s.style.left=(e.clientX-r.left-d/2)+'px';s.style.top=(e.clientY-r.top-d/2)+'px';
+    btn.appendChild(s);s.addEventListener('animationend',()=>s.remove(),{once:true});
+  });
+})();

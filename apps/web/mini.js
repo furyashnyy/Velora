@@ -40,7 +40,7 @@
  }
  async function load(next){if(!token||busy)return;if(Date.now()>=deadline){end(messages.unauthorized);return;}
   view=next;const seq=++generation;lock(true);$('title').textContent=titles[view];$('content').replaceChildren(node('p','Загрузка…','muted'));$('content').setAttribute('aria-busy','true');$('freshness').textContent='';$('message').textContent='';for(const b of document.querySelectorAll('[data-view]')){if(b.dataset.view===view)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}
-  try{const d=await request('view/'+view);if(seq!==generation||!token)return;render(d);}catch(e){if(seq!==generation)return;if(e.message==='unauthorized'){end(messages.unauthorized);return;}$('content').replaceChildren();$('message').textContent=say(e);$('freshness').textContent='Данные не получены.';}finally{if(seq===generation){$('content').setAttribute('aria-busy','false');lock(false);}}
+  try{const d=await request('view/'+view);if(seq!==generation||!token)return;render(d);const c=$('content');c.classList.remove('panel-enter');void c.offsetWidth;c.classList.add('panel-enter');}catch(e){if(seq!==generation)return;if(e.message==='unauthorized'){end(messages.unauthorized);return;}$('content').replaceChildren();$('message').textContent=say(e);$('freshness').textContent='Данные не получены.';}finally{if(seq===generation){$('content').setAttribute('aria-busy','false');lock(false);}}
  }
  $('connect').onclick=async()=>{if(busy||!tg?.initData)return;lock(true);$('entry-status').textContent='Подтверждаем данные Telegram…';const seq=++generation;
   try{const d=await request('exchange',{init_data:tg.initData},null);if(seq!==generation)return;if(!/^vmini_[a-f0-9]{64}$/.test(d.token)||d.scope!=='mini:read'||d.expires_in!==900)throw Error('invalid_response');token=d.token;deadline=Date.now()+d.expires_in*1000;expiry=setTimeout(()=>end(messages.unauthorized),d.expires_in*1000);$('entry').hidden=true;$('signed').hidden=false;$('navigation').hidden=false;lock(false);await load('home');}
@@ -51,4 +51,15 @@
  $('close').onclick=()=>tg?.close?.();document.addEventListener('visibilitychange',()=>{if(!document.hidden&&token&&Date.now()>=deadline)end(messages.unauthorized);});
  if(tg?.initData){$('entry-status').textContent='Данные Telegram получены. Подтвердите вход в режим чтения.';$('connect').hidden=false;$('close').hidden=false;try{tg.ready();tg.expand();}catch{}}
  else{$('entry-status').textContent='Откройте приложение из личного чата с ботом командой /app. В обычном браузере вход Mini App недоступен.';$('close').hidden=!tg;}
+ const pre=$('velora-preloader');
+ const hidePre=()=>{if(pre&&!pre.classList.contains('is-done'))setTimeout(()=>pre.classList.add('is-done'),180);};
+ if(document.readyState==='complete')hidePre();else window.addEventListener('load',hidePre,{once:true});
+ setTimeout(hidePre,900);
+ document.addEventListener('pointerdown',e=>{
+  const btn=e.target.closest('button');if(!btn||btn.disabled)return;
+  const r=btn.getBoundingClientRect(),d=Math.max(r.width,r.height),s=document.createElement('span');
+  s.className='v-ripple';s.style.width=s.style.height=d+'px';
+  s.style.left=(e.clientX-r.left-d/2)+'px';s.style.top=(e.clientY-r.top-d/2)+'px';
+  btn.appendChild(s);s.addEventListener('animationend',()=>s.remove(),{once:true});
+ });
 })();
