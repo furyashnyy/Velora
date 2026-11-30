@@ -1,7 +1,11 @@
 'use strict';
 (() => {
  const $=id=>document.getElementById(id), tg=window.Telegram?.WebApp;
- let token=null,ownerToken=null,ownerMode=false,deadline=0,expiry=null,view='home',generation=0,busy=false;
+ let token=null,ownerToken=null,ownerMode=false,deadline=0,expiry=null,view='home',generation=0,busy=false,recovering=false;
+ const STORE='velora.mini.session';
+ function persist(){if(!token)return;try{localStorage.setItem(STORE,JSON.stringify({token,deadline,view}))}catch{}}
+ function forget(){try{localStorage.removeItem(STORE)}catch{}}
+ function stored(){try{const s=JSON.parse(localStorage.getItem(STORE)||'null');if(s&&typeof s.token==='string'&&Number(s.deadline)>Date.now()+2000)return s}catch{}return null}
  const titles={home:'Счета',history:'История операций',notifications:'Уведомления',cards:'Виртуальные карты',admin:'Админ-панель'};
  const names={transfer:'Перевод',grant:'Стартовый грант',daily_grant:'Ежедневный грант',rtgs:'Межбанковский перевод',payment_hold:'Резерв оплаты',payment_capture:'Оплата',payment_refund:'Возврат',shop_purchase:'Покупка',cashback:'Кешбэк',fx_trade:'Валютная сделка',support_reply:'Ответ поддержки',money_requested:'Запрос денег',money_request_paid:'Запрос оплачен'};
  const messages={unauthorized:'Сессия или данные входа истекли. Закройте Mini App и откройте снова.',mini_not_enabled:'Доступ не включён. В веб-банке откройте профиль → Telegram и разрешите Mini App.',mini_not_linked:'Этот Telegram не привязан к аккаунту Velora. Привяжите его в веб-банке: Профиль → Telegram.',mini_disabled:'Mini App не настроен сервером.',mini_replay:'Этот запуск уже использован. Закройте Mini App и откройте снова.',rate_limited:'Слишком много попыток. Попробуйте позже.',duplicate:'Этот Telegram уже привязан к аккаунту Velora. Войдите в него.',username_unavailable:'Это имя уже занято. Выберите другое.',invalid_action:'Имя: 3–32 латинских строчных символа, цифры или _.',database_error:'Сервис временно недоступен.'};
@@ -19,11 +23,12 @@
   const r=await fetch('/api/v1/mini/'+path,options);const d=await r.json();if(!r.ok)throw Error(d.error||'server_error');return d;
  }
  function end(message){
-  ++generation;token=null;ownerToken=null;ownerMode=false;deadline=0;clearTimeout(expiry);
+  ++generation;token=null;ownerToken=null;ownerMode=false;deadline=0;clearTimeout(expiry);forget();
   document.querySelectorAll('#navigation [data-view]').forEach(b=>{b.hidden=b.id==='admin-nav';});
   $('admin-nav').hidden=true;$('navigation').classList.remove('has-admin','owner-mode');
-  $('content').replaceChildren();$('welcome').textContent='Личный кабинет';$('message').textContent='';$('freshness').textContent='';$('signed').hidden=true;$('navigation').hidden=true;
-  $('entry').hidden=false;$('connect').hidden=true;$('register-box').hidden=true;$('owner-connect').hidden=true;$('close').hidden=!tg;$('entry-status').textContent=message;document.body.classList.add('entry-mode');lock(false);
+  $('content').replaceChildren();$('welcome').textContent='Личный кабинет';$('message').textContent='';$('freshness').textContent='';$('signed').hidden=true;$('navigation').hidden=true;view='home';
+  const gate=$('email-gate');if(gate)gate.hidden=true;
+  $('entry').hidden=false;$('connect').hidden=true;$('register-box').hidden=true;$('register-label').hidden=true;$('open-web').hidden=true;$('owner-connect').hidden=true;$('close').hidden=!tg;$('entry-status').textContent=message;document.body.classList.add('entry-mode');lock(false);
  }
  function theme(dark){document.body.classList.toggle('dark',dark);try{tg?.setHeaderColor?.(dark?'#10141c':'#f1f3f7');tg?.setBackgroundColor?.(dark?'#10141c':'#f1f3f7');}catch{}}
  theme(tg?.colorScheme==='dark'||(!tg&&matchMedia('(prefers-color-scheme: dark)').matches));$('theme').onclick=()=>theme(!document.body.classList.contains('dark'));
@@ -54,26 +59,63 @@
   if(!token&&!ownerToken)return;
   if(ownerMode)next='admin';
   if(!ownerMode&&Date.now()>=deadline){end(messages.unauthorized);return;}
-  view=next;const seq=++generation;lock(true);
-  $('title').textContent=titles[view];$('content').replaceChildren(node('p','Загрузка…','muted'));$('content').setAttribute('aria-busy','true');$('freshness').textContent='';$('message').textContent='';
+  view=next;if(token)persist();const seq=++generation;lock(true);
+  $('title').textContent=titles[view];const sk=node('div',null,'mini-skeleton');sk.append(node('i'),node('i'),node('i'));$('content').replaceChildren(sk);$('content').setAttribute('aria-busy','true');$('freshness').textContent='';$('message').textContent='';
   for(const b of document.querySelectorAll('[data-view]')){if(b.dataset.view===view)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}
   try{
    const credential=ownerMode?ownerToken:token;
    const d=view==='admin'?await request('admin',undefined,credential):await request('view/'+view,undefined,credential);
    if(seq!==generation||(!token&&!ownerToken))return;
    render(d);const c=$('content');c.classList.remove('panel-enter');void c.offsetWidth;c.classList.add('panel-enter');
-  }catch(e){if(seq!==generation)return;if(e.message==='unauthorized'){end(messages.unauthorized);return;}$('content').replaceChildren();$('message').textContent=say(e);$('freshness').textContent='Данные не получены.';}
+  }catch(e){if(seq!==generation)return;if(e.message==='unauthorized'){if(await recoverSession())return;end(messages.unauthorized);return;}
+   $('content').replaceChildren();
+   const notice=node('div',null,'mini-error');notice.append(node('p',say(e),'muted'));
+   const retry=node('button','Повторить','primary');retry.type='button';retry.onclick=()=>load(view);notice.append(retry);
+   $('content').append(notice);$('message').textContent='';$('freshness').textContent='Данные не получены.';}
   finally{if(seq===generation){$('content').setAttribute('aria-busy','false');lock(false);}}
  }
  async function tryAdmin(){
   try{const a=await request('admin');if(a?.admin===true){$('admin-nav').hidden=false;$('navigation').classList.add('has-admin');}}catch{}
  }
+ function showApp(){
+  $('entry').hidden=true;$('signed').hidden=false;$('navigation').hidden=false;document.body.classList.remove('entry-mode');
+ }
  function beginSession(d){
   if(!/^vmini_[a-f0-9]{64}$/.test(d.token)||d.scope!=='mini:read'||d.expires_in!==900)throw Error('invalid_response');
-  token=d.token;deadline=Date.now()+d.expires_in*1000;expiry=setTimeout(()=>end(messages.unauthorized),d.expires_in*1000);
-  $('entry').hidden=true;$('signed').hidden=false;$('navigation').hidden=false;$('navigation').classList.remove('owner-mode');document.body.classList.remove('entry-mode');
+  token=d.token;deadline=Date.now()+d.expires_in*1000;clearTimeout(expiry);expiry=setTimeout(()=>end(messages.unauthorized),d.expires_in*1000);
+  showApp();$('navigation').classList.remove('owner-mode');
   document.querySelectorAll('#navigation [data-view]').forEach(b=>{b.hidden=b.id==='admin-nav';});
-  lock(false);
+  persist();lock(false);
+ }
+ let gateEmail='';
+ async function ensureEmail(){
+  try{
+   const s=await request('email');
+   if(s.email_verified){$('email-gate').hidden=true;return true;}
+   gateEmail=s.email||'';
+   $('email-gate').hidden=false;$('entry').hidden=true;$('signed').hidden=true;$('navigation').hidden=true;document.body.classList.add('entry-mode');
+   $('gate-email').value=gateEmail;$('gate-email-step').hidden=false;$('gate-code-step').hidden=true;$('gate-dev').hidden=true;
+   $('gate-status').textContent=gateEmail?'Адрес '+gateEmail+' ещё не подтверждён.':'Привяжите почту к аккаунту Velora.';
+   return false;
+  }catch{return true;}
+ }
+ async function recoverSession(){
+  if(recovering||ownerMode||!tg?.initData)return false;
+  recovering=true;
+  try{const d=await request('exchange',{init_data:tg.initData},null);beginSession(d);await tryAdmin();if(!await ensureEmail())return true;await load(view||'home');return true;}
+  catch{return false;}
+  finally{recovering=false;}
+ }
+ async function exchangeSilently(){
+  if(!tg?.initData||recovering)return;
+  recovering=true;lock(true);$('entry-status').textContent='Подтверждаем Telegram…';
+  try{const d=await request('exchange',{init_data:tg.initData},null);beginSession(d);await tryAdmin();if(!await ensureEmail())return;await load(view||'home');}
+  catch(e){
+   $('entry-status').textContent=say(e);
+   if(e.message==='mini_not_linked'||e.message==='mini_not_enabled'){$('open-web').hidden=false;$('register-box').hidden=false;$('register-label').hidden=false;}
+   else $('connect').hidden=false;
+  }
+  finally{recovering=false;lock(false);if(window.__miniReady)window.__miniReady();}
  }
  function beginOwner(d){
   if(!/^vown_[a-f0-9]{64}$/.test(d.token)||d.scope!=='owner:read')throw Error('invalid_response');
@@ -83,18 +125,31 @@
   document.querySelectorAll('#navigation [data-view]').forEach(b=>{if(b.dataset.view!=='admin')b.hidden=true;});
   lock(false);
  }
- $('connect').onclick=async()=>{
-  if(busy||!tg?.initData)return;lock(true);$('entry-status').textContent='Подтверждаем данные Telegram…';const seq=++generation;
-  try{const d=await request('exchange',{init_data:tg.initData},null);if(seq!==generation)return;beginSession(d);await tryAdmin();await load('home');}
-  catch(e){if(seq===generation){$('entry-status').textContent=say(e);lock(false);}}
-  finally{if(seq===generation)lock(false);}
+ $('connect').onclick=()=>exchangeSilently();
+ $('open-web').onclick=e=>{e.preventDefault();const url=location.origin+'/bank#telegram';if(tg?.openLink)try{tg.openLink(url);return}catch{}location.href=url;};
+ $('gate-send').onclick=async()=>{
+  const email=$('gate-email').value.trim().toLowerCase();
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){$('gate-status').textContent='Введите корректный email.';return;}
+  const b=$('gate-send');b.disabled=true;$('gate-status').textContent='Отправляем код…';
+  try{const d=await request('email',{email});gateEmail=d.email||email;$('gate-email').value=gateEmail;$('gate-code-step').hidden=false;$('gate-status').textContent=d.email_sent?'Код отправлен на '+gateEmail:'Код создан. Введите его ниже.';if(d.dev_code){$('gate-dev').hidden=false;$('gate-dev').textContent='Код для разработки: '+d.dev_code;$('gate-code').value=d.dev_code;}$('gate-code').focus();}
+  catch(e){$('gate-status').textContent=say(e);}
+  finally{b.disabled=false;}
  };
+ $('gate-confirm').onclick=async()=>{
+  const code=$('gate-code').value.trim();
+  if(!/^\d{6}$/.test(code)){$('gate-status').textContent='Введите шестизначный код.';return;}
+  const b=$('gate-confirm');b.disabled=true;$('gate-status').textContent='Проверяем код…';
+  try{await request('email/confirm',{email:gateEmail,code});$('email-gate').hidden=true;$('gate-status').textContent='';showApp();await load('home');}
+  catch(e){$('gate-status').textContent=say(e);}
+  finally{b.disabled=false;}
+ };
+ $('gate-signout').onclick=()=>$('signout').click();
  $('register').onclick=async()=>{
   if(busy||!tg?.initData)return;
   const username=$('reg-username').value.trim().toLowerCase();
   if(!/^[a-z0-9_]{3,32}$/.test(username)){$('entry-status').textContent=messages.invalid_action;return;}
   lock(true);$('entry-status').textContent='Создаём аккаунт…';const seq=++generation;
-  try{const d=await request('register',{init_data:tg.initData,username},null);if(seq!==generation)return;beginSession(d);await tryAdmin();await load('home');}
+  try{const d=await request('register',{init_data:tg.initData,username},null);if(seq!==generation)return;beginSession(d);await tryAdmin();if(!await ensureEmail())return;await load('home');}
   catch(e){if(seq===generation){$('entry-status').textContent=say(e);lock(false);}}
   finally{if(seq===generation)lock(false);}
  };
@@ -112,17 +167,26 @@
  $('close').onclick=()=>tg?.close?.();
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&token&&!ownerMode&&Date.now()>=deadline)end(messages.unauthorized);});
  document.body.classList.add('entry-mode');
- if(tg?.initData){
-  $('entry-status').textContent='Telegram подтверждён. Вход и регистрация — только через Telegram.';
-  $('connect').hidden=false;$('register-box').hidden=false;$('close').hidden=false;
-  try{tg.ready();tg.expand();}catch{}
-  request('owner',{init_data:tg.initData},null).then(d=>{if(/^vown_[a-f0-9]{64}$/.test(d.token)&&d.scope==='owner:read'){$('owner-connect').hidden=false;window.__ownerData=d;}}).catch(()=>{});
- }else{
-  $('entry-status').textContent='Откройте приложение из личного чата с ботом командой /app. В обычном браузере вход Mini App недоступен.';$('close').hidden=!tg;
- }
  const pre=$('velora-preloader');
- const hidePre=()=>{if(pre&&!pre.classList.contains('is-done'))setTimeout(()=>pre.classList.add('is-done'),180);};
- if(document.readyState==='complete')hidePre();else window.addEventListener('load',hidePre,{once:true});
- setTimeout(hidePre,900);
+ let preTimer=null;
+ const hidePre=()=>{clearTimeout(preTimer);preTimer=setTimeout(()=>{if(pre&&!pre.classList.contains('is-done'))pre.classList.add('is-done')},120);};
+ window.__miniReady=hidePre;
+ if(tg?.initData){
+  $('close').hidden=false;
+  request('owner',{init_data:tg.initData},null).then(d=>{if(/^vown_[a-f0-9]{64}$/.test(d.token)&&d.scope==='owner:read'){$('owner-connect').hidden=false;window.__ownerData=d;}}).catch(()=>{});
+ }
+ try{tg?.ready?.();tg?.expand?.();}catch{}
+ const saved=stored();
+ if(saved){
+  token=saved.token;deadline=saved.deadline;view=saved.view||'home';showApp();
+  clearTimeout(expiry);expiry=setTimeout(()=>end(messages.unauthorized),Math.max(500,deadline-Date.now()));
+  ensureEmail().then(ok=>ok?load(view):null).finally(hidePre);
+ }else if(tg?.initData){
+  exchangeSilently().finally(hidePre);
+ }else{
+  $('entry-status').textContent='Откройте приложение из личного чата с ботом командой /app. В обычном браузере вход Mini App недоступен.';$('close').hidden=!tg?.initData;
+  hidePre();
+ }
+ setTimeout(hidePre,4500);
  setInterval(()=>{if(document.hidden||busy||(!token&&!ownerToken))return;const el=document.activeElement;if(el&&['INPUT','TEXTAREA','SELECT'].includes(el.tagName))return;load(view);},60000);
 })();

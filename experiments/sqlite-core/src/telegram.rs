@@ -91,7 +91,48 @@ pub async fn owner_logout(pool:&SqlitePool,token:&str)->Result<bool>{
     tx.commit().await?;Ok(n==1)
 }
 fn mini_hash(token:&str)->Result<Vec<u8>>{if token.len()!=70||!token.starts_with("vmini_")||!token[6..].bytes().all(|b|b.is_ascii_hexdigit()){return Err(Error::Unauthorized);}Ok(auth::digest(token))}
-pub async fn read(pool:&SqlitePool,token:&str,view:&str)->Result<Value>{let h=mini_hash(token)?;let mut tx=writer(pool).await?;let u:String=sqlx::query_scalar("SELECT user_id FROM mini_sessions WHERE token_hash=? AND expires_at>unixepoch()").bind(h).fetch_optional(&mut *tx).await?.ok_or(Error::Unauthorized)?;let n:i64=sqlx::query_scalar(include_str!("../queries/throttle.sql")).bind(format!("mini:read:{u}")).fetch_one(&mut *tx).await?;if n>60{tx.commit().await?;return Err(Error::RateLimited);}let mut v=match view{"home"=>{let mut v=value(&mut tx,include_str!("../queries/accounts_network.sql"),&u).await?;v["unread"]=value(&mut tx,include_str!("../queries/inbox_snapshot.sql"),&u).await?["unread"].clone();v},"cards"=>value(&mut tx,include_str!("../queries/mini_cards.sql"),&u).await?,"history"=>value(&mut tx,include_str!("../queries/mini_history.sql"),&u).await?,"notifications"=>{let mut v=value(&mut tx,include_str!("../queries/inbox_snapshot.sql"),&u).await?;if let Some(items)=v["items"].as_array_mut(){for x in items{if let Some(o)=x.as_object_mut(){o.remove("ticket");o.remove("event_id");}}}v},_=>return Err(Error::Invalid)};v["simulation"]=json!(true);let now:String=sqlx::query_scalar("SELECT strftime('%Y-%m-%dT%H:%M:%SZ','now')").fetch_one(&mut *tx).await?;v["as_of"]=json!(now);tx.commit().await?;Ok(v)}
+pub async fn read(pool:&SqlitePool,token:&str,view:&str)->Result<Value>{let h=mini_hash(token)?;let mut tx=writer(pool).await?;let u:String=sqlx::query_scalar("SELECT user_id FROM mini_sessions WHERE token_hash=? AND expires_at>unixepoch()").bind(h).fetch_optional(&mut *tx).await?.ok_or(Error::Unauthorized)?;let n:i64=sqlx::query_scalar(include_str!("../queries/throttle.sql")).bind(format!("mini:read:{u}")).fetch_one(&mut *tx).await?;if n>60{tx.commit().await?;return Err(Error::RateLimited);}let mut v=match view{"home"=>{let mut v=value(&mut tx,include_str!("../queries/accounts_network.sql"),&u).await?;v["unread"]=value(&mut tx,include_str!("../queries/inbox_snapshot.sql"),&u).await?["unread"].clone();v},"cards"=>value(&mut tx,include_str!("../queries/mini_cards.sql"),&u).await?,"history"=>value(&mut tx,include_str!("../queries/mini_history.sql"),&u).await?,"notifications"=>{let mut v=value(&mut tx,include_str!("../queries/inbox_snapshot.sql"),&u).await?;if let Some(items)=v["items"].as_array_mut(){for x in items{if let Some(o)=x.as_object_mut(){o.remove("ticket");o.remove("event_id");}}}v},_=>return Err(Error::Invalid)};v["simulation"]=json!(true);let row:(Option<String>,i64)=sqlx::query_as("SELECT email,email_verified FROM users WHERE id=? AND deleted_at IS NULL").bind(&u).fetch_optional(&mut *tx).await?.ok_or(Error::Unauthorized)?;v["email"]=json!(row.0);v["email_verified"]=json!(row.1==1);let now:String=sqlx::query_scalar("SELECT strftime('%Y-%m-%dT%H:%M:%SZ','now')").fetch_one(&mut *tx).await?;v["as_of"]=json!(now);tx.commit().await?;Ok(v)}
+async fn mini_owner(pool:&SqlitePool,token:&str)->Result<String>{
+    let h=mini_hash(token)?;
+    sqlx::query_scalar("SELECT user_id FROM mini_sessions WHERE token_hash=? AND expires_at>unixepoch()")
+        .bind(h).fetch_optional(pool).await?.ok_or(Error::Unauthorized)
+}
+
+/// Current address and whether it has been confirmed for this Mini App user.
+pub async fn email_state(pool:&SqlitePool,token:&str)->Result<Value>{
+    let u=mini_owner(pool,token).await?;
+    let row:(Option<String>,i64)=sqlx::query_as("SELECT email,email_verified FROM users WHERE id=? AND deleted_at IS NULL")
+        .bind(&u).fetch_optional(pool).await?.ok_or(Error::Unauthorized)?;
+    Ok(json!({"email":row.0,"email_verified":row.1==1}))
+}
+
+/// Attach an address to the signed-in Telegram account and issue a code.
+/// The caller delivers the code (SMTP) or exposes it in development.
+pub async fn attach_email(pool:&SqlitePool,token:&str,email:&str)->Result<(Value,String)>{
+    let u=mini_owner(pool,token).await?;
+    let email=super::email_auth::normalize_email(email).ok_or(Error::Invalid)?;
+    auth::rate(pool,&format!("mini:email:{u}"),5).await?;
+    let taken:i64=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE email=? AND id<>? AND deleted_at IS NULL)")
+        .bind(&email).bind(&u).fetch_one(pool).await?;
+    if taken!=0{return Err(Error::EmailUnavailable);}
+    let mut tx=writer(pool).await?;
+    if sqlx::query("UPDATE users SET email=?,email_verified=0 WHERE id=? AND deleted_at IS NULL")
+        .bind(&email).bind(&u).execute(&mut *tx).await?.rows_affected()!=1{return Err(Error::Unauthorized);}
+    tx.commit().await?;
+    let code=super::email_auth::issue_attachment_code(pool,&email).await?;
+    Ok((json!({"email":email,"email_verified":false,"expires_in":900}),code))
+}
+
+pub async fn confirm_email(pool:&SqlitePool,token:&str,email:&str,code:&str)->Result<Value>{
+    let u=mini_owner(pool,token).await?;
+    let email=super::email_auth::normalize_email(email).ok_or(Error::Invalid)?;
+    let stored:Option<String>=sqlx::query_scalar("SELECT email FROM users WHERE id=? AND deleted_at IS NULL")
+        .bind(&u).fetch_optional(pool).await?.flatten();
+    if stored.as_deref()!=Some(email.as_str()){return Err(Error::Invalid);}
+    super::email_auth::confirm_attachment(pool,&email,code).await?;
+    Ok(json!({"ok":true,"email":email,"email_verified":true}))
+}
+
 pub async fn logout(pool:&SqlitePool,token:&str)->Result<bool>{let mut tx=writer(pool).await?;let u:Option<String>=sqlx::query_scalar("DELETE FROM mini_sessions WHERE token_hash=? RETURNING user_id").bind(mini_hash(token)?).fetch_optional(&mut *tx).await?;if let Some(u)=u{event(&mut tx,&u,"logout").await?;tx.commit().await?;Ok(true)}else{tx.commit().await?;Ok(false)}}
 pub async fn cleanup(pool:&SqlitePool)->Result<()>{let mut tx=writer(pool).await?;let r=cleanup_tx(&mut tx).await?;tx.commit().await?;Ok(r)}
 pub(crate) async fn cleanup_tx(tx:&mut Transaction<'_,Sqlite>)->Result<()>{for q in ["DELETE FROM telegram_challenges WHERE expires_at<=unixepoch()","DELETE FROM mini_sessions WHERE expires_at<=unixepoch()","DELETE FROM owner_sessions WHERE expires_at<=unixepoch()","DELETE FROM mini_proofs WHERE expires_at<=unixepoch()","DELETE FROM mini_access_events WHERE created_at<unixepoch()-2592000"]{sqlx::query(q).execute(&mut **tx).await?;}Ok(())}

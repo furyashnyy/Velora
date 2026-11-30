@@ -55,7 +55,7 @@ function flipCard(c,onStatus){
   const fBot=element('div',undefined,'card-front-bottom');
   const fId=element('div',undefined,'card-front-id');
   fId.append(element('span',holderName(),'card-holder'),element('small',cardNetwork(c.network).label.toUpperCase()+' · НЕ НАСТОЯЩИЕ ДЕНЬГИ'));
-  fBot.append(fId,element('span','Открыть →','card-hint'));
+  fBot.append(fId);
   front.append(fTop,element('div',pan.masked,'card-pan'),fBot);
   const back=element('div',undefined,'card-preview card-face-back '+theme);
   const bHead=element('div',undefined,'card-back-head');
@@ -95,7 +95,7 @@ function cardVisual(c){
   const bottom=element('div',undefined,'card-front-bottom');
   const info=element('div',undefined,'card-front-id');
   info.append(element('span',holderName(),'card-holder'),element('small',cardNetwork(c.network).label+' · '+cardCurrency(c)));
-  bottom.append(info,element('span','Открыть →','card-hint'));
+  bottom.append(info,element('span','›','card-hint-chev'));
   v.append(top,element('div',pan.masked,'card-pan'),bottom);
   return v;
 }

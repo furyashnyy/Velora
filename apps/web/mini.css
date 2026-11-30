@@ -114,3 +114,57 @@ body.entry-mode .brand svg{width:26px;height:26px}
   body.entry-mode .entry button{min-height:34px;margin:5px 0;font-size:12px}
   body.entry-mode .entry .register-box label{display:none}
 }
+
+/* === v0.25: premium entry, balance card, lighter chrome === */
+.entry{padding:22px 20px}
+.entry-eyebrow{margin:0 0 6px;font-size:10.5px;font-weight:650;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.entry h1{font-size:clamp(24px,7vw,30px)}
+.entry-copy{color:var(--muted);font-size:13.5px;margin:8px 0 2px;line-height:1.5}
+#entry-status{font-size:12.5px;color:var(--muted);margin:10px 0 2px}
+.entry-link{display:flex;align-items:center;justify-content:center;text-align:center;text-decoration:none;min-height:42px;border-radius:13px;margin:10px 0 0;font-size:13.5px;font-weight:650}
+.entry .entry-link{padding:9px 14px;width:100%}
+.entry-choice{margin:16px 0 0;font-size:12px;font-weight:600;color:var(--muted)}
+.entry .register-box{margin-top:8px;gap:8px}
+.entry .register-box button{margin:4px 0 0}
+
+/* preloader: a small floating card instead of a generic spinner */
+.vp-box{gap:16px}
+.vp-card{position:relative;width:72px;height:46px;border-radius:12px;overflow:hidden;transform:rotate(-7deg);
+  background:linear-gradient(135deg,#2b3dff 0%,#6a2bff 48%,#e6359c 100%);
+  box-shadow:0 18px 30px -18px rgba(40,30,140,.65),inset 0 0 0 1px rgba(255,255,255,.24);
+  animation:vpCardFloat 3.4s ease-in-out infinite}
+.vp-card-shine{position:absolute;inset:-60% -30%;background:linear-gradient(105deg,transparent 40%,rgba(255,255,255,.45) 48%,transparent 56%);animation:vpCardShine 2.6s ease-in-out infinite}
+.vp-card-logo{position:absolute;left:9px;bottom:7px;color:#fff;font-size:12px;font-weight:800;letter-spacing:-.05em}
+.vp-card-chip{position:absolute;right:9px;top:9px;width:12px;height:9px;border-radius:2px;background:linear-gradient(135deg,#f6e7bb,#c9a95c)}
+.vp-note{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.vp-bar{width:104px;height:3px}
+@keyframes vpCardFloat{0%,100%{transform:rotate(-7deg) translateY(0)}50%{transform:rotate(-4deg) translateY(-5px)}}
+@keyframes vpCardShine{0%,65%{transform:translateX(-40%)}100%{transform:translateX(45%)}}
+
+/* mini home: the balance card is the visual anchor */
+#content .account{border:0;border-radius:18px;padding:18px;color:#fff;background:radial-gradient(130% 120% at 20% -10%,#3f5bff 0%,#2434d8 44%,#10143c 100%);box-shadow:0 18px 32px -24px rgba(24,32,120,.8);margin-bottom:10px}
+#content .account .label{font-size:12px;color:rgba(255,255,255,.72);letter-spacing:.01em}
+#content .account .balance{font-size:clamp(28px,8vw,36px);font-weight:760;letter-spacing:-.045em;margin-top:4px;font-variant-numeric:tabular-nums}
+#content .row{padding:12px 0}
+#content .row strong{font-size:14px}
+#content[aria-busy=true]{min-height:120px}
+body:not(.entry-mode) .shell{padding-bottom:calc(104px + env(safe-area-inset-bottom))}
+@media(max-width:360px){.entry{padding:18px 16px}.entry h1{font-size:22px}.entry-copy{font-size:12.5px}}
+
+/* loading + error states */
+.mini-skeleton{display:grid;gap:10px;padding:4px 0}
+.mini-skeleton i{display:block;height:52px;border-radius:14px;background:linear-gradient(100deg,var(--line) 30%,color-mix(in srgb,var(--line) 55%,var(--surface)) 50%,var(--line) 70%);background-size:220% 100%;animation:miniSkel 1.3s ease-in-out infinite}
+.mini-skeleton i:nth-child(2){width:82%}
+.mini-skeleton i:nth-child(3){width:64%}
+@keyframes miniSkel{0%{background-position:180% 0}100%{background-position:-40% 0}}
+.mini-error{display:grid;justify-items:start;gap:10px;padding:4px 0}
+.mini-error p{margin:0}
+.mini-error .primary{min-height:40px;padding:8px 16px;font-size:13.5px}
+
+/* email gate */
+#email-gate label{display:block;font-size:12px;font-weight:600;color:var(--muted);margin:10px 0 6px}
+.gate-input{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:13px;padding:12px 14px;color:var(--text);font:inherit;font-size:15px;margin-bottom:10px}
+.gate-input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 16%,transparent)}
+#gate-code-step{margin-top:4px}
+#gate-signout{margin-top:14px}
+#email-gate .primary{width:100%}

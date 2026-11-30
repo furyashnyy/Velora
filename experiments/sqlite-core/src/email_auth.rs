@@ -105,6 +105,26 @@ pub async fn verify(pool: &SqlitePool, email: &str, code: &str) -> Result<Value>
     Ok(json!({"token": token, "expires_in": 3600}))
 }
 
+/// Issue a six-digit code for attaching an email to an existing account.
+/// Returns the code so the caller can deliver it (SMTP) or expose it in dev.
+pub async fn issue_attachment_code(pool: &SqlitePool, email: &str) -> Result<String> {
+    let email = normalize_email(email).ok_or(Error::Invalid)?;
+    auth::rate(pool, &format!("email:attach:{email}"), 5).await?;
+    issue_code(pool, &email, "verify").await
+}
+
+/// Mark an existing account's address as verified after checking the code.
+pub async fn confirm_attachment(pool: &SqlitePool, email: &str, code: &str) -> Result<()> {
+    let email = normalize_email(email).ok_or(Error::Invalid)?;
+    auth::rate(pool, &format!("email:confirm:{email}"), 10).await?;
+    consume_code(pool, &email, "verify", code).await?;
+    let mut tx = writer(pool).await?;
+    let n = sqlx::query("UPDATE users SET email_verified=1 WHERE email=? AND deleted_at IS NULL").bind(&email).execute(&mut *tx).await?.rows_affected();
+    tx.commit().await?;
+    if n != 1 { return Err(Error::Invalid); }
+    Ok(())
+}
+
 pub async fn login(pool: &SqlitePool, key: Option<&[u8; 32]>, email: &str, password: String, proof: Option<&str>) -> Result<Value> {
     let email = normalize_email(email).ok_or(Error::Unauthorized)?;
     auth::rate(pool, "login-global", 120).await?;

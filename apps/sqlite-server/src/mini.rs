@@ -9,6 +9,12 @@ pub(crate) struct Register { init_data:String, username:String }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Consent { action:String,password:Option<String>,code:Option<String> }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct AttachEmail { email:String }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ConfirmEmail { email:String, code:String }
 pub(crate) fn launch_url(app:&App)->Option<String>{
     telegram::bot_token()?;
     let raw=std::env::var("TELEGRAM_MINI_ORIGIN").ok()?;
@@ -50,6 +56,22 @@ pub(crate) async fn owner_session(State(app):State<App>,Json(b):Json<Init>)->Api
 }
 pub(crate) async fn read(State(app):State<App>,Path(view):Path<String>,h:HeaderMap)->Api<Json<Value>> {
  enabled(&app)?;if !matches!(view.as_str(),"home"|"history"|"notifications"|"cards"){return Err(bad("mini_invalid"));}Ok(Json(core::telegram::read(&app.db,bearer(&h)?,&view).await?))
+}
+pub(crate) async fn email_state(State(app):State<App>,h:HeaderMap)->Api<Json<Value>> {
+    Ok(Json(core::telegram::email_state(&app.db,bearer(&h)?).await?))
+}
+pub(crate) async fn email_attach(State(app):State<App>,h:HeaderMap,Json(b):Json<AttachEmail>)->Api<Json<Value>> {
+    let token=bearer(&h)?;
+    let (mut v,code)=core::telegram::attach_email(&app.db,&token,&b.email).await?;
+    let email=v["email"].as_str().unwrap_or_default().to_owned();
+    let sent=mail::send_code(&email,"verify",&code).await.is_ok();
+    v["email_sent"]=json!(sent);
+    if !sent { v["dev_code"]=json!(code); }
+    Ok(Json(v))
+}
+pub(crate) async fn email_confirm(State(app):State<App>,h:HeaderMap,Json(b):Json<ConfirmEmail>)->Api<Json<Value>> {
+    let token=bearer(&h)?;
+    Ok(Json(core::telegram::confirm_email(&app.db,&token,&b.email,&b.code).await?))
 }
 pub(crate) async fn logout(State(app):State<App>,h:HeaderMap)->Api<Json<Value>> {
  let token=bearer(&h)?;
