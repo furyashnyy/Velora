@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id); let token='',registering=false,account=null,pending=null,busy=false,epoch=0,quote=null,formation=null,historyItems=[];
 function dateLabel(s){const d=new Date(s);return Number.isNaN(d.getTime())?s:new Intl.DateTimeFormat('ru-RU',{dateStyle:'medium',timeStyle:'short'}).format(d)}
-const errors={tariff_changed:'Тариф изменился. Обновите условия.',company_name_taken:'Название уже занято.',invalid_company_name:'Некорректное название компании.',unauthorized:'Неверные данные или сессия истекла.',invalid_credentials_format:'Имя: 3–32 латинских строчных символа, цифры или _. Пароль: от 12 символов.',username_unavailable:'Это имя недоступно.',starter_fund_exhausted:'Стартовый фонд исчерпан.',insufficient_funds:'Недостаточно средств.',recipient_unavailable:'Счёт получателя не найден.',same_account:'Нельзя переводить на тот же счёт.',idempotency_conflict:'Ключ операции уже использован с другими данными.',rate_limited:'Слишком много попыток. Повторите через минуту.',busy:'Сервер занят. Повторите позже.',invalid_amount:'Некорректная сумма.',database_error:'Ошибка сервера. Проверьте историю перед новым переводом.',network_error:'Нет ответа сервера. Повторите тот же запрос.',account_not_found:'Счёт недоступен.',account_frozen:'Аккаунт заморожен перед удалением. Отмените удаление, чтобы снова пользоваться банком.',confirmation_mismatch:'Фраза подтверждения введена неверно.',password_incorrect:'Неверный пароль.',mfa_required:'Введите код двухфакторной защиты.',mfa_invalid:'Код двухфакторной защиты не подошёл.',mfa_unavailable:'Двухфакторная защита временно недоступна.'};
+const errors={tariff_changed:'Тариф изменился. Обновите условия.',company_name_taken:'Название уже занято.',invalid_company_name:'Некорректное название компании.',unauthorized:'Неверные данные или сессия истекла.',invalid_credentials_format:'Имя: 3–32 латинских строчных символа, цифры или _. Пароль: от 12 символов.',username_unavailable:'Это имя недоступно.',starter_fund_exhausted:'Стартовый фонд исчерпан.',insufficient_funds:'Недостаточно средств.',recipient_unavailable:'Счёт получателя не найден.',same_account:'Нельзя переводить на тот же счёт.',idempotency_conflict:'Ключ операции уже использован с другими данными.',rate_limited:'Слишком много попыток. Повторите через минуту.',busy:'Сервер занят. Повторите позже.',invalid_amount:'Некорректная сумма.',database_error:'Ошибка сервера. Проверьте историю перед новым переводом.',network_error:'Нет ответа сервера. Повторите тот же запрос.',account_not_found:'Счёт недоступен.',email_unavailable:'На этот email уже есть аккаунт.',account_frozen:'Аккаунт заморожен перед удалением. Отмените удаление, чтобы снова пользоваться банком.',confirmation_mismatch:'Фраза подтверждения введена неверно.',password_incorrect:'Неверный пароль.',mfa_required:'Введите код двухфакторной защиты.',mfa_invalid:'Код двухфакторной защиты не подошёл.',mfa_unavailable:'Двухфакторная защита временно недоступна.'};
 function msg(id,text='',error=false){$(id).textContent=text;$(id).classList.toggle('error',error)}
 async function api(path,method='GET',body,key){const h={};if(token)h.Authorization='Bearer '+token;if(body)h['Content-Type']='application/json';if(key)h['Idempotency-Key']=key;let r;try{r=await fetch('/api/v1'+path,{method,headers:h,body:body?JSON.stringify(body):undefined,cache:'no-store'});}catch{throw new Error('network_error')}let data;try{data=await r.json()}catch{throw new Error('database_error')}if(!r.ok)throw new Error(data.error||'database_error');return data;}
 function err(e){return errors[e.message]||'Операция не выполнена.'}
@@ -12,53 +12,110 @@ function show(view){if(typeof mfaView==='function')mfaView(view);if(view==='acco
 function row(parent,title,sub,amount,positive=false){const div=document.createElement('div');div.className='row';const icon=document.createElement('span');icon.className='row-symbol';icon.setAttribute('aria-hidden','true');icon.textContent=title==='Стартовый грант'?'+':title==='Исходящий перевод'?'↗':title==='Входящий перевод'?'↙':title.slice(0,1).toUpperCase();const a=document.createElement('div');a.className='row-info';const b=document.createElement('span');b.textContent=title;const sm=document.createElement('small');sm.textContent=sub;a.append(b,sm);const c=document.createElement('strong');c.textContent=amount;if(positive)c.className='positive';div.append(icon,a,c);parent.append(div);}
 function renderHistory(id,items){const el=$(id);el.replaceChildren();el.classList.remove('empty');if(!items.length){el.textContent='Операций пока нет.';el.classList.add('empty');return;}for(const x of items){const n=BigInt(x.amount_minor);row(el,({insurance_premium:'Страховая премия',insurance_payout:'Страховая выплата',share_distribution:'Выплата по долям',money_request:'Оплата запроса',grant:'Стартовый грант',daily_grant:'Ежедневный грант',rtgs:'Банковский перевод',company_fee:'Регистрация компании',company_capital:'Взнос в капитал',company_contribution:'Пополнение компании',company_payment:'Выплата компании',bank_application_fee:'Сбор за заявку банка',bank_capital_hold:'Резерв капитала',bank_collateral_hold:'Резерв залога',fx_hold:'Резерв заявки',fx_release:'Освобождение резерва',fx_trade:'Обмен валют',savings_open:'Открытие вклада',savings_close:'Возврат вклада',savings_interest:'Проценты по вкладу',loan_issue:'Выдача кредита',loan_principal:'Погашение долга',loan_interest:'Проценты по кредиту',cashback:'Кешбэк',atm_withdraw:'Снятие в виртуальный кошелёк',atm_deposit:'Возврат из виртуального кошелька',share_primary:'Первичное размещение долей',share_secondary:'Сделка с долями',shop_purchase:'Покупка в магазине',job_pay:'Оплата задания',payment_hold:'Резерв оплаты',payment_release:'Освобождение резерва',payment_refund:'Возврат покупки',bank_capital_release:'Возврат капитала',bank_collateral_release:'Возврат залога'})[x.type]||(n>0n?'Входящий перевод':'Исходящий перевод'),dateLabel(x.created_at),(n>0n?'+':'')+money(x.amount_minor)+' '+(x.currency||'SIM:VLR').replace('SIM:',''),n>0n)}}
 async function refresh(){const current=epoch;try{const [m,h,c,co,q]=await Promise.all([api('/me'),api('/history'),api('/catalog'),api('/companies'),api('/companies/quote')]);if(current!==epoch)return;if(typeof syncPlanningAccounts==='function')syncPlanningAccounts(m.accounts);if(typeof syncReportAccounts==='function')syncReportAccounts(m.accounts);account=m.accounts.find(a=>a.bank==='velora'&&(!a.currency||a.currency==='SIM:VLR'))||m.accounts[0];$('who').textContent=m.username;$('account-id').textContent=account.id;const balEl=$('balance');const nextBal=money(account.balance_minor)+' VLR';if(balEl.textContent!==nextBal){balEl.textContent=nextBal;balEl.classList.remove('balance-pop');void balEl.offsetWidth;balEl.classList.add('balance-pop');}const reserved=BigInt(account.reserved_minor||'0')+BigInt(account.fx_reserved_minor||'0');$('reserved-balance').hidden=reserved===0n;$('reserved-balance').textContent='В резерве '+money(reserved)+' VLR';historyItems=h.items;filterHistory();renderHistory('history',h.items);renderCompanies(co.items,q);$('currencies').replaceChildren();c.currencies.forEach(x=>row($('currencies'),x.name,'Виртуальная валюта',x.code));$('institutions').replaceChildren();c.institutions.forEach(x=>row($('institutions'),x.name,({central_bank:'Центральный банк',commercial_bank:'Коммерческий банк',treasury:'Казначейство'})[x.kind],x.currency));msg('status');if(typeof refreshInboxBadge==='function')refreshInboxBadge();if(typeof syncCompanies==='function')syncCompanies(co.items);}catch(e){if(current!==epoch)return;if(e.message==='unauthorized'){reset();msg('auth-error',err(e),true)}else msg('status',err(e),true);}}
-function reset(){if(typeof resetMfa==='function')resetMfa();if(typeof resetDeletion==='function')resetDeletion();if(typeof resetWorkspace==='function')resetWorkspace();if(typeof resetPlanning==='function')resetPlanning();if(typeof resetReports==='function')resetReports();if(typeof resetExtensions==='function')resetExtensions();if(typeof resetAtm==='function')resetAtm();if(typeof resetAccess==='function')resetAccess();if(typeof resetEngagement==='function')resetEngagement();if(typeof resetInvestments==='function')resetInvestments();if(typeof resetSupport==='function')resetSupport();if(typeof resetManagement==='function')resetManagement();if(typeof resetMonetary==='function')resetMonetary();if(typeof resetEconomy==='function')resetEconomy();if(typeof resetFx==='function')resetFx();if(typeof resetRegulation==='function')resetRegulation();if(typeof resetNetwork==='function')resetNetwork();if(typeof resetProducts==='function')resetProducts();epoch++;token='';account=null;pending=null;busy=false;quote=null;formation=null;historyItems=[];$('search').value='';$('company-form').reset();$('company-form').hidden=false;$('company-confirm').hidden=true;$('company-review').disabled=true;$('company-send').disabled=false;$('company-cancel').disabled=false;msg('company-message');$('dashboard').hidden=true;$('auth').hidden=false;$('password').value='';$('login-mfa').value='';$('transfer-form').reset();$('review').disabled=false;$('confirm-box').hidden=true;$('transfer-form').hidden=false;$('cancel').disabled=false;$('send').disabled=false;msg('transfer-message');msg('status');registering=false;if(typeof authMode==='function')authMode();if(typeof authGo==='function')authGo('username');if(typeof afterLogout==='function')afterLogout();}
-let authStep='username';
-function authMode(){
-  const t=$('auth-title'),h=$('auth-hint');
-  if(t)t.textContent=registering?'Открыть счёт':'Вход в Velora';
-  if(h)h.textContent=registering?'Придумайте имя и пароль. Аккаунт создаётся сразу.':'Введите имя пользователя, чтобы продолжить.';
-  const sub=$('auth-submit');if(sub)sub.textContent=registering?'Создать аккаунт':'Войти';
-  const sw=$('auth-switch');if(sw)sw.textContent=registering?'Уже есть аккаунт':'Создать аккаунт';
-  const pw=$('password');if(pw)pw.autocomplete=registering?'new-password':'current-password';
-}
-function authGo(step,back){
-  const auth=$('auth');if(!auth)return;
-  auth.dataset.motion=back?'back':'forward';
-  document.querySelectorAll('#auth .auth-step').forEach(x=>x.classList.toggle('is-active',x.dataset.step===step));
-  const order={username:1,password:2,mfa:3};
-  if($('auth-progress-bar'))$('auth-progress-bar').style.width=(order[step]/3*100)+'%';
-  authStep=step;msg('auth-error');
-  if(step==='password'&&$('auth-user-label'))$('auth-user-label').textContent='@'+$('username').value.trim();
-  setTimeout(()=>{const el=document.querySelector('#auth .auth-step.is-active input');if(el)try{el.focus({preventScroll:true})}catch{el.focus()}},80);
-}
-if($('auth-next'))$('auth-next').onclick=()=>{
-  const u=$('username').value.trim();
-  if(!/^[a-z0-9_]{3,32}$/.test(u)){msg('auth-error','Имя: 3–32 латинских строчных символа, цифры или _.',true);return;}
-  authGo('password');
+function reset(){if(typeof resetMfa==='function')resetMfa();if(typeof resetDeletion==='function')resetDeletion();if(typeof resetWorkspace==='function')resetWorkspace();if(typeof resetPlanning==='function')resetPlanning();if(typeof resetReports==='function')resetReports();if(typeof resetExtensions==='function')resetExtensions();if(typeof resetAtm==='function')resetAtm();if(typeof resetAccess==='function')resetAccess();if(typeof resetEngagement==='function')resetEngagement();if(typeof resetInvestments==='function')resetInvestments();if(typeof resetSupport==='function')resetSupport();if(typeof resetManagement==='function')resetManagement();if(typeof resetMonetary==='function')resetMonetary();if(typeof resetEconomy==='function')resetEconomy();if(typeof resetFx==='function')resetFx();if(typeof resetRegulation==='function')resetRegulation();if(typeof resetNetwork==='function')resetNetwork();if(typeof resetProducts==='function')resetProducts();epoch++;token='';account=null;pending=null;busy=false;quote=null;formation=null;historyItems=[];$('search').value='';$('company-form').reset();$('company-form').hidden=false;$('company-confirm').hidden=true;$('company-review').disabled=true;$('company-send').disabled=false;$('company-cancel').disabled=false;msg('company-message');$('dashboard').hidden=true;$('auth').hidden=false;$('password').value='';$('login-mfa').value='';$('transfer-form').reset();$('review').disabled=false;$('confirm-box').hidden=true;$('transfer-form').hidden=false;$('cancel').disabled=false;$('send').disabled=false;msg('transfer-message');msg('status');registering=false;if(typeof authOpen==='function'){authOpen('welcome');authApplyLang();}if(typeof afterLogout==='function')afterLogout();}
+let authScreen='welcome',authEmail='',authPassword='',authLang=localStorage.getItem('velora-lang')||'en';
+if(!['en','ru'].includes(authLang))authLang='en';
+const AUTH_I18N={
+  en:{hero_title:'One app for all your money',create_account:'Create account',log_in:'Log in',welcome_foot:'Velora is a financial simulation. No real money, cards or bank accounts.',create_title:'Create your Velora account',create_sub:"Enter your email. We'll send you a confirmation code there.",email:'Email',continue:'Continue',have_account:'Already have a Velora account?',password_title:'Create a password',password_sub:'At least 12 characters. This password protects your web account.',password:'Password',verify_title:'Check your email',verify_sub:'We sent a 6-digit code. Enter it to finish creating your account.',code:'Confirmation code',confirm:'Confirm',login_title:'Log in to Velora',login_sub:'Enter the email linked to your account.',forgot:'Forgot password?',mfa_title:'Two-factor check',mfa_sub:'Enter the code from your authenticator app or a recovery code.',forgot_title:'Reset your password',forgot_sub:"We'll email you a code to set a new password.",send_code:'Send code',reset_title:'Choose a new password',reset_sub:'Enter the code from the email and a new password.',new_password:'New password',save_password:'Save password',dev_code:'Development code:',reset_done:'Password updated. Log in with the new password.',invalid_email:'Enter a valid email address.',password_short:'Password must be at least 12 characters.',code_invalid:'The code is invalid or expired.',email_taken:'This email already has an account. Log in instead.',bad_login:'Wrong email or password.',sent:'If the address exists, a code has been sent.',rate:'Too many attempts. Try again later.'},
+  ru:{hero_title:'Одно приложение для всех денег',create_account:'Создать аккаунт',log_in:'Войти',welcome_foot:'Velora — финансовая симуляция. Никаких настоящих денег, карт и счетов.',create_title:'Создайте аккаунт Velora',create_sub:'Введите email. Мы отправим на него код подтверждения.',email:'Эл. почта',continue:'Продолжить',have_account:'Уже есть аккаунт Velora?',password_title:'Придумайте пароль',password_sub:'Минимум 12 символов. Пароль защищает веб-аккаунт.',password:'Пароль',verify_title:'Проверьте почту',verify_sub:'Мы отправили 6-значный код. Введите его, чтобы завершить регистрацию.',code:'Код подтверждения',confirm:'Подтвердить',login_title:'Вход в Velora',login_sub:'Введите email, привязанный к аккаунту.',forgot:'Забыли пароль?',mfa_title:'Двухфакторная проверка',mfa_sub:'Введите код из приложения-аутентификатора или резервный код.',forgot_title:'Сброс пароля',forgot_sub:'Мы отправим код для установки нового пароля.',send_code:'Отправить код',reset_title:'Новый пароль',reset_sub:'Введите код из письма и новый пароль.',new_password:'Новый пароль',save_password:'Сохранить пароль',dev_code:'Код для разработки:',reset_done:'Пароль обновлён. Войдите с новым паролем.',invalid_email:'Введите корректный email.',password_short:'Пароль должен быть не короче 12 символов.',code_invalid:'Код неверен или истёк.',email_taken:'На этот email уже есть аккаунт. Войдите.',bad_login:'Неверный email или пароль.',sent:'Если адрес существует, код отправлен.',rate:'Слишком много попыток. Повторите позже.'}
 };
-document.querySelectorAll('[data-auth-back]').forEach(b=>b.onclick=()=>authGo(authStep==='mfa'?'password':'username',true));
-$('auth-switch').onclick=()=>{registering=!registering;authMode();authGo('username');};
+const authT=k=>AUTH_I18N[authLang][k]||AUTH_I18N.en[k]||k;
+function authApplyLang(){
+  if($('auth-lang'))$('auth-lang').textContent=authLang==='en'?'RU':'EN';
+  document.documentElement.lang=authLang;
+  document.querySelectorAll('#auth [data-i18n]').forEach(el=>{el.textContent=authT(el.dataset.i18n)});
+}
+function authError(text){msg('auth-error',text||'',!!text)}
+function authBusy(v){document.querySelectorAll('#auth button:not(#auth-lang)').forEach(b=>b.disabled=v);}
+function authOpen(screen){
+  authScreen=screen;$('auth').dataset.screen=screen;
+  document.querySelectorAll('#auth .rev-screen').forEach(x=>x.classList.toggle('is-active',x.dataset.screen===screen));
+  authError('');
+  setTimeout(()=>{const el=document.querySelector('#auth .rev-screen.is-active input');if(el)try{el.focus({preventScroll:true})}catch{el.focus()}},80);
+}
+function authEnter(data){
+  token=data.token;epoch++;$('password').value='';$('login-password').value='';$('login-mfa').value='';
+  $('auth').hidden=true;$('dashboard').hidden=false;
+  show(location.hash.slice(1)||'overview',{replace:true});refresh();
+  if(typeof openRequestFragment==='function')openRequestFragment();
+}
+function authShowDev(id,code){const p=$(id);if(!p)return;if(code){p.hidden=false;p.textContent=authT('dev_code')+' '+code;}else{p.hidden=true;p.textContent='';}}
+document.querySelectorAll('#auth [data-auth-go]').forEach(b=>b.onclick=()=>authOpen(b.dataset.authGo));
+document.querySelectorAll('#auth [data-auth-action]').forEach(b=>b.onclick=async()=>{
+  const action=b.dataset.authAction;authError('');
+  if(action==='register-email'){
+    const email=$('email').value.trim().toLowerCase();
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){authError(authT('invalid_email'));return;}
+    authEmail=email;authOpen('register-password');return;
+  }
+  if(action==='login-email'){
+    const value=$('login-email').value.trim().toLowerCase();
+    if(!value){authError(authT('bad_login'));return;}
+    authEmail=value;$('login-user-label').textContent=value;authOpen('login-password');return;
+  }
+  if(action==='forgot'){
+    const email=$('forgot-email').value.trim().toLowerCase();
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){authError(authT('invalid_email'));return;}
+    authBusy(true);
+    try{const d=await api('/auth/email/forgot','POST',{email});authEmail=email;authShowDev('reset-dev',d.dev_code);$('reset-code').value=d.dev_code||'';authOpen('reset');if(!d.dev_code)authError(authT('sent'));}
+    catch(e){authError(e.message==='rate_limited'?authT('rate'):authT('sent'));}
+    finally{authBusy(false);}
+  }
+});
+$('auth-lang').onclick=()=>{authLang=authLang==='en'?'ru':'en';localStorage.setItem('velora-lang',authLang);authApplyLang();};
 $('auth-form').onsubmit=async e=>{
-  e.preventDefault();
-  if(authStep==='username'){if($('auth-next'))$('auth-next').click();return;}
-  const u=$('username').value.trim(),p=$('password').value,code=$('login-mfa').value.trim();
-  if(!/^[a-z0-9_]{3,32}$/.test(u)){authGo('username',true);msg('auth-error',errors.invalid_credentials_format,true);return;}
-  if(p.length<12){msg('auth-error','Пароль: от 12 символов.',true);return;}
-  $('auth-submit').disabled=true;$('auth-switch').disabled=true;
+  e.preventDefault();authError('');
+  const screen=authScreen;
   try{
-    const data=await api(registering?'/auth/register':'/auth/login','POST',{username:u,password:p,...(!registering&&code?{code}:{})});
-    token=data.token;epoch++;$('password').value='';$('login-mfa').value='';$('auth').hidden=true;$('dashboard').hidden=false;
-    authStep='username';authMode();
-    show(location.hash.slice(1)||'overview',{replace:true});await refresh();
-    if(typeof openRequestFragment==='function')await openRequestFragment();
+    if(screen==='register-password'){
+      const p=$('password').value;
+      if(p.length<12){authError(authT('password_short'));return;}
+      authBusy(true);
+      const d=await api('/auth/email/register','POST',{email:authEmail,password:p});
+      authShowDev('verify-dev',d.dev_code);$('email-code').value=d.dev_code||'';authOpen('verify');return;
+    }
+    if(screen==='verify'){
+      const code=$('email-code').value.trim();
+      if(!/^\d{6}$/.test(code)){authError(authT('code_invalid'));return;}
+      authBusy(true);
+      const d=await api('/auth/email/verify','POST',{email:authEmail,code});
+      authEnter(d);return;
+    }
+    if(screen==='login-password'){
+      const p=$('login-password').value;
+      if(!p){authError(authT('bad_login'));return;}
+      authPassword=p;authBusy(true);
+      const d=authEmail.includes('@')?await api('/auth/email/login','POST',{email:authEmail,password:p}):await api('/auth/login','POST',{username:authEmail,password:p});
+      authEnter(d);return;
+    }
+    if(screen==='mfa'){
+      const code=$('login-mfa').value.trim();
+      if(!code){authError(authT('code_invalid'));return;}
+      authBusy(true);
+      const d=authEmail.includes('@')?await api('/auth/email/login','POST',{email:authEmail,password:authPassword,code}):await api('/auth/login','POST',{username:authEmail,password:authPassword,code});
+      authEnter(d);return;
+    }
+    if(screen==='reset'){
+      const code=$('reset-code').value.trim(),p=$('reset-password').value;
+      if(!/^\d{6}$/.test(code)){authError(authT('code_invalid'));return;}
+      if(p.length<12){authError(authT('password_short'));return;}
+      authBusy(true);
+      await api('/auth/email/reset','POST',{email:authEmail,code,password:p});
+      $('login-email').value=authEmail;authOpen('login');$('login-password').value='';
+      authError(authT('reset_done'));$('auth-error').classList.remove('error');
+      return;
+    }
   }catch(err0){
-    if(err0.message==='mfa_required'&&!registering){authGo('mfa');msg('auth-error','Введите код двухфакторной защиты.');}
-    else if(err0.message==='mfa_invalid'&&!registering){authGo('mfa');msg('auth-error','Код не подошёл. Попробуйте снова.',true);}
-    else{if(authStep==='mfa')authGo('password',true);msg('auth-error',err(err0),true);}
-  }finally{$('auth-submit').disabled=false;$('auth-switch').disabled=false;}
+    if(err0.message==='mfa_required'){authOpen('mfa');authError(errors.mfa_required);}
+    else if(err0.message==='mfa_invalid'){authOpen('mfa');authError(errors.mfa_invalid);}
+    else if(err0.message==='email_unavailable'){authOpen('register');authError(authT('email_taken'));}
+    else if(err0.message==='rate_limited'){authError(authT('rate'));}
+    else if(['invalid_action','unauthorized','password_incorrect'].includes(err0.message)){authError(authT('bad_login'));}
+    else authError(err(err0));
+  }finally{authBusy(false);}
 };
-if($('auth'))authMode();
+if($('auth')){authApplyLang();authOpen('welcome');}
+
 $('logout').onclick=async()=>{if(busy)return;try{await api('/auth/logout','POST')}catch{msg('auth-error','Локальный выход. Серверная сессия может оставаться активной до истечения срока.',true)}finally{reset()}};
 $('refresh').onclick=async()=>{const btn=$('refresh');btn.classList.remove('is-spinning');void btn.offsetWidth;btn.classList.add('is-spinning');setTimeout(()=>btn.classList.remove('is-spinning'),650);await refresh();const active=document.querySelector('[data-panel]:not([hidden])');if(active&&typeof loadNetworkView==='function')await loadNetworkView(active.dataset.panel);};document.querySelectorAll('[data-view],[data-go]').forEach(b=>b.onclick=()=>show(b.dataset.view||b.dataset.go));$('theme').onclick=()=>{const t=$('theme');t.classList.remove('is-spinning');void t.offsetWidth;t.classList.add('is-spinning');setTimeout(()=>t.classList.remove('is-spinning'),650);document.body.classList.toggle('dark');};
 $('copy-account').onclick=async()=>{if(!account)return;try{await navigator.clipboard.writeText(account.id);msg('status','Идентификатор скопирован.')}catch{msg('status','Скопируйте идентификатор вручную.',true)}};

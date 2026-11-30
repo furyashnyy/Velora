@@ -81,11 +81,11 @@ pub async fn owner_session(pool:&SqlitePool,telegram_id:i64)->Result<Value>{
     Ok(json!({"token":token,"expires_in":900,"scope":"owner:read"}))
 }
 pub async fn owner_identity(pool:&SqlitePool,token:&str)->Result<i64>{
-    if token.len()!=70||!token.starts_with("vown_")||!token[5..].bytes().all(|b|b.is_ascii_hexdigit()){return Err(Error::Unauthorized);}
+    if token.len()!=69||!token.starts_with("vown_")||!token[5..].bytes().all(|b|b.is_ascii_hexdigit()){return Err(Error::Unauthorized);}
     sqlx::query_scalar("SELECT telegram_id FROM owner_sessions WHERE token_hash=? AND expires_at>unixepoch()").bind(auth::digest(token)).fetch_optional(pool).await?.ok_or(Error::Unauthorized)
 }
 pub async fn owner_logout(pool:&SqlitePool,token:&str)->Result<bool>{
-    if token.len()!=70||!token.starts_with("vown_"){return Ok(false);}
+    if token.len()!=69||!token.starts_with("vown_"){return Ok(false);}
     let mut tx=writer(pool).await?;
     let n=sqlx::query("DELETE FROM owner_sessions WHERE token_hash=?").bind(auth::digest(token)).execute(&mut *tx).await?.rows_affected();
     tx.commit().await?;Ok(n==1)

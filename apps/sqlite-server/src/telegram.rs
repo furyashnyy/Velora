@@ -24,7 +24,7 @@ async fn reply(app:&App,id:i64,text:&str) -> Api<String> {
     let mut words=text.split_whitespace(); let cmd=words.next().unwrap_or("");
     if matches!(cmd,"/owner"|"/owner_status"|"/owner_schema"|"/owner_jobs") { return owner::console(app,id,cmd).await; }
     if cmd=="/start" || cmd=="/help" {
-        return Ok("Velora — симуляция банка.\n\nОстатки, операции и уведомления — на кнопках ниже.\nТолько вымышленные деньги, никаких реальных счетов.\n\nНикогда не отправляйте пароли и настоящие реквизиты.".into());
+        return Ok("Velora — симуляция банка.\n\nОстатки, уведомления и Mini App — кнопками ниже.\nТолько вымышленные деньги, никаких реальных счетов.\n\nНикогда не отправляйте пароли и настоящие реквизиты.".into());
     }
     if cmd=="/app" {
         return Ok(if mini::launch_url(app).is_some(){"Откройте Mini App кнопкой ниже. Сначала привяжите Telegram и включите доступ в профиле веб-банка. Только чтение, без переводов.".into()}else{"Mini App не настроен сервером.".into()});
@@ -47,7 +47,7 @@ async fn reply(app:&App,id:i64,text:&str) -> Api<String> {
         if let Some(a)=v["accounts"].as_array(){for x in a {if let (Some(c),Some(n))=(x["currency"].as_str(),x["amount_minor"].as_str().and_then(|s|s.parse::<i128>().ok())){lines.push(format!("{}: {}{}.{:02}",c.trim_start_matches("SIM:"),if n<0{"−"}else{""},n.unsigned_abs()/100,n.unsigned_abs()%100));}}}
         return Ok(lines.join("\n"));
     }
-    Ok("Velora — симуляция банка.\n\n/balance — остатки\n/notifications — непрочитанные уведомления\n/link — привязка кодом из веб-банка\n/app — Mini App (если включён)\n/help — помощь\n\nНикогда не отправляйте пароли и настоящие реквизиты.".into())
+    Ok("Velora — симуляция банка.\n\nОстатки, уведомления, Mini App и админ-панель доступны кнопками.\n\nНикогда не отправляйте пароли и настоящие реквизиты.".into())
 }
 fn menu_markup(app:&App,id:i64)->Value {
     let mut rows=vec![
@@ -61,7 +61,7 @@ fn menu_markup(app:&App,id:i64)->Value {
 fn app_markup(app:&App)->Value {
     match mini::launch_url(app){Some(url)=>json!({"inline_keyboard":[[{"text":"Открыть Velora","web_app":{"url":url}}]]}),None=>json!({"inline_keyboard":[]})}
 }
-fn callback_update(update:&Value)->Option<(i64,String,String)> {
+fn callback_update(update:&Value)->Option<(i64,String,String,i64)> {
     let cb=update.get("callback_query")?;
     let from=cb.get("from")?;
     let id=from.get("id")?.as_i64()?;
@@ -76,7 +76,8 @@ fn callback_update(update:&Value)->Option<(i64,String,String)> {
     if data.is_empty() || data.len()>64 {return None;}
     let cid=cb.get("id")?.as_str()?;
     if cid.is_empty() || cid.len()>128 {return None;}
-    Some((id,data.to_owned(),cid.to_owned()))
+    let mid=msg.get("message_id")?.as_i64()?;
+    Some((id,data.to_owned(),cid.to_owned(),mid))
 }
 // Only finite known error classes reach logs. Never include a reqwest URL or Telegram body.
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]
@@ -145,23 +146,26 @@ pub(crate) fn spawn(app:App) {
                 let Some(uid)=update["update_id"].as_i64().filter(|v|*v>=0) else {continue;};
                 if uid<offset {continue;}
                 offset=uid.saturating_add(1);
-                if let Some((id,data,cid))=callback_update(update) {
+                if let Some((id,data,cid,mid))=callback_update(update) {
                     let _=bot_call(&client,&base,"answerCallbackQuery",json!({"callback_query_id":cid})).await;
                     let (answer,markup)=match data.as_str() {
+                        "v:menu"=>("Velora — симуляция банка.\n\nВыберите действие кнопками ниже.".to_owned(),menu_markup(&app,id)),
                         "v:balance"=>(reply(&app,id,"/balance").await.unwrap_or_else(|_|"Команда временно недоступна.".into()),menu_markup(&app,id)),
                         "v:notifications"=>(reply(&app,id,"/notifications").await.unwrap_or_else(|_|"Команда временно недоступна.".into()),menu_markup(&app,id)),
                         "v:help"=>(reply(&app,id,"/help").await.unwrap_or_else(|_|"Команда временно недоступна.".into()),menu_markup(&app,id)),
-                        "a:menu"=>(owner::console(&app,id,"/owner").await.unwrap_or_else(|_|"Команда недоступна.".into()),menu_markup(&app,id)),
-                        "a:status"=>(owner::console(&app,id,"/owner_status").await.unwrap_or_else(|_|"Команда недоступна.".into()),menu_markup(&app,id)),
-                        "a:jobs"=>(owner::console(&app,id,"/owner_jobs").await.unwrap_or_else(|_|"Команда недоступна.".into()),menu_markup(&app,id)),
-                        "a:schema"=>(owner::console(&app,id,"/owner_schema").await.unwrap_or_else(|_|"Команда недоступна.".into()),menu_markup(&app,id)),
-                        _=>("Кнопка устарела. Откройте /start.".into(),menu_markup(&app,id)),
+                        "a:close"=>(owner::panel(&app,id,"close").await.unwrap_or_else(|_|("Панель недоступна.".into(),json!({})))),
+                        a if a.starts_with("a:")=>owner::panel(&app,id,&a[2..]).await.unwrap_or_else(|_|("Раздел недоступен. Попробуйте ещё раз.".into(),menu_markup(&app,id))),
+                        _=>("Кнопка устарела. Откройте меню заново.".into(),menu_markup(&app,id)),
                     };
                     let answer:String=answer.chars().take(4000).collect();
-                    let payload=json!({"chat_id":id,"text":answer,"protect_content":true,"reply_markup":markup});
-                    match bot_call(&client,&base,"sendMessage",payload).await {
-                        Ok(_)=>tracing::info!("Telegram reply delivered"),
-                        Err(e)=>tracing::warn!(?e,"Telegram reply not confirmed (no ambiguous resend)"),
+                    let edit=json!({"chat_id":id,"message_id":mid,"text":answer,"reply_markup":markup,"protect_content":true});
+                    if bot_call(&client,&base,"editMessageText",edit).await.is_ok(){tracing::info!("Telegram panel updated");}
+                    else {
+                        let payload=json!({"chat_id":id,"text":answer,"protect_content":true,"reply_markup":markup});
+                        match bot_call(&client,&base,"sendMessage",payload).await {
+                            Ok(_)=>tracing::info!("Telegram reply delivered"),
+                            Err(e)=>tracing::warn!(?e,"Telegram reply not confirmed (no ambiguous resend)"),
+                        }
                     }
                     tokio::time::sleep(Duration::from_millis(1100)).await;
                     continue;

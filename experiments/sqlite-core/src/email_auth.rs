@@ -1,0 +1,146 @@
+//! Email-first authentication: registration, verification, login and reset.
+use super::*;
+use crate::auth;
+use serde_json::{Value,json};
+
+const CODE_TTL: i64 = 900;
+
+pub fn normalize_email(s: &str) -> Option<String> {
+    let e = s.trim().to_ascii_lowercase();
+    if e.len() < 6 || e.len() > 254 || !e.is_ascii() { return None; }
+    let (local, domain) = e.split_once('@')?;
+    if local.is_empty() || local.len() > 64 || domain.len() < 4 || !domain.contains('.') { return None; }
+    if domain.starts_with('.') || domain.ends_with('.') || domain.contains("..") { return None; }
+    if !e.bytes().all(|b| b.is_ascii_graphic() && b != b'/') { return None; }
+    Some(e)
+}
+
+fn code_hash(email: &str, purpose: &str, code: &str) -> Vec<u8> {
+    auth::digest(&format!("velora:email:{purpose}:{email}:{code}"))
+}
+
+fn fresh_code() -> String {
+    let n = u32::from_le_bytes(auth::random::<4>()) % 1_000_000;
+    format!("{n:06}")
+}
+
+async fn issue_code(pool: &SqlitePool, email: &str, purpose: &str) -> Result<String> {
+    let code = fresh_code();
+    let id = id();
+    let mut tx = writer(pool).await?;
+    sqlx::query("DELETE FROM email_codes WHERE email=? AND purpose=?").bind(email).bind(purpose).execute(&mut *tx).await?;
+    sqlx::query("DELETE FROM email_codes WHERE expires_at<=unixepoch()").execute(&mut *tx).await?;
+    sqlx::query("INSERT INTO email_codes(id,email,purpose,code_hash,expires_at) VALUES(?,?,?,?,unixepoch()+?)")
+        .bind(&id).bind(email).bind(purpose).bind(code_hash(email, purpose, &code)).bind(CODE_TTL)
+        .execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(code)
+}
+
+async fn consume_code(pool: &SqlitePool, email: &str, purpose: &str, code: &str) -> Result<()> {
+    if code.len() != 6 || !code.bytes().all(|b| b.is_ascii_digit()) { return Err(Error::Invalid); }
+    let mut tx = writer(pool).await?;
+    let row: Option<(String, Vec<u8>, i64)> = sqlx::query_as("SELECT id,code_hash,attempts FROM email_codes WHERE email=? AND purpose=? AND expires_at>unixepoch() ORDER BY created_at DESC LIMIT 1")
+        .bind(email).bind(purpose).fetch_optional(&mut *tx).await?;
+    let (id, hash, attempts) = row.ok_or(Error::Invalid)?;
+    if attempts >= 5 { return Err(Error::RateLimited); }
+    if hash != code_hash(email, purpose, code) {
+        sqlx::query("UPDATE email_codes SET attempts=attempts+1 WHERE id=?").bind(&id).execute(&mut *tx).await?;
+        tx.commit().await?;
+        return Err(Error::Invalid);
+    }
+    sqlx::query("DELETE FROM email_codes WHERE id=?").bind(&id).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+fn username_base(email: &str) -> String {
+    let local = email.split('@').next().unwrap_or("user");
+    let clean: String = local.chars().filter(|c| c.is_ascii_alphanumeric()).map(|c| c.to_ascii_lowercase()).collect();
+    let base = if clean.len() >= 3 { clean } else { format!("user{clean}") };
+    base.chars().take(24).collect()
+}
+
+/// Create an unverified account and return the public payload plus the
+/// verification code. The caller delivers the code over SMTP.
+pub async fn register(pool: &SqlitePool, email: &str, password: String) -> Result<(Value, String)> {
+    let email = normalize_email(email).ok_or(Error::Invalid)?;
+    if password.len() < 12 || password.len() > 128 { return Err(Error::Invalid); }
+    auth::rate(pool, "email:register:global", 20).await?;
+    let exists: i64 = sqlx::query_scalar("SELECT count(*) FROM users WHERE email=?").bind(&email).fetch_one(pool).await?;
+    if exists != 0 { return Err(Error::EmailUnavailable); }
+    let hash = auth::hash_password(password).await?;
+    let base = username_base(&email);
+    let mut created = None;
+    for attempt in 0..6 {
+        let candidate = if attempt == 0 { base.clone() } else { format!("{}_{}", base, attempt) };
+        let placeholder = auth::hex(&auth::random::<32>());
+        match super::register(pool, &candidate, &hash, &auth::digest(&placeholder)).await {
+            Ok(r) => { created = Some(r.user_id); break; }
+            Err(Error::UsernameUnavailable) => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    let uid = created.ok_or(Error::UsernameUnavailable)?;
+    let mut tx = writer(pool).await?;
+    if sqlx::query("UPDATE users SET email=? WHERE id=? AND email IS NULL").bind(&email).bind(&uid).execute(&mut *tx).await?.rows_affected() != 1 {
+        return Err(Error::Duplicate);
+    }
+    sqlx::query("DELETE FROM sessions WHERE user_id=?").bind(&uid).execute(&mut *tx).await?;
+    tx.commit().await?;
+    let code = issue_code(pool, &email, "verify").await?;
+    Ok((json!({"verification_required": true, "email": email, "expires_in": CODE_TTL}), code))
+}
+
+pub async fn verify(pool: &SqlitePool, email: &str, code: &str) -> Result<Value> {
+    let email = normalize_email(email).ok_or(Error::Invalid)?;
+    auth::rate(pool, &format!("email:verify:{email}"), 10).await?;
+    let uid: String = sqlx::query_scalar("SELECT id FROM users WHERE email=? AND deleted_at IS NULL").bind(&email).fetch_optional(pool).await?.ok_or(Error::Invalid)?;
+    consume_code(pool, &email, "verify", code).await?;
+    let token = auth::hex(&auth::random::<32>());
+    let mut tx = writer(pool).await?;
+    sqlx::query("UPDATE users SET email_verified=1 WHERE id=?").bind(&uid).execute(&mut *tx).await?;
+    sqlx::query("INSERT INTO sessions VALUES(?,?,unixepoch()+3600)").bind(auth::digest(&token)).bind(&uid).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(json!({"token": token, "expires_in": 3600}))
+}
+
+pub async fn login(pool: &SqlitePool, key: Option<&[u8; 32]>, email: &str, password: String, proof: Option<&str>) -> Result<Value> {
+    let email = normalize_email(email).ok_or(Error::Unauthorized)?;
+    auth::rate(pool, "login-global", 120).await?;
+    auth::rate(pool, &format!("email:login:{email}"), 8).await?;
+    let row: Option<(String, String)> = sqlx::query_as("SELECT id,password_hash FROM users WHERE email=? AND deleted_at IS NULL").bind(&email).fetch_optional(pool).await?;
+    let (uid, _) = row.ok_or(Error::Unauthorized)?;
+    let hash = auth::password_for(pool, &uid, password).await?;
+    let token = auth::hex(&auth::random::<32>());
+    let mut tx = writer(pool).await?;
+    auth::password_still(&mut tx, &uid, &hash).await?;
+    auth::consume(&mut tx, &uid, key, proof).await?;
+    sqlx::query("INSERT INTO sessions VALUES(?,?,unixepoch()+3600)").bind(auth::digest(&token)).bind(&uid).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(json!({"token": token, "expires_in": 3600}))
+}
+
+/// Return a reset code when the address belongs to an account. Callers must
+/// answer the same way for unknown addresses to avoid account enumeration.
+pub async fn forgot(pool: &SqlitePool, email: &str) -> Result<Option<String>> {
+    let email = normalize_email(email).ok_or(Error::Invalid)?;
+    auth::rate(pool, &format!("email:forgot:{email}"), 5).await?;
+    let exists: i64 = sqlx::query_scalar("SELECT count(*) FROM users WHERE email=? AND deleted_at IS NULL").bind(&email).fetch_one(pool).await?;
+    if exists == 0 { return Ok(None); }
+    Ok(Some(issue_code(pool, &email, "reset").await?))
+}
+
+pub async fn reset(pool: &SqlitePool, email: &str, code: &str, password: String) -> Result<()> {
+    let email = normalize_email(email).ok_or(Error::Invalid)?;
+    if password.len() < 12 || password.len() > 128 { return Err(Error::Invalid); }
+    auth::rate(pool, &format!("email:reset:{email}"), 5).await?;
+    let uid: String = sqlx::query_scalar("SELECT id FROM users WHERE email=? AND deleted_at IS NULL").bind(&email).fetch_optional(pool).await?.ok_or(Error::Invalid)?;
+    consume_code(pool, &email, "reset", code).await?;
+    let hash = auth::hash_password(password).await?;
+    let mut tx = writer(pool).await?;
+    sqlx::query("UPDATE users SET password_hash=?,email_verified=1 WHERE id=?").bind(hash).bind(&uid).execute(&mut *tx).await?;
+    sqlx::query("DELETE FROM email_codes WHERE email=?").bind(&email).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(())
+}

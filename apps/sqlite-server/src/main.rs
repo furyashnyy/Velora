@@ -1,5 +1,8 @@
 mod mfa;
 mod account;
+mod admin;
+mod email;
+mod mail;
 mod mini;
 mod workspace;
 mod planning;
@@ -39,7 +42,7 @@ type Api<T>=Result<T,ApiError>;
 impl IntoResponse for ApiError {fn into_response(self)->Response{(self.0,Json(json!({"error":self.1}))).into_response()}}
 impl From<sqlx::Error> for ApiError {fn from(_:sqlx::Error)->Self{tracing::error!("database operation failed");Self(StatusCode::INTERNAL_SERVER_ERROR,"database_error")}}
 impl From<core::Error> for ApiError {fn from(e:core::Error)->Self{use core::Error::*;match e{
-Db(_)|Migration(_)=>Self(StatusCode::INTERNAL_SERVER_ERROR,"database_error"),Invalid=>bad("invalid_action"),Unauthorized=>unauthorized(),UsernameUnavailable=>conflict("username_unavailable"),LicenseUnavailable=>conflict("license_unavailable"),InsufficientFunds=>conflict("insufficient_funds"),AccountNotFound=>Self(StatusCode::NOT_FOUND,"account_not_found"),RecipientUnavailable=>bad("recipient_unavailable"),IdempotencyConflict=>conflict("idempotency_conflict"),NotFound=>Self(StatusCode::NOT_FOUND,"not_found"),Limit=>conflict("limit"),RateLimited=>Self(StatusCode::TOO_MANY_REQUESTS,"rate_limited"),Duplicate=>conflict("already_exists"),MfaRequired=>Self(StatusCode::FORBIDDEN,"mfa_required"),MfaInvalid=>Self(StatusCode::FORBIDDEN,"mfa_invalid"),MfaUnavailable=>Self(StatusCode::SERVICE_UNAVAILABLE,"mfa_unavailable"),PasswordIncorrect=>Self(StatusCode::FORBIDDEN,"password_incorrect"),MfaStateChanged=>conflict("mfa_state_changed"),ConfirmationMismatch=>bad("confirmation_mismatch"),CurrentSession=>conflict("current_session"),MiniNotLinked=>conflict("mini_not_linked"),MiniNotEnabled=>Self(StatusCode::FORBIDDEN,"mini_not_enabled"),MiniReplay=>conflict("mini_replay"),ScopeDenied=>Self(StatusCode::FORBIDDEN,"forbidden"),Final=>conflict("state_changed"),InsufficientBankReserves=>conflict("insufficient_bank_reserves"),TariffChanged=>conflict("tariff_changed"),CardVersionChanged=>conflict("card_version_changed"),CardUnavailable=>conflict("card_unavailable"),CredentialChanged=>conflict("credential_changed"),AtmStock=>conflict("atm_stock"),AtmCapacity=>conflict("atm_capacity"),InsufficientCash=>conflict("insufficient_cash")}}}
+Db(_)|Migration(_)=>Self(StatusCode::INTERNAL_SERVER_ERROR,"database_error"),Invalid=>bad("invalid_action"),Unauthorized=>unauthorized(),UsernameUnavailable=>conflict("username_unavailable"),LicenseUnavailable=>conflict("license_unavailable"),InsufficientFunds=>conflict("insufficient_funds"),AccountNotFound=>Self(StatusCode::NOT_FOUND,"account_not_found"),RecipientUnavailable=>bad("recipient_unavailable"),IdempotencyConflict=>conflict("idempotency_conflict"),NotFound=>Self(StatusCode::NOT_FOUND,"not_found"),Limit=>conflict("limit"),RateLimited=>Self(StatusCode::TOO_MANY_REQUESTS,"rate_limited"),Duplicate=>conflict("already_exists"),MfaRequired=>Self(StatusCode::FORBIDDEN,"mfa_required"),MfaInvalid=>Self(StatusCode::FORBIDDEN,"mfa_invalid"),MfaUnavailable=>Self(StatusCode::SERVICE_UNAVAILABLE,"mfa_unavailable"),PasswordIncorrect=>Self(StatusCode::FORBIDDEN,"password_incorrect"),MfaStateChanged=>conflict("mfa_state_changed"),ConfirmationMismatch=>bad("confirmation_mismatch"),EmailUnavailable=>conflict("email_unavailable"),CurrentSession=>conflict("current_session"),MiniNotLinked=>conflict("mini_not_linked"),MiniNotEnabled=>Self(StatusCode::FORBIDDEN,"mini_not_enabled"),MiniReplay=>conflict("mini_replay"),ScopeDenied=>Self(StatusCode::FORBIDDEN,"forbidden"),Final=>conflict("state_changed"),InsufficientBankReserves=>conflict("insufficient_bank_reserves"),TariffChanged=>conflict("tariff_changed"),CardVersionChanged=>conflict("card_version_changed"),CardUnavailable=>conflict("card_unavailable"),CredentialChanged=>conflict("credential_changed"),AtmStock=>conflict("atm_stock"),AtmCapacity=>conflict("atm_capacity"),InsufficientCash=>conflict("insufficient_cash")}}}
 fn bad(c:&'static str)->ApiError{ApiError(StatusCode::BAD_REQUEST,c)}
 fn unauthorized()->ApiError{ApiError(StatusCode::UNAUTHORIZED,"unauthorized")}
 fn conflict(c:&'static str)->ApiError{ApiError(StatusCode::CONFLICT,c)}
@@ -86,6 +89,7 @@ async fn bank(State(app): State<App>) -> Html<String> { Html(bank_html(&app)) }
 async fn terminal_page() -> Html<&'static str> { Html(include_str!("../../web/terminal.html")) }
 async fn terminal_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/terminal.js")) }
 async fn css() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/css; charset=utf-8")],include_str!("../../web/style.css")) }
+async fn auth_hero() -> impl IntoResponse { ([(header::CONTENT_TYPE, "image/jpeg")], include_bytes!("../../web/auth-hero.jpg").to_vec()) }
 async fn mark() -> impl IntoResponse { ([(header::CONTENT_TYPE,"image/svg+xml; charset=utf-8")],include_str!("../../web/velora-mark.svg")) }
 async fn extensions_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/extensions.js")) }
 async fn atm_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/atm.js")) }
@@ -200,6 +204,22 @@ let password_slots=bounded_env("VELORA_PASSWORD_SLOTS",1,1,8)?;
     .route("/api/v1/security/mfa/change",post(mfa::change))
     .route("/api/v1/account/deletion",get(account::status).post(account::request))
     .route("/api/v1/account/deletion/cancel",post(account::cancel))
+    .route("/api/v1/auth/email/register",post(email::register))
+    .route("/api/v1/auth/email/verify",post(email::verify))
+    .route("/api/v1/auth/email/login",post(email::login))
+    .route("/api/v1/auth/email/forgot",post(email::forgot))
+    .route("/api/v1/auth/email/reset",post(email::reset))
+    .route("/assets/auth-hero.jpg",get(auth_hero))
+    .route("/admin",get(admin::page))
+    .route("/assets/admin.js",get(admin::js))
+    .route("/assets/admin.css",get(admin::css))
+    .route("/api/v1/admin/session",post(admin::session))
+    .route("/api/v1/admin/overview",get(admin::overview))
+    .route("/api/v1/admin/users",get(admin::users))
+    .route("/api/v1/admin/finance",get(admin::finance))
+    .route("/api/v1/admin/jobs",get(admin::jobs))
+    .route("/api/v1/admin/schema",get(admin::schema))
+    .route("/api/v1/admin/actions/{action}",post(admin::action))
     .route("/mini",get(mini::page))
     .route("/assets/mini.js",get(mini::js))
     .route("/assets/mini.css",get(mini::css))

@@ -20,7 +20,7 @@ pub(crate) fn launch_url(app:&App)->Option<String>{
     Some(u.join("/mini").ok()?.to_string())
 }
 fn enabled(app:&App)->Api<()>{launch_url(app).map(|_|()).ok_or_else(||ApiError(StatusCode::SERVICE_UNAVAILABLE,"mini_disabled"))}
-fn owner_token(token:&str)->bool{token.len()==70&&token.starts_with("vown_")&&token[5..].bytes().all(|b|b.is_ascii_hexdigit())}
+fn owner_token(token:&str)->bool{token.len()==69&&token.starts_with("vown_")&&token[5..].bytes().all(|b|b.is_ascii_hexdigit())}
 async fn stats(app:&App)->Api<Json<Value>> {
     let raw:String=sqlx::query_scalar("SELECT json_object('users',(SELECT count(*) FROM users),'sessions',(SELECT count(*) FROM sessions WHERE expires_at>unixepoch()),'institutions',(SELECT count(*) FROM institutions),'journals',(SELECT count(*) FROM journal))").fetch_one(&app.db).await?;
     let Json(mut v)=json_text(&raw)?;

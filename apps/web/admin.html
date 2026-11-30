@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="color-scheme" content="dark"><title>Velora · Owner Console</title><link rel="stylesheet" href="/assets/admin.css"><script defer src="/assets/admin.js"></script></head>
+<body>
+<header class="top"><div class="brand"><svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M4.5 6.5h6.9L16 21.6 20.6 6.5h6.9l-7.7 19h-6.2L4.5 6.5Z"/></svg><span>velora<span class="dot">.</span></span><em>owner</em></div><div class="top-actions"><button id="lang" class="ghost" type="button" aria-label="Language">RU</button><button id="logout" class="ghost" type="button" hidden data-i18n="logout">Log out</button></div></header>
+<main>
+  <section id="gate" class="gate">
+    <div class="gate-card">
+      <p class="eyebrow" data-i18n="gate_eyebrow">RESTRICTED ACCESS</p>
+      <h1 data-i18n="gate_title">Owner console</h1>
+      <p class="muted" data-i18n="gate_hint">Open the bot, tap Admin panel → Website code, then enter the 8-character code here. It expires in 10 minutes.</p>
+      <form id="gate-form" autocomplete="off"><label for="code" data-i18n="gate_code">Access code</label><input id="code" maxlength="8" spellcheck="false" autocapitalize="characters" placeholder="XXXXXXXX" required><button class="primary" type="submit" data-i18n="gate_open">Open console</button></form>
+      <p id="gate-message" class="message" role="status"></p>
+      <p class="fine" data-i18n="gate_fine">Read-only metrics. Destructive actions require confirmation. Nothing here moves customer money directly.</p>
+    </div>
+  </section>
+
+  <section id="console" hidden>
+    <div class="headline"><div><p class="eyebrow" data-i18n="console_eyebrow">OWNER CONSOLE</p><h1 data-i18n="console_title">Platform status</h1></div><p id="as-of" class="muted"></p></div>
+    <div class="tabs" role="tablist">
+      <button data-tab="overview" class="active" data-i18n="tab_overview">Overview</button>
+      <button data-tab="users" data-i18n="tab_users">Users</button>
+      <button data-tab="finance" data-i18n="tab_finance">Finance</button>
+      <button data-tab="queue" data-i18n="tab_queue">Queue</button>
+      <button data-tab="schema" data-i18n="tab_schema">Schema</button>
+    </div>
+    <div id="panel" class="panel" aria-live="polite"></div>
+    <div class="actions">
+      <h2 data-i18n="actions_title">Operations</h2>
+      <div class="action-row">
+        <button class="soft" data-action="maintenance" data-i18n="act_maintenance">Run background jobs</button>
+        <button class="soft" data-action="cleanup" data-i18n="act_cleanup">Clean expired sessions</button>
+        <button class="soft danger" data-action="purge" data-i18n="act_purge">Anonymize expired deletions</button>
+      </div>
+      <p id="action-message" class="message" role="status"></p>
+    </div>
+  </section>
+</main>
+</body></html>
