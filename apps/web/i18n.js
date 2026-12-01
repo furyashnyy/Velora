@@ -1338,6 +1338,16 @@ Object.assign(D, {
     'Сессия банка завершена. Вернитесь в Velora для входа.':'Bank session ended. Return to Velora to sign in.',
     'Сначала завершите текущий перевод.':'Finish your current transfer first.',
   });
+  Object.assign(D,{
+    'Войти через Telegram':'Log in with Telegram','Вход через Telegram: пароль не используется.':'Telegram sign-in: no password is used.',
+    'Вход через Telegram не выполнен. Проверьте привязку и подтверждение email.':'Telegram sign-in failed. Check account linking and email verification.',
+    'Отправить код на почту':'Send code by email','Код из письма':'Email confirmation code',
+    'Код отправлен на подтверждённую почту. Действует 10 минут.':'Code sent to your verified email. Valid for 10 minutes.',
+    'Введите код из письма.':'Enter the email code.','Неверный пароль или код подтверждения.':'Incorrect password or confirmation code.',
+    'Бот показывает остатки и уведомления. Полный банк доступен в Mini App.':'The bot shows balances and notifications. The full bank is available in the Mini App.',
+    'Управление доступом к Mini App и связанными банковскими сессиями.':'Manage Mini App access and linked bank sessions.',
+    'Разрешить доступ':'Allow access'
+  });
   const ATTRS = ['placeholder', 'aria-label', 'title', 'alt'];
   const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'CODE', 'PRE']);
 
