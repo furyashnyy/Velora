@@ -43,8 +43,8 @@ pub(crate) async fn send_code(to: &str, purpose: &str, code: &str) -> Result<(),
     builder = builder.port(port);
     if !user.is_empty() { builder = builder.credentials(Credentials::new(user, pass)); }
     let mailer = builder.build();
-    mailer.send(message).await.map_err(|e| {
-        // Never log the recipient address or message body.
-        tracing::warn!(error = %e, "SMTP delivery failed");
+    mailer.send(message).await.map_err(|_| {
+        // SMTP replies may contain addresses or message fragments; never log them.
+        tracing::warn!("SMTP delivery failed");
     }).map(|_| ())
 }
