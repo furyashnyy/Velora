@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id); let token='',registering=false,account=null,pending=null,busy=false,epoch=0,quote=null,formation=null,historyItems=[];
 function dateLabel(s){const d=new Date(s);return Number.isNaN(d.getTime())?s:new Intl.DateTimeFormat(window.VeloraI18n?window.VeloraI18n.locale():'ru-RU',{dateStyle:'medium',timeStyle:'short'}).format(d)}
-const errors={tariff_changed:'Тариф изменился. Обновите условия.',company_name_taken:'Название уже занято.',invalid_company_name:'Некорректное название компании.',unauthorized:'Неверные данные или сессия истекла.',invalid_credentials_format:'Имя: 3–32 латинских строчных символа, цифры или _. Пароль: от 12 символов.',username_unavailable:'Это имя недоступно.',starter_fund_exhausted:'Стартовый фонд исчерпан.',insufficient_funds:'Недостаточно средств.',recipient_unavailable:'Счёт получателя не найден.',same_account:'Нельзя переводить на тот же счёт.',idempotency_conflict:'Ключ операции уже использован с другими данными.',rate_limited:'Слишком много попыток. Повторите через минуту.',busy:'Сервер занят. Повторите позже.',invalid_amount:'Некорректная сумма.',database_error:'Ошибка сервера. Проверьте историю перед новым переводом.',network_error:'Нет ответа сервера. Повторите тот же запрос.',account_not_found:'Счёт недоступен.',email_unavailable:'На этот email уже есть аккаунт.',account_frozen:'Аккаунт заморожен перед удалением. Отмените удаление, чтобы снова пользоваться банком.',confirmation_mismatch:'Фраза подтверждения введена неверно.',password_incorrect:'Неверный пароль.',mfa_required:'Введите код двухфакторной защиты.',mfa_invalid:'Код двухфакторной защиты не подошёл.',mfa_unavailable:'Двухфакторная защита временно недоступна.'};
+const errors={smtp_unavailable:'Сервис отправки почты временно недоступен. Повторите позже.',tariff_changed:'Тариф изменился. Обновите условия.',company_name_taken:'Название уже занято.',invalid_company_name:'Некорректное название компании.',unauthorized:'Неверные данные или сессия истекла.',invalid_credentials_format:'Имя: 3–32 латинских строчных символа, цифры или _. Пароль: от 12 символов.',username_unavailable:'Это имя недоступно.',starter_fund_exhausted:'Стартовый фонд исчерпан.',insufficient_funds:'Недостаточно средств.',recipient_unavailable:'Счёт получателя не найден.',same_account:'Нельзя переводить на тот же счёт.',idempotency_conflict:'Ключ операции уже использован с другими данными.',rate_limited:'Слишком много попыток. Повторите через минуту.',busy:'Сервер занят. Повторите позже.',invalid_amount:'Некорректная сумма.',database_error:'Ошибка сервера. Проверьте историю перед новым переводом.',network_error:'Нет ответа сервера. Повторите тот же запрос.',account_not_found:'Счёт недоступен.',email_unavailable:'На этот email уже есть аккаунт.',account_frozen:'Аккаунт заморожен перед удалением. Отмените удаление, чтобы снова пользоваться банком.',confirmation_mismatch:'Фраза подтверждения введена неверно.',password_incorrect:'Неверный пароль.',mfa_required:'Введите код двухфакторной защиты.',mfa_invalid:'Код двухфакторной защиты не подошёл.',mfa_unavailable:'Двухфакторная защита временно недоступна.'};
 function msg(id,text='',error=false){$(id).textContent=text;$(id).classList.toggle('error',error)}
 async function api(path,method='GET',body,key){const h={};if(token)h.Authorization='Bearer '+token;if(body)h['Content-Type']='application/json';if(key)h['Idempotency-Key']=key;let r;try{r=await fetch('/api/v1'+path,{method,headers:h,body:body?JSON.stringify(body):undefined,cache:'no-store'});}catch{throw new Error('network_error')}let data;try{data=await r.json()}catch{throw new Error('database_error')}if(!r.ok)throw new Error(data.error||'database_error');return data;}
 function err(e){return errors[e.message]||'Операция не выполнена.'}
@@ -44,27 +44,25 @@ function authOpen(screen){
   setTimeout(()=>{const el=document.querySelector('#auth .rev-screen.is-active input');if(el)try{el.focus({preventScroll:true})}catch{el.focus()}},80);
 }
 const SESSION_KEY='velora.web.session';
-function saveSession(value){try{sessionStorage.setItem(SESSION_KEY,value)}catch{}}
-function clearSession(){try{sessionStorage.removeItem(SESSION_KEY)}catch{}}
+function saveSession(value){try{localStorage.setItem(SESSION_KEY,value)}catch{}try{sessionStorage.removeItem(SESSION_KEY)}catch{}}
+function clearSession(){try{localStorage.removeItem(SESSION_KEY)}catch{}try{sessionStorage.removeItem(SESSION_KEY)}catch{}}
 async function authEnter(data){
   token=data.token;saveSession(token);epoch++;$('password').value='';$('login-password').value='';$('login-mfa').value='';
   $('auth').hidden=true;$('dashboard').hidden=false;
   $('recent').setAttribute('aria-busy','true');
-  show(location.hash.slice(1)||'overview',{replace:true});
+  const requested=location.hash.slice(1);show(VIEW_TITLES[requested]?requested:'overview',{replace:true});
   await refresh();
   if(typeof openRequestFragment==='function')openRequestFragment();
 }
 async function restoreSession(){
-  let saved='';try{saved=sessionStorage.getItem(SESSION_KEY)||''}catch{}
+  let saved='';try{saved=localStorage.getItem(SESSION_KEY)||sessionStorage.getItem(SESSION_KEY)||''}catch{}
   if(!saved)return false;
   token=saved;
-  try{await api('/me')}catch(e){if(e.message==='unauthorized'){token='';clearSession();}return false;}
+  try{await api('/me')}catch(e){token='';if(e.message==='unauthorized')clearSession();else msg('auth-error',err(e),true);return false;}
   await authEnter({token:saved});return true;
 }
 window.addEventListener('load',async()=>{
-  let restored=false;
-  try{restored=await restoreSession()}catch{}
-  if(restored&&window.__veloraHidePreloader)window.__veloraHidePreloader();
+  try{await restoreSession()}finally{if(window.__veloraHidePreloader)window.__veloraHidePreloader();}
 },{once:true});
 function authShowDev(id,code){const p=$(id);if(!p)return;if(code){p.hidden=false;p.textContent=authT('dev_code')+' '+code;}else{p.hidden=true;p.textContent='';}}
 document.querySelectorAll('#auth [data-auth-go]').forEach(b=>b.onclick=()=>authOpen(b.dataset.authGo));
@@ -85,28 +83,11 @@ document.querySelectorAll('#auth [data-auth-action]').forEach(b=>b.onclick=async
     if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){authError(authT('invalid_email'));return;}
     authBusy(true);
     try{const d=await api('/auth/email/forgot','POST',{email});authEmail=email;authShowDev('reset-dev',d.dev_code);$('reset-code').value=d.dev_code||'';authOpen('reset');if(!d.dev_code)authError(authT('sent'));}
-    catch(e){authError(e.message==='rate_limited'?authT('rate'):authT('sent'));}
+    catch(e){authError(e.message==='rate_limited'?authT('rate'):err(e));}
     finally{authBusy(false);}
   }
 });
 $('home-retry').onclick=()=>{refresh().then(()=>{if(token)msg('status')})};
-document.addEventListener('click',async e=>{
-  const button=e.target.closest('[data-paste]');if(!button)return;
-  const input=$(button.dataset.paste);if(!input)return;
-  const idle=button.textContent;
-  try{
-    if(!navigator.clipboard||!navigator.clipboard.readText)throw Error('unsupported');
-    const text=(await navigator.clipboard.readText()).trim();
-    if(!text)throw Error('empty');
-    input.value=text;input.dispatchEvent(new Event('input',{bubbles:true}));
-    button.classList.add('is-done');button.textContent=window.VeloraI18n?window.VeloraI18n.t('Готово'):'Готово';
-    input.focus({preventScroll:true});
-    setTimeout(()=>{button.classList.remove('is-done');button.textContent=idle},1500);
-  }catch{
-    button.textContent=window.VeloraI18n?window.VeloraI18n.t('Вставьте вручную'):'Вставьте вручную';
-    setTimeout(()=>{button.textContent=idle},1900);
-  }
-});
 $('auth-lang').onclick=()=>{if(window.VeloraI18n){window.VeloraI18n.toggle();authLang=window.VeloraI18n.lang();}else{authLang=authLang==='en'?'ru':'en';localStorage.setItem('velora-lang',authLang);}authApplyLang();};
 $('auth-form').onsubmit=async e=>{
   e.preventDefault();authError('');
