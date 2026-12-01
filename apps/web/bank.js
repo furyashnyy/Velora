@@ -187,7 +187,7 @@ function authApplyLang(){
 function authError(text){msg('auth-error',text||'',!!text)}
 let authWorking=false;
 function syncAuthControls(){const screen=document.querySelector('#auth .rev-screen.is-active');if(!screen)return;const b=screen.querySelector('[data-auth-action="register-email"],[data-auth-action="login-email"]');if(b){const value=screen.querySelector('input[type=email]').value.trim();b.disabled=authWorking||!(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value));}}
-function authBusy(v){authWorking=v;document.body.classList.toggle('vo-auth-busy',v);document.querySelectorAll('#auth button:not(#auth-lang)').forEach(b=>b.disabled=v);syncAuthControls();}
+function authBusy(v){authWorking=v;document.querySelectorAll('#auth button:not(#auth-lang)').forEach(b=>b.disabled=v);syncAuthControls();}
 const AUTH_ORDER={welcome:0,login:1,'login-password':2,mfa:3,forgot:1,reset:2,register:1,'register-password':2,verify:3};
 function authOpen(screen){
   $('auth').dataset.dir=(AUTH_ORDER[screen]||0)<(AUTH_ORDER[authScreen]||0)?'back':'forward';

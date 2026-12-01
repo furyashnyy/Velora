@@ -17,13 +17,13 @@ body.entry-mode.va-auth-visible{background:#191c22!important}
 .va-floor::before{inset:-40% 54% -30% -45%;transform:rotate(-30deg)}
 .va-floor::after{inset:-40% -55% -30% 74%;transform:rotate(-30deg);background:#1d2027}
 .va-camera{position:absolute;inset:0;perspective:1050px;display:grid;place-items:center;transition:filter .42s ease,opacity .42s ease}
-.va-fan{position:relative;width:min(88vw,530px,74dvh);aspect-ratio:1.04;transform-style:preserve-3d;transform:translateY(-2%) rotateX(10deg) rotateY(-8deg) rotateZ(-6deg);animation:va-camera 8s ease-in-out infinite alternate}
+.va-fan{position:relative;width:min(82vw,530px,74dvh);aspect-ratio:1.04;transform-style:preserve-3d;transform:translateY(-2%) rotateX(10deg) rotateY(-8deg) rotateZ(-6deg);animation:va-camera 8s ease-in-out infinite alternate}
 .va-flight{position:absolute;left:50%;top:52%;width:67%;aspect-ratio:1.586;transform-origin:50% 70%;transform-style:preserve-3d;transform:translate(-50%,-50%) translate3d(var(--x),var(--y),var(--z)) rotateZ(var(--angle));animation:va-land .88s cubic-bezier(.16,.76,.22,1) var(--delay) both}
-.va-flight-0{--x:-28%;--y:-29%;--z:0px;--angle:-35deg;--delay:.02s;--start:-105deg;--fly:-74vw}
-.va-flight-1{--x:-15%;--y:-36%;--z:9px;--angle:-18deg;--delay:.10s;--start:70deg;--fly:70vw}
+.va-flight-0{--x:-23%;--y:-29%;--z:0px;--angle:-35deg;--delay:.02s;--start:-105deg;--fly:-74vw}
+.va-flight-1{--x:-13%;--y:-36%;--z:9px;--angle:-18deg;--delay:.10s;--start:70deg;--fly:70vw}
 .va-flight-2{--x:0%;--y:-39%;--z:18px;--angle:0deg;--delay:.18s;--start:-66deg;--fly:-64vw}
-.va-flight-3{--x:17%;--y:-33%;--z:27px;--angle:18deg;--delay:.26s;--start:93deg;--fly:66vw}
-.va-flight-4{--x:8%;--y:9%;--z:44px;--angle:-12deg;--delay:.34s;--start:58deg;--fly:38vw}
+.va-flight-3{--x:19%;--y:-33%;--z:27px;--angle:18deg;--delay:.26s;--start:93deg;--fly:66vw}
+.va-flight-4{--x:5%;--y:9%;--z:44px;--angle:-12deg;--delay:.34s;--start:58deg;--fly:38vw}
 .va-card{position:relative;width:100%;height:100%;border-radius:clamp(9px,2.4vw,16px);color:#fff;background:#343943;border:1px solid #ffffff26;box-shadow:0 3px 0 #11151b,0 6px 0 -2px #11151b,0 13px 20px #0005,0 28px 45px #0004;overflow:hidden;backface-visibility:hidden}
 .va-card b{position:absolute;left:8%;top:12%;font-size:clamp(17px,5vw,32px);letter-spacing:-.07em;font-weight:780;line-height:1}
 .va-card .va-chip{position:absolute;right:13%;top:40%;width:15%;height:auto;filter:drop-shadow(0 1px 1px #0005)}
@@ -84,3 +84,12 @@ body.entry-mode .entry .vo-status{font-size:12px;margin:0}
 #auth .vo-wrap.vo-text input.vo-recovery{font-size:16px!important;letter-spacing:normal!important}
 .vo-keypad:focus-within{outline:0}
 @media(max-height:680px){body.entry-mode .entry .vo-keypad button{min-height:40px}}
+
+/* Paint the same scene from the first CSS frame, before deferred JS runs. */
+body:has(.va-scene):not(.va-ready) .va-scene{display:block;z-index:9998}
+body:has(.va-scene):not(.va-ready) #velora-preloader{background:transparent!important;animation:none!important;pointer-events:auto!important}
+body:has(.va-scene):not(.va-ready) #velora-preloader .vp-box{visibility:hidden}
+body:has(.va-scene):not(.va-ready) :is(#auth .rev-shell,#auth .rev-lang,.shell,.mini-bank-gate){visibility:hidden}
+#auth .vo-keypad button,body.entry-mode .entry .vo-keypad button,.mini-bank-gate .vo-keypad button{background:#303641e8;color:#fff}
+#auth .vo-wrap,body.entry-mode .vo-wrap,.mini-bank-gate .vo-wrap{--vo-fill:#303641e0;--vo-border:#59616e}
+.vo-wrap:has(input:disabled),.vo-wrap:has(input:read-only){opacity:.6}

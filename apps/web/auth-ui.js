@@ -32,7 +32,7 @@
   const segmented=()=>enabled&&!recoveryMode,clean=v=>(alpha?v.replace(/\s/g,''):v.replace(/[^0-9]/g,'')).slice(0,count);
   function render(){const v=input.value,at=input.selectionStart??v.length;
    const always=!!input.closest('#auth,#email-gate,#mini-bank-gate'),active=document.activeElement;
-   pad.hidden=!segmented()||alpha||(!always&&active!==input&&!pad.contains(active));boxes.forEach((box,k)=>{box.textContent=v[k]||'';box.classList.toggle('vo-current',k===Math.min(at,count-1));});for(const btn of pad.querySelectorAll('button'))if(input.disabled||input.readOnly)btn.disabled=true;else if(!input.closest('#auth')||!document.body.classList.contains('vo-auth-busy'))btn.disabled=false;}
+   pad.hidden=!segmented()||alpha||(!always&&active!==input&&!pad.contains(active));boxes.forEach((box,k)=>{box.textContent=segmented()?(v[k]||''):'';box.classList.toggle('vo-current',k===Math.min(at,count-1));});}
   function select(a,b=a){try{input.setSelectionRange(a,b);}catch{}render();}
   function syncMode(){
    enabled=!conditional||input.autocomplete==='one-time-code';wrap.classList.toggle('vo-text',!segmented());input.classList.toggle('vo-native',segmented());input.classList.toggle('vo-recovery',recoveryMode);

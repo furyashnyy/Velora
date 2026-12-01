@@ -43,6 +43,7 @@ def main():
         page.wait_for_function("document.body.classList.contains('va-signed-visible')")
         page.locator("#mfa-password").fill("my-password")
         assert page.locator("#mfa-password").input_value()=="my-password"
+        assert page.locator("#dashboard .vo-cells").inner_text()==""
         page.locator("#mfa-password").evaluate("""el=>{el.type='text';el.autocomplete='one-time-code';el.maxLength=6;el.value=''}""")
         page.wait_for_function("document.getElementById('mfa-password').inputMode==='none'")
         page.locator("#mfa-password").focus()
