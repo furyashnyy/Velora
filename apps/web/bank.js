@@ -44,7 +44,7 @@ function renderHistory(id,items){
   const day=new Intl.DateTimeFormat(window.VeloraI18n?.locale()||'ru-RU',{dateStyle:'long'}).format(new Date(x.created_at));
   if(id==='history'&&day!==group){group=day;const heading=document.createElement('h3');heading.className='history-day';heading.textContent=day;el.append(heading);}
   row(el,historyLabel(x),dateLabel(x.created_at),(n>0n?'+':'')+money(x.amount_minor)+' '+(x.currency||'SIM:VLR').replace('SIM:',''),n>0n);
-  if(id==='recent')homeTransactionIcon(el.lastElementChild,x,n);
+  if(id==='recent'||id==='history')homeTransactionIcon(el.lastElementChild,x,n);
  }
 }
 let historyFilter='all';
@@ -53,7 +53,20 @@ function renderFullHistory(){
  const totals=new Map();
  for(const x of historyItems){const key=x.currency||'SIM:VLR',n=BigInt(x.amount_minor),v=totals.get(key)||[0n,0n];if(n>0n)v[0]+=n;else v[1]-=n;totals.set(key,v);}
  const summary=$('history-summary');summary.replaceChildren();
- for(const [currency,[incoming,outgoing]] of totals){const item=document.createElement('div');item.className='history-total';const name=document.createElement('small');name.textContent=currency.replace('SIM:','');const credit=document.createElement('span');credit.textContent='+'+money(incoming);credit.className='positive';const debit=document.createElement('span');debit.textContent='−'+money(outgoing);item.append(name,credit,debit);summary.append(item);}
+ for(const [currency,[incoming,outgoing]] of totals){
+  const item=document.createElement('div');item.className='history-total';
+  const name=document.createElement('small');name.textContent=currency.replace('SIM:','');
+  const pair=document.createElement('div');pair.className='vh-totals-pair';
+  for(const [label,amount,kind] of [['Поступления',incoming,'in'],['Расходы',outgoing,'out']]){
+    const cell=document.createElement('div'),caption=document.createElement('small'),value=document.createElement('strong');
+    caption.textContent=label;value.textContent=(kind==='in'?'+':'−')+money(amount);if(kind==='in')value.className='positive';
+    cell.append(caption,value);pair.append(cell);
+  }
+  const meter=document.createElement('progress');meter.className='vh-flow-meter';meter.max=100;meter.value=incoming+outgoing===0n?0:Number(incoming*100n/(incoming+outgoing));meter.setAttribute('aria-label','Доля поступлений в обороте');
+  if(incoming+outgoing===0n)meter.hidden=true;
+  item.append(name,pair,meter);summary.append(item);
+ }
+ if(!summary.children.length){const empty=document.createElement('p');empty.className='muted';empty.textContent='Операций пока нет.';summary.append(empty);}
  const rows=historyItems.filter(x=>{const n=BigInt(x.amount_minor);return (historyFilter==='all'||(historyFilter==='in'?n>0n:n<0n))&&(!term||[historyLabel(x),window.VeloraI18n?.t(historyLabel(x))||'',x.created_at,x.currency,money(x.amount_minor)].some(v=>String(v||'').toLocaleLowerCase().includes(term)));});
  renderHistory('history',rows);
 }
