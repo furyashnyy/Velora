@@ -119,8 +119,10 @@ async fn frozen(State(app): State<App>, req: Request, next: Next) -> Response {
         if let Ok(token) = bearer(req.headers()) {
             if token.len() == 64 && token.bytes().all(|b| b.is_ascii_hexdigit()) {
                 let hash = Sha256::digest(token.as_bytes()).to_vec();
-                if let Ok(Some(Some(_))) = sqlx::query_scalar::<_, Option<i64>>("SELECT u.deletion_due_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>unixepoch()").bind(hash).fetch_optional(&app.db).await {
-                    return (StatusCode::FORBIDDEN, Json(json!({"error":"account_frozen"}))).into_response();
+                match sqlx::query_scalar::<_, Option<i64>>("SELECT u.deletion_due_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>unixepoch()").bind(hash).fetch_optional(&app.db).await {
+                    Ok(Some(Some(_)))=>return (StatusCode::FORBIDDEN, Json(json!({"error":"account_frozen"}))).into_response(),
+                    Err(_)=>return (StatusCode::SERVICE_UNAVAILABLE,Json(json!({"error":"database_error"}))).into_response(),
+                    _=>{}
                 }
             }
         }
@@ -202,6 +204,7 @@ let password_slots=bounded_env("VELORA_PASSWORD_SLOTS",1,1,8)?;
  telegram::spawn(app.clone());maintenance::spawn(app.db.clone());account::spawn_purge(app.db.clone());
     let router=Router::new()
     .route("/assets/mfa.js",get(mfa::js))
+    .route("/api/v1/security/step-up",post(email::step_up))
     .route("/api/v1/security/mfa",get(mfa::status))
     .route("/api/v1/security/mfa/begin",post(mfa::begin))
     .route("/api/v1/security/mfa/confirm",post(mfa::confirm))
