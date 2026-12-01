@@ -37,7 +37,7 @@ pub(crate) async fn overview(State(app): State<App>, h: HeaderMap) -> Api<Json<V
     throttle(&app, &format!("admin:overview:{id}"), 60).await?;
     let raw: String = sqlx::query_scalar("SELECT json_object(
         'users',(SELECT count(*) FROM users WHERE deleted_at IS NULL),
-        'deleted',(SELECT count(*) FROM users WHERE deleted_at IS NOT NULL),
+        'deleted',(SELECT count(*) FROM users WHERE deleted_at IS NOT NULL AND NOT EXISTS(SELECT 1 FROM admin_principals p WHERE p.user_id=users.id)),
         'suspended',(SELECT count(*) FROM admin_suspensions a JOIN users u ON u.id=a.user_id WHERE u.deleted_at IS NULL),
         'pending_deletion',(SELECT count(*) FROM users WHERE deletion_due_at IS NOT NULL AND deleted_at IS NULL),
         'sessions',(SELECT count(*) FROM sessions WHERE expires_at>unixepoch()),
@@ -70,7 +70,7 @@ const USER_JSON:&str="json_object('id',x.id,'username',x.username,'email',x.emai
     'api_keys',(SELECT count(*) FROM developer_keys WHERE user_id=x.id AND revoked_at IS NULL AND expires_at>unixepoch()))";
 pub(crate) async fn user_list(app:&App,page:u32,q:&str,size:u32)->Api<Value>{
     if page>100000 || q.chars().count()>128 || !(1..=50).contains(&size){return Err(bad("invalid_action"));}
-    let filter="instr(lower(username),lower(?1))>0 OR instr(lower(COALESCE(email,'')),lower(?1))>0 OR id=?1 OR EXISTS(SELECT 1 FROM telegram_links l WHERE l.user_id=users.id AND CAST(l.telegram_id AS TEXT)=?1)";
+    let filter="NOT EXISTS(SELECT 1 FROM admin_principals p WHERE p.user_id=users.id) AND (instr(lower(username),lower(?1))>0 OR instr(lower(COALESCE(email,'')),lower(?1))>0 OR id=?1 OR EXISTS(SELECT 1 FROM telegram_links l WHERE l.user_id=users.id AND CAST(l.telegram_id AS TEXT)=?1))";
     let sql=format!("SELECT {USER_JSON} FROM (SELECT * FROM users WHERE {filter} ORDER BY created_at DESC,id DESC LIMIT ?2 OFFSET ?3) x");
     let rows:Vec<String>=sqlx::query_scalar(&sql).bind(q).bind(i64::from(size)).bind(i64::from(page)*i64::from(size)).fetch_all(&app.db).await?;
     let total:i64=sqlx::query_scalar(&format!("SELECT count(*) FROM users WHERE {filter}")).bind(q).fetch_one(&app.db).await?;
@@ -82,7 +82,7 @@ fn with_protection(mut v:Value)->Value{
 }
 pub(crate) async fn user_detail(app:&App,user:&str)->Api<Value>{
     let user=Uuid::parse_str(user).map_err(|_|bad("invalid_action"))?.to_string();
-    let raw:Option<String>=sqlx::query_scalar(&format!("SELECT {USER_JSON} FROM users x WHERE x.id=?")).bind(&user).fetch_optional(&app.db).await?;
+    let raw:Option<String>=sqlx::query_scalar(&format!("SELECT {USER_JSON} FROM users x WHERE x.id=? AND NOT EXISTS(SELECT 1 FROM admin_principals p WHERE p.user_id=x.id)")).bind(&user).fetch_optional(&app.db).await?;
     let mut v=with_protection(json_text(&raw.ok_or(ApiError(StatusCode::NOT_FOUND,"not_found"))?)?.0);
     let raw:String=sqlx::query_scalar("SELECT json_object('accounts',json(COALESCE((SELECT json_group_array(json_object('id',a.id,'bank',i.name,'currency',a.currency,'balance_minor',CAST(a.balance AS TEXT))) FROM account_balances a JOIN institutions i ON i.id=a.book WHERE a.owner_id=?1 AND a.kind='deposit'),'[]')),
     'cards',json(COALESCE((SELECT json_group_array(json_object('id',c.id,'currency',c.currency,'design',c.design,'status',c.status,'version',c.version,'expires_at',strftime('%Y-%m-%dT%H:%M:%SZ',c.expires_at,'unixepoch'),'admin_locked',json(CASE WHEN EXISTS(SELECT 1 FROM admin_card_locks l WHERE l.card_id=c.id) THEN 'true' ELSE 'false' END))) FROM virtual_cards c WHERE c.owner_id=?1),'[]')))").bind(&user).fetch_one(&app.db).await?;
