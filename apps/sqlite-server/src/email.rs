@@ -59,3 +59,13 @@ pub(crate) async fn reset(State(app): State<App>, Json(b): Json<Reset>) -> Api<J
     core::email_auth::reset(&app.db, &b.email, &b.code, b.password).await?;
     Ok(Json(json!({"ok": true})))
 }
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct StepUp { purpose:String }
+pub(crate) async fn step_up(State(app):State<App>,h:HeaderMap,Json(b):Json<StepUp>)->Api<Json<Value>>{
+    smtp_ready()?;
+    let (email,code)=core::reauth::issue(&app.db,&session_hash(&h)?,&b.purpose).await?;
+    deliver(&email,"security",&code).await?;
+    Ok(Json(json!({"ok":true,"expires_in":600})))
+}
