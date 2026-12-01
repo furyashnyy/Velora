@@ -58,6 +58,30 @@ pub async fn resume(pool:&SqlitePool,token:&str,init_data:&str,bot_token:&str)->
     v["expires_in"]=json!(remaining);
     Ok(v)
 }
+/// Grant a normal banking session only after signed Telegram identity, verified email and existing MFA.
+pub async fn bank_session(pool:&SqlitePool,mini_token:&str,init_data:&str,bot_token:&str,mfa_key:Option<&[u8;32]>,proof:Option<&str>)->Result<Value>{
+    let state=resume(pool,mini_token,init_data,bot_token).await?;
+    if state["email_verified"].as_bool()!=Some(true){return Err(Error::ScopeDenied);}
+    let u=mini_owner(pool,mini_token).await?;
+    auth::rate(pool,&format!("mini:bank:{u}"),8).await?;
+    let token=auth::hex(&auth::random::<32>());
+    let hash=auth::digest(&token);
+    let mini=mini_hash(mini_token)?;
+    let mut tx=writer(pool).await?;
+    if mini_owner_tx(&mut tx,mini_token).await?!=u{return Err(Error::Unauthorized);}
+    let row:Option<(i64,i64)>=sqlx::query_as("SELECT m.expires_at,u.email_verified FROM mini_sessions m JOIN users u ON u.id=m.user_id WHERE m.token_hash=? AND m.expires_at>unixepoch() AND u.deleted_at IS NULL").bind(&mini).fetch_optional(&mut *tx).await?;
+    let (parent_expiry,verified)=row.ok_or(Error::Unauthorized)?;
+    if verified!=1{return Err(Error::ScopeDenied);}
+    auth::consume(&mut tx,&u,mfa_key,proof).await?;
+    let now:i64=sqlx::query_scalar("SELECT unixepoch()").fetch_one(&mut *tx).await?;
+    let expiry=parent_expiry.min(now+auth::web_session_ttl());
+    if expiry<=now{return Err(Error::Unauthorized);}
+    sqlx::query("DELETE FROM sessions WHERE token_hash IN (SELECT token_hash FROM mini_bank_sessions WHERE mini_token_hash=?)").bind(&mini).execute(&mut *tx).await?;
+    sqlx::query("INSERT INTO sessions VALUES(?,?,?)").bind(&hash).bind(&u).bind(expiry).execute(&mut *tx).await?;
+    sqlx::query("INSERT INTO mini_bank_sessions(token_hash,mini_token_hash) VALUES(?,?)").bind(&hash).bind(&mini).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(json!({"token":token,"expires_in":expiry-now}))
+}
 pub async fn exchange(pool:&SqlitePool,init_data:&str,bot_token:&str)->Result<Value>{let (tid,proof)=verify_init(init_data,bot_token)?;auth::rate(pool,&format!("mini:exchange:{tid}"),5).await?;let mut tx=writer(pool).await?;let linked:i64=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM telegram_links WHERE telegram_id=?)").bind(tid).fetch_one(&mut *tx).await?;if linked==0{return Err(Error::MiniNotLinked);}let u:String=sqlx::query_scalar("SELECT l.user_id FROM telegram_links l JOIN mini_consents c ON c.user_id=l.user_id JOIN users u ON u.id=l.user_id AND u.deleted_at IS NULL WHERE l.telegram_id=?").bind(tid).fetch_optional(&mut *tx).await?.ok_or(Error::MiniNotEnabled)?;if sqlx::query("INSERT INTO mini_proofs VALUES(?,unixepoch()+600) ON CONFLICT DO NOTHING").bind(proof).execute(&mut *tx).await?.rows_affected()!=1{return Err(Error::MiniReplay);}let token=format!("vmini_{}",auth::hex(&auth::random::<32>()));sqlx::query("INSERT INTO mini_sessions(token_hash,user_id,expires_at) VALUES(?,?,unixepoch()+?)").bind(auth::digest(&token)).bind(&u).bind(auth::mini_session_ttl()).execute(&mut *tx).await?;event(&mut tx,&u,"exchanged").await?;tx.commit().await?;Ok(json!({"token":token,"expires_in":auth::mini_session_ttl(),"scope":"mini:read"}))}
 /// New Telegram-only account. One Telegram identity can own exactly one Velora account.
 pub async fn register_telegram(pool:&SqlitePool,init_data:&str,bot_token:&str,username:&str)->Result<Value>{
