@@ -1422,3 +1422,70 @@ body.dark .vx-home-revolut .vx-home-stage{background:linear-gradient(155deg,#394
   body.bank .vx-home-revolut .vx-home-feed{padding-inline:10px}
 }
 @media(prefers-reduced-motion:reduce){.vx-home-revolut .vx-balance-rail{scroll-behavior:auto}}
+
+
+/* Home v3: a continuous account canvas and a compact activity feed. */
+.vx-home-revolut{--home-control:rgba(255,255,255,.13);--home-secondary:rgba(255,255,255,.76)}
+.vx-home-revolut .vx-home-stage,body.dark .vx-home-revolut .vx-home-stage{background:linear-gradient(145deg,#283b73 0%,#202c58 43%,#11192f 100%);padding:20px 24px 24px}
+.vx-home-revolut .vx-profile{gap:9px}
+.vx-home-revolut .vx-profile-user{flex-basis:44px;width:44px}
+.vx-home-revolut .vx-avatar{width:44px;height:44px;background:#dce7ff;color:#172447;font-weight:650;font-size:17px}
+.vx-home-revolut .vx-avatar[data-initial] svg{display:none}
+.vx-home-revolut .vx-avatar[data-initial]::after{content:attr(data-initial)}
+.vx-home-revolut .vx-search{min-height:44px;background:rgba(255,255,255,.13);padding-inline:13px}
+.vx-home-revolut .vx-profile-link{background:rgba(255,255,255,.13)}
+.vx-home-revolut .vx-balance-slide{min-height:232px;padding:38px 8px 18px}
+.vx-home-revolut .vx-eyebrow{font-size:14px;font-weight:500;line-height:1.35;color:var(--home-secondary)}
+.vx-home-revolut .vx-amount{font-size:clamp(34px,11vw,60px);font-weight:730;letter-spacing:-.055em;gap:6px;line-height:1.08;margin-top:8px}
+.vx-home-revolut .vx-amount i{font-size:18px;font-weight:600;letter-spacing:0;opacity:.82}
+.vx-home-revolut .vx-hero .vx-pill{background:#fff;color:#131d35;font-weight:650;min-height:40px;padding:8px 22px;margin-top:18px;backdrop-filter:none}
+.vx-home-revolut .vx-hero .vx-pill:hover{background:#e8edfa}
+.vx-home-revolut .vx-dots{margin:0 auto 13px}
+.vx-home-revolut .vx-dots button{width:22px;min-width:22px}
+.vx-home-revolut .vx-dots button::after{width:5px;height:5px;background:rgba(255,255,255,.42)}
+.vx-home-revolut .vx-dots button.on::after{width:15px;height:5px;border-radius:4px;background:#fff}
+.vx-home-revolut .vx-actions{padding:0;gap:4px}
+.vx-home-revolut .vx-action{padding:0;gap:9px;font-size:12px;line-height:1.25;font-weight:550}
+.vx-home-revolut .vx-action-ic{width:54px;height:54px;background:rgba(255,255,255,.15)}
+.vx-home-revolut .vx-home-feed{padding-top:12px;gap:20px}
+.vx-home-revolut .vx-transactions{padding:14px 18px 4px;border-radius:24px}
+.vx-home-revolut .vx-sheet-head h2,.vx-home-revolut .vx-contacts h2{font-size:18px;line-height:1.3;font-weight:680;letter-spacing:-.025em}
+.vx-home-revolut .vx-history-icon{width:40px;height:40px}
+.vx-home-revolut #recent .row{padding-block:11px;min-height:64px;gap:12px;align-items:center}
+.vx-home-revolut #recent .row-symbol{width:44px;height:44px;flex:none;color:var(--text);background:var(--field)}
+.vx-home-revolut #recent .row-symbol svg{width:21px;height:21px}
+.vx-home-revolut #recent .row-symbol[data-direction="in"]{color:#14744c;background:#dff4e8}
+body.dark .vx-home-revolut #recent .row-symbol[data-direction="in"]{color:#8ce4b5;background:#18392d}
+.vx-home-revolut #recent .row-info>span{display:block;font-size:14px;font-weight:650;line-height:1.3}
+.vx-home-revolut #recent .row-info small{margin-top:4px;font-size:12px;line-height:1.3}
+.vx-home-revolut #recent .row strong{font-size:14px;letter-spacing:-.015em;max-width:45%;flex-shrink:0}
+.vx-home-revolut #recent .row strong.positive{color:var(--positive)}
+.vx-home-revolut .vx-all-transactions{margin-top:4px;border-top:0;font-size:14px;text-align:left;padding:0;min-height:44px}
+.vx-home-revolut .vx-all-transactions::after{content:"›";float:right;font-size:21px;line-height:1.4}
+.vx-home-revolut .vx-contacts{padding:0 4px}
+.vx-home-revolut .vx-products .vx-product{border:0;min-height:112px;padding:14px;border-radius:18px;box-shadow:none}
+.vx-home-revolut .vx-prod-art{width:49px;height:31px;border-radius:5px;position:relative;background:#d5f86c;box-shadow:none}
+.vx-home-revolut .vx-prod-art::before{content:"";position:absolute;left:8px;top:7px;width:9px;height:6px;background:#8b9b53;border-radius:2px}
+.vx-home-revolut .vx-prod-art::after{content:"velora.";position:absolute;left:7px;bottom:4px;color:#17200a;font-size:8px;font-weight:800;letter-spacing:-.03em}
+.vx-home-revolut .vx-prod-art.biz{background:#dce4ff}
+.vx-home-revolut .vx-prod-art.biz::after{content:"business";color:#27335e}
+.vx-home-revolut .vx-home-settings{display:flex;justify-content:center;align-items:center;gap:12px;padding:0 0 2px}
+.vx-home-revolut .vx-home-settings button{background:transparent;color:var(--muted);padding:0 8px;min-height:44px;font-size:12px;font-weight:550}
+@media(max-width:700px){
+ body.bank[data-view="overview"] .vx-home-revolut .vx-home-stage{border-radius:0;padding:max(16px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) 30px max(18px,env(safe-area-inset-left))}
+ body.bank .vx-home-revolut .vx-balance-slide{min-height:213px;padding:30px 4px 15px}
+ body.bank .vx-home-revolut .vx-amount{font-size:clamp(32px,12vw,52px)}
+ body.bank .vx-home-revolut .vx-action-ic{width:54px;height:54px}
+ body.bank .vx-home-revolut .vx-home-feed{position:relative;margin-top:-12px;padding:0 14px;gap:20px}
+ body.bank .vx-home-revolut .vx-transactions{border-radius:22px}
+ body.bank[data-view="overview"] .layout aside nav .nav.active::before{content:"";position:absolute;top:0;width:18px;height:3px;border-radius:0 0 3px 3px;background:currentColor}
+ body.bank[data-view="overview"] .layout aside nav .nav{position:relative;padding-top:10px}
+}
+@media(max-width:360px){
+ body.bank[data-view="overview"] .vx-home-revolut .vx-home-stage{padding-inline:12px}
+ body.bank .vx-home-revolut .vx-profile{gap:6px}
+ body.bank .vx-home-revolut .vx-action-ic{width:46px;height:46px}
+ body.bank .vx-home-revolut .vx-action{font-size:11px}
+ body.bank .vx-home-revolut .vx-home-feed{padding-inline:10px}
+ body.bank .vx-home-revolut .vx-transactions{padding-inline:14px}
+}
