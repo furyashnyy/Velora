@@ -99,6 +99,7 @@ async function restoreMiniBank(code){
     const data=await miniRequest('bank-session',{init_data:MINI_CONTEXT.init,bank_token:cached||null,code:code||null});
     if(!/^[a-f0-9]{64}$/.test(data.token))throw Error('database_error');
     await authEnter(data);
+    if(!token||$('dashboard').hidden)return false;
     $('mini-bank-gate').hidden=true;
     miniRequest('admin',null,'GET').then(v=>{if(v.admin===true&&token)$('mini-admin-link').hidden=false;}).catch(()=>{});
     return true;
@@ -246,8 +247,7 @@ $('company-send').onclick=async()=>{if(!formation||busy)return;busy=true;formati
   let hideTimer=null;
   const hidePre=()=>{clearTimeout(hideTimer);hideTimer=setTimeout(()=>{if(pre&&!pre.classList.contains('is-done'))pre.classList.add('is-done')},120)};
   window.__veloraHidePreloader=hidePre;
-  if(document.readyState==='complete')hidePre();else window.addEventListener('load',hidePre,{once:true});
-  setTimeout(hidePre,2600);
+  // The session bootstrap owns the end of the preloader; no fixed-time auto-hide.
   const vv=window.visualViewport;
   if(vv){const syncVV=()=>{const h=Math.round(vv.height);document.documentElement.style.setProperty('--vvh',h+'px');const open=window.innerHeight-h>140;document.body.classList.toggle('kb-open',open);const active=document.querySelector('#auth .rev-screen.is-active input:focus, #auth .rev-screen.is-active input');if(open&&active)setTimeout(()=>active.scrollIntoView({block:'center',behavior:'smooth'}),80);};syncVV();vv.addEventListener('resize',syncVV);vv.addEventListener('scroll',syncVV);}
   window.addEventListener('pageshow',()=>{document.body.classList.remove('page-leaving');if(pre)pre.classList.add('is-done');});
