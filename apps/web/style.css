@@ -1426,3 +1426,15 @@ body.mini-bank .mini-bank-gate .primary{border-radius:999px;background:#fff;colo
 body.mini-bank .mini-bank-gate .soft{border-radius:999px;background:#30343f;color:white}
 @media(max-width:700px){body[data-view="cards"] .reference-cards .cards-hero{margin-inline:-4px;border-radius:14px}.cards-hero h2{max-width:21ch}}
 @media(max-height:520px){#auth[data-screen="welcome"] .rev-shell{height:auto;min-height:var(--vvh,100dvh)}#auth[data-screen="welcome"] .rev-panel{margin-top:clamp(125px,35dvh,180px)}#auth[data-screen="welcome"] .rev-deck{top:45%;width:min(70vw,280px)}}
+
+/* Mobile card landing has its own focused header. Keep the primary navigation. */
+@media(max-width:700px){
+ body[data-view="cards"] #subnav{display:none}
+ body[data-view="cards"] .cards-hero{padding-block:10px 14px}
+ .cards-hero .velcard-art{width:min(100%,340px,43dvh)}
+ .cards-hero .cards-top{min-height:44px}
+ .cards-hero .cards-description{font-size:14px;max-width:37ch}
+ .cards-hero h2{font-size:clamp(25px,6.6vw,32px);margin-top:7px}
+ .cards-hero .cards-design-dots{margin:8px 0}
+ .cards-hero .cards-sim{margin-top:9px}
+}
