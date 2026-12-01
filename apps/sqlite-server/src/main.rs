@@ -127,7 +127,7 @@ async fn frozen(State(app): State<App>, req: Request, next: Next) -> Response {
 async fn policy(State(app): State<App>, req: Request, next: Next) -> Response {
     let host=req.headers().get(header::HOST).and_then(|v|v.to_str().ok()).unwrap_or("").to_ascii_lowercase();
     if req.uri().path()!="/healthz" && !app.hosts.contains(&host) { return StatusCode::MISDIRECTED_REQUEST.into_response(); }
-    let is_mini=req.uri().path()=="/mini";
+    let is_mini=matches!(req.uri().path(),"/mini"|"/mini/bank");
     let request_id=Uuid::new_v4().to_string();
     let started=std::time::Instant::now();
     let method=req.method().clone();
@@ -218,6 +218,8 @@ let password_slots=bounded_env("VELORA_PASSWORD_SLOTS",1,1,8)?;
     .route("/api/v1/mini/admin/schema",get(admin::schema))
     .route("/api/v1/mini/admin/actions/{action}",post(admin::action))
     .route("/mini",get(mini::page))
+    .route("/mini/bank",get(mini::bank_page))
+    .route("/api/v1/mini/bank-session",post(mini::bank_session))
     .route("/assets/mini.js",get(mini::js))
     .route("/assets/mini.css",get(mini::css))
     .route("/api/v1/mini/exchange",post(mini::exchange))
