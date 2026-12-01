@@ -9,14 +9,14 @@
  const STORE='velora.mini.session.'+namespace, SIGNED_OUT='velora.mini.signed-out.'+namespace;
  const requestedView=new URLSearchParams(location.search).get('view');
  const adminMode=requestedView==='admin';
- let userPage=0,userQuery='',selectedUser=null,auditPage=0,bankPage=0,bankQuery='',selectedBank=null,applicationPage=0,renderedAdminKey='';
- const adminTitles={overview:'Обзор',users:'Пользователи',banks:'Банки',finance:'Финансы',jobs:'Система',audit:'Журнал действий',schema:'Система',applications:'Заявки на банки',bankCreate:'Создание банка',catalog:'Продукты и тарифы'};
- const adminDescriptions={overview:'Состояние финансовой платформы',users:'Аккаунты и управление доступом',banks:'Банки, лицензии и продукты',finance:'Деньги и операции по валютам',jobs:'Фоновые задачи и обслуживание',audit:'Кто и что изменил',schema:'Версия и состояние базы данных',applications:'Проверка заявок и решений',bankCreate:'Регистрация с капиталом и резервами',catalog:'Действующие условия финансовых продуктов'};
+ let userPage=0,userQuery='',selectedUser=null,auditPage=0,bankPage=0,bankQuery='',selectedBank=null,applicationPage=0,ticketPage=0,ticketQuery='',selectedTicket=null,renderedAdminKey='';
+ const adminTitles={overview:'Обзор',users:'Пользователи',banks:'Банки',finance:'Финансы',jobs:'Система',audit:'Журнал действий',schema:'Система',applications:'Заявки на банки',bankCreate:'Создание банка',catalog:'Продукты и тарифы',support:'Поддержка'};
+ const adminDescriptions={overview:'Состояние финансовой платформы',users:'Аккаунты и управление доступом',banks:'Банки, лицензии и продукты',finance:'Деньги и операции по валютам',jobs:'Фоновые задачи и обслуживание',audit:'Кто и что изменил',schema:'Версия и состояние базы данных',applications:'Проверка заявок и решений',bankCreate:'Регистрация с капиталом и резервами',catalog:'Действующие условия финансовых продуктов',support:'Обращения клиентов и ответы'};
  const licenseNames={active:'Действует',suspended:'Приостановлена',revoked:'Отозвана'};
  const licenseKinds={deposit:'Приём депозитов',card_issuance:'Выпуск карт',banking:'Банковская деятельность',settlement:'Расчёты',lending:'Кредитование',payment:'Платежи',acquiring:'Эквайринг',fx:'Обмен валют'};
  const roleNames={analyst:'Аналитик',product_manager:'Менеджер продуктов'};
  const staffNames={active:'Активен',invited:'Приглашён',revoked:'Отозван',declined:'Отказался'};
- const auditNames={edit_user:'Изменение профиля',edit_bank:'Изменение банка',edit_staff:'Изменение сотрудника',edit_product:'Изменение продукта',edit_policy:'Изменение денежной политики',edit_license:'Изменение лицензии',balance:'Корректировка баланса',create_bank:'Создание банка',review_bank:'Решение по заявке',catalog:'Изменение продукта или тарифа',card:'Изменение статуса карты'};
+ const auditNames={edit_user:'Изменение профиля',edit_bank:'Изменение банка',edit_staff:'Изменение сотрудника',edit_product:'Изменение продукта',edit_policy:'Изменение денежной политики',edit_license:'Изменение лицензии',balance:'Корректировка баланса',create_bank:'Создание банка',review_bank:'Решение по заявке',catalog:'Изменение продукта или тарифа',card:'Изменение статуса карты',role:'Изменение игровой роли',support:'Действие поддержки'};
  const countValue=v=>String(v??'—');
  const optionalMoney=(v,c)=>typeof v==='string'?amount(v,c):'—';
  const majorInput=v=>{const n=BigInt(v);return String(n/100n)+'.'+String(n%100n).padStart(2,'0');};
@@ -117,7 +117,7 @@
  function adminNav(box){
   const nav=node('div',null,'admin-tabs');nav.setAttribute('aria-label','Разделы управления');
   for(const [id,label] of [['overview','Обзор'],['users','Пользователи'],['banks','Банки'],['finance','Финансы'],['jobs','Система'],['audit','Журнал']]){
-   const active=adminSection===id||id==='jobs'&&adminSection==='schema'||id==='banks'&&['applications','bankCreate'].includes(adminSection)||id==='finance'&&adminSection==='catalog';
+   const active=adminSection===id||id==='jobs'&&['schema','support'].includes(adminSection)||id==='banks'&&['applications','bankCreate'].includes(adminSection)||id==='finance'&&adminSection==='catalog';
    const b=adminButton(label,()=>{if(active)return;adminSection=id;selectedUser=null;selectedBank=null;load('admin');},'admin-tab');
    b.setAttribute('aria-pressed',String(active));nav.append(b);
   }box.append(nav);
@@ -167,6 +167,20 @@
      const f=adminForm(box,'Изменить остаток · '+code(a.currency),'Будет проведена отдельная корректировка виртуальных средств с изменением резервов. История не удаляется. Операция будет записана от имени администратора.');
      const n=adminField(f,'Новый остаток, '+code(a.currency),majorInput(a.balance_minor),{maxLength:22});const reason=adminField(f,'Причина','',{maxLength:500,help:'Минимум 5 символов.'});const key=crypto.randomUUID();
      saveForm(f,'Применить корректировку',()=>{const v=minorInput(n.value);if(v===null){$('message').textContent='Введите корректную неотрицательную сумму.';return;}if(v===a.balance_minor){$('message').textContent='Остаток не изменён.';return;}adminSave('admin/users/'+encodeURIComponent(d.id)+'/balance',{operation_id:key,account_id:a.id,expected_minor:a.balance_minor,new_minor:v,reason:reason.value.trim()},'Изменить остаток с '+amount(a.balance_minor,a.currency)+' на '+amount(v,a.currency)+'?');});
+    }
+    if(!d.deleted&&!d.deletion_due_at){
+     box.append(node('h2','Игровые роли','admin-section-title'));
+     const roleForm=(label,role,bank,enabled)=>{
+      const f=adminForm(box,label+' · '+(enabled?'Назначена':'Не назначена'),'Роль действует только в рамках игровой организации. Она не предоставляет доступ к глобальной админ-панели.');
+      const state=adminField(f,'Полномочие',enabled?'1':'0',{options:[['1','Назначить'],['0','Отозвать']]});const why=adminField(f,'Причина','',{maxLength:500});const key=crypto.randomUUID();
+      saveForm(f,'Сохранить полномочие',()=>adminSave('admin/users/'+encodeURIComponent(d.id)+'/role',{operation_id:key,role,bank,expected:enabled,enabled:state.value==='1',reason:why.value.trim()},(state.value==='1'?'Назначить':'Отозвать')+' роль «'+label+'»?'));
+     };
+     roleForm('Регулятор','regulator',null,d.regulator===true);
+     roleForm('Сотрудник поддержки','support',null,d.support===true);
+     for(const cb of d.cb_roles||[]){
+      roleForm(cb.name+' · Инициатор','proposer',cb.bank,cb.proposer===true);
+      roleForm(cb.name+' · Утверждающий','reviewer',cb.bank,cb.reviewer===true);
+     }
     }
     box.append(node('h2','Виртуальные карты','admin-section-title'));
     if(!d.cards?.length)box.append(node('p','Нет выпущенных карт.','admin-note'));
@@ -312,7 +326,34 @@
    for(const c of d.currencies||[]){const item=node('div',null,'admin-currency');const mark=node('span',code(c.currency),'admin-currency-code');const text=node('div');text.append(node('small','Сумма клиентских остатков'),node('strong',amount(c.balance_minor,c.currency)));item.append(mark,text);balances.append(item);}
    if(!d.currencies?.length)balances.append(node('p','Нет остатков.','admin-note'));box.append(balances);
    adminMetricList(box,'Дополнительно',[['Компании',d.companies],['Системные события',d.outbox,'Записи для обработки сервером']]);
+  }else if(adminSection==='support'){
+   if(!selectedTicket){
+    box.append(adminButton('‹ Система',()=>{adminSection='jobs';load('admin')},'admin-back'));
+    adminSearch(box,ticketQuery,'Тема, имя пользователя или ID',q=>{ticketQuery=q;ticketPage=0;load('admin')});
+    box.append(node('p','Найдено: '+countValue(d.total),'muted'));const list=node('div',null,'admin-list');
+    for(const t of d.items||[])list.append(adminActionRow(t.subject,'@'+t.owner+' · '+(t.status==='open'?'Открыто':'Закрыто')+' · '+countValue(t.messages)+' сообщ.',()=>{selectedTicket=t.id;load('admin')}));
+    if(!d.items?.length)list.append(node('p','Нет обращений.','admin-note'));box.append(list);adminPager(box,ticketPage,d.total||0,d.size||20,p=>{ticketPage=p;load('admin')});
+   }else{
+    box.append(adminButton('‹ Все обращения',()=>{selectedTicket=null;load('admin')},'admin-back'));
+    adminMetricList(box,d.subject,[['Пользователь','@'+d.owner],['Статус',d.status==='open'?'Открыто':'Закрыто'],['Исполнитель',d.agent?'@'+d.agent:'Не назначен']]);
+    const thread=node('div',null,'admin-thread');
+    for(const m of d.messages||[]){
+     const item=node('article',null,'admin-thread-message'+(m.sender_kind==='agent'?' admin-thread-agent':''));
+     const meta=node('header');meta.append(node('strong',m.sender_kind==='agent'?'Поддержка':'Клиент'),node('small',date(m.created_at)));item.append(meta,node('p',m.body));thread.append(item);
+    }
+    box.append(thread);
+    if(d.status==='open'){
+     const f=adminForm(box,'Ответить клиенту','Сообщение будет видно в обычном кабинете поддержки. Исполнитель обращения не меняется.');
+     f.parentElement.open=true;const label=node('label',null,'admin-field');label.append(node('span','Ответ'));const body=node('textarea');body.maxLength=2000;body.required=true;body.rows=5;label.append(body);f.append(label);
+     const why=adminField(f,'Причина действия','Ответ администратора',{maxLength:500});const key=crypto.randomUUID();
+     saveForm(f,'Отправить ответ',()=>adminSave('admin/support/'+encodeURIComponent(d.id),{operation_id:key,action:'reply',body:body.value.trim(),expected_agent:null,reason:why.value.trim()},'Отправить ответ клиенту?'));
+     const close=adminForm(box,'Обслуживание обращения','Закрытие завершает переписку. Снятие назначения возвращает открытое обращение в очередь.');
+     const action=adminField(close,'Действие','close',{options:[['close','Закрыть обращение'],...(d.agent_id?[['release','Снять назначение']]:[])]});const reason=adminField(close,'Причина','',{maxLength:500});const closeKey=crypto.randomUUID();
+     saveForm(close,'Подтвердить',()=>adminSave('admin/support/'+encodeURIComponent(d.id),{operation_id:closeKey,action:action.value,body:null,expected_agent:d.agent_id??null,reason:reason.value.trim()},action.value==='close'?'Закрыть обращение?':'Вернуть обращение в очередь?'));
+    }
+   }
   }else if(adminSection==='jobs'||adminSection==='schema'){
+   box.append(adminButton('Поддержка клиентов',()=>{adminSection='support';selectedTicket=null;ticketPage=0;load('admin')},'primary admin-save'));
    const tabs=node('div',null,'admin-system-tabs');for(const [id,label] of [['jobs','Фоновые задачи'],['schema','База данных']]){const b=adminButton(label,()=>{adminSection=id;load('admin')});b.setAttribute('aria-pressed',String(adminSection===id));tabs.append(b);}box.append(tabs);
    if(adminSection==='jobs'){
     const jobNames={payments:'Проверка срока платежей',savings:'Завершение вкладов',jobs:'Проверка срока заданий',protection:'Проверка срока защиты',cleanup:'Очистка служебных данных'};const list=node('div',null,'admin-list');for(const job of d.items||[]){const name=jobNames[job.name]||job.name;list.append(row(name,'Следующий запуск: '+date(job.next_run_at),countValue(job.failures??0)+' ошибок'));}if(!d.items?.length)list.append(node('p','Нет задач.','admin-note'));box.append(list);
@@ -359,10 +400,10 @@
   content.setAttribute('aria-busy','true');$('message').textContent='';
   for(const b of document.querySelectorAll('[data-view]')){if(b.dataset.view===view)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}
   try{
-   const path=adminSection==='users'?(selectedUser?'users/'+encodeURIComponent(selectedUser):'users?page='+userPage+'&q='+encodeURIComponent(userQuery)):adminSection==='banks'?(selectedBank?'banks/'+encodeURIComponent(selectedBank):'banks?page='+bankPage+'&q='+encodeURIComponent(bankQuery)):adminSection==='applications'?'bank-applications?page='+applicationPage:adminSection==='bankCreate'?'bank-terms':adminSection==='audit'?'audit?page='+auditPage:adminSection;
+   const path=adminSection==='users'?(selectedUser?'users/'+encodeURIComponent(selectedUser):'users?page='+userPage+'&q='+encodeURIComponent(userQuery)):adminSection==='banks'?(selectedBank?'banks/'+encodeURIComponent(selectedBank):'banks?page='+bankPage+'&q='+encodeURIComponent(bankQuery)):adminSection==='applications'?'bank-applications?page='+applicationPage:adminSection==='bankCreate'?'bank-terms':adminSection==='support'?(selectedTicket?'support/'+encodeURIComponent(selectedTicket):'support?page='+ticketPage+'&q='+encodeURIComponent(ticketQuery)):adminSection==='audit'?'audit?page='+auditPage:adminSection;
    const d=view==='admin'?await request('admin/'+path):await request('view/'+view);
    if(seq!==generation||!token)return;
-   if(view==='admin'){const key=adminSection+':'+(selectedUser||selectedBank||'');renderAdmin(d);if(key!==renderedAdminKey){renderedAdminKey=key;window.scrollTo(0,0);}}
+   if(view==='admin'){const key=adminSection+':'+(selectedUser||selectedBank||selectedTicket||'');renderAdmin(d);if(key!==renderedAdminKey){renderedAdminKey=key;window.scrollTo(0,0);}}
    else{render(d);const c=$('content');c.classList.remove('panel-enter');void c.offsetWidth;c.classList.add('panel-enter');}
   }catch(e){if(seq!==generation)return;if(e.message==='unauthorized'){if(!adminMode&&await recoverSession())return;end(messages.unauthorized);return;}
    if(e.message==='email_verification_required'){try{await ensureEmail();return}catch{end(messages.unauthorized);return}}
