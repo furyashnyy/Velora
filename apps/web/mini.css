@@ -168,3 +168,10 @@ body:not(.entry-mode) .shell{padding-bottom:calc(104px + env(safe-area-inset-bot
 #gate-code-step{margin-top:4px}
 #gate-signout{margin-top:14px}
 #email-gate .primary{width:100%}
+
+/* Administration reuses the existing list surfaces, without an extra card per metric. */
+.admin-tabs{display:flex;gap:8px;overflow-x:auto;padding:0 0 12px;scrollbar-width:thin}
+.admin-tabs button{flex:none;white-space:nowrap;min-height:44px}
+.admin-tabs button[aria-pressed=true]{background:var(--accent);color:var(--bg)}
+.admin-actions{display:grid;gap:8px;margin-top:8px}
+.admin-actions button{min-height:44px;text-align:left}

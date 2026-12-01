@@ -1,3 +1,5 @@
+mod browser;
+mod oidc;
 mod mfa;
 mod account;
 mod admin;
@@ -47,7 +49,7 @@ fn bad(c:&'static str)->ApiError{ApiError(StatusCode::BAD_REQUEST,c)}
 fn unauthorized()->ApiError{ApiError(StatusCode::UNAUTHORIZED,"unauthorized")}
 fn conflict(c:&'static str)->ApiError{ApiError(StatusCode::CONFLICT,c)}
 fn ok()->Api<Json<Value>>{Ok(Json(json!({"ok":true})))}
-fn bearer(h:&HeaderMap)->Api<&str>{h.get(header::AUTHORIZATION).and_then(|v|v.to_str().ok()).and_then(|s|s.strip_prefix("Bearer ")).ok_or_else(unauthorized)}
+fn bearer(h:&HeaderMap)->Api<&str>{if let Some(value)=h.get(header::AUTHORIZATION){return value.to_str().ok().and_then(|s|s.strip_prefix("Bearer ")).ok_or_else(unauthorized);}browser::session_cookie(h).ok_or_else(unauthorized)}
 fn session_hash(h:&HeaderMap)->Api<Vec<u8>>{let s=bearer(h)?;if s.len()!=64||!s.bytes().all(|b|b.is_ascii_hexdigit()){return Err(unauthorized());}Ok(Sha256::digest(s.as_bytes()).to_vec())}
 fn idem(h:&HeaderMap)->Api<Uuid>{h.get("idempotency-key").and_then(|v|v.to_str().ok()).and_then(|s|Uuid::parse_str(s).ok()).ok_or_else(||bad("idempotency_key_required"))}
 fn amount(s:&str)->Api<i64>{parse_amount(s).ok_or_else(||bad("invalid_amount"))}
@@ -77,7 +79,8 @@ async fn transfer(State(app):State<App>,h:HeaderMap,Json(t):Json<Transfer>)->Api
 async fn health(State(app): State<App>) -> StatusCode { if sqlx::query_scalar::<_,i32>("SELECT 1").fetch_one(&app.db).await.is_ok() { StatusCode::OK } else { StatusCode::SERVICE_UNAVAILABLE } }
 fn bank_html(app: &App) -> String {
     let html=include_str!("../../web/bank.html");
-    match &app.landing_host { Some(host)=>html.replace("href=\"/\"",&format!("href=\"https://{host}/\"")), None=>html.to_owned() }
+    let html=if oidc::enabled(app){html.replace("id=\"oidc-login\" hidden","id=\"oidc-login\"")}else{html.to_owned()};
+    match &app.landing_host { Some(host)=>html.replace("href=\"/\"",&format!("href=\"https://{host}/\"")), None=>html }
 }
 async fn landing(State(app): State<App>, headers: HeaderMap) -> Html<String> {
     let host=headers.get(header::HOST).and_then(|v|v.to_str().ok()).unwrap_or("").to_ascii_lowercase();
@@ -110,14 +113,16 @@ async fn fx_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/javascript
 async fn network_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/network.js")) }
 async fn frozen(State(app): State<App>, req: Request, next: Next) -> Response {
     let path = req.uri().path();
-    let allowed = matches!(path, "/api/v1/account/deletion/cancel" | "/api/v1/auth/login" | "/api/v1/auth/logout" | "/api/v1/mini/logout");
+    let allowed = matches!(path, "/api/v1/account/deletion/cancel" | "/api/v1/auth/login" | "/api/v1/auth/logout" | "/api/v1/auth/browser/logout" | "/api/v1/auth/browser/session" | "/api/v1/mini/logout");
     let read_only = req.method() == axum::http::Method::GET || req.method() == axum::http::Method::HEAD || req.method() == axum::http::Method::OPTIONS;
     if path.starts_with("/api/v1/") && !allowed && !read_only {
-        if let Some(token) = req.headers().get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|s| s.strip_prefix("Bearer ")) {
+        if let Ok(token) = bearer(req.headers()) {
             if token.len() == 64 && token.bytes().all(|b| b.is_ascii_hexdigit()) {
                 let hash = Sha256::digest(token.as_bytes()).to_vec();
-                if let Ok(Some(Some(_))) = sqlx::query_scalar::<_, Option<i64>>("SELECT u.deletion_due_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>unixepoch()").bind(hash).fetch_optional(&app.db).await {
-                    return (StatusCode::FORBIDDEN, Json(json!({"error":"account_frozen"}))).into_response();
+                match sqlx::query_scalar::<_, Option<i64>>("SELECT u.deletion_due_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>unixepoch()").bind(hash).fetch_optional(&app.db).await {
+                    Ok(Some(Some(_)))=>return (StatusCode::FORBIDDEN, Json(json!({"error":"account_frozen"}))).into_response(),
+                    Err(_)=>return (StatusCode::SERVICE_UNAVAILABLE,Json(json!({"error":"database_error"}))).into_response(),
+                    _=>{}
                 }
             }
         }
@@ -127,7 +132,8 @@ async fn frozen(State(app): State<App>, req: Request, next: Next) -> Response {
 async fn policy(State(app): State<App>, req: Request, next: Next) -> Response {
     let host=req.headers().get(header::HOST).and_then(|v|v.to_str().ok()).unwrap_or("").to_ascii_lowercase();
     if req.uri().path()!="/healthz" && !app.hosts.contains(&host) { return StatusCode::MISDIRECTED_REQUEST.into_response(); }
-    let is_mini=req.uri().path()=="/mini";
+    let is_mini=matches!(req.uri().path(),"/mini"|"/mini/bank");
+    if req.uri().path().starts_with("/api/v1/") && !matches!(*req.method(),axum::http::Method::GET|axum::http::Method::HEAD|axum::http::Method::OPTIONS) && (browser::session_cookie(req.headers()).is_some() && !req.headers().contains_key(header::AUTHORIZATION) || (req.uri().path().starts_with("/api/v1/auth/browser/")||req.uri().path()=="/api/v1/auth/telegram/finish")) && !browser::same_origin(req.headers(),&host){return (StatusCode::FORBIDDEN,Json(json!({"error":"forbidden"}))).into_response();}
     let request_id=Uuid::new_v4().to_string();
     let started=std::time::Instant::now();
     let method=req.method().clone();
@@ -202,6 +208,7 @@ let password_slots=bounded_env("VELORA_PASSWORD_SLOTS",1,1,8)?;
  telegram::spawn(app.clone());maintenance::spawn(app.db.clone());account::spawn_purge(app.db.clone());
     let router=Router::new()
     .route("/assets/mfa.js",get(mfa::js))
+    .route("/api/v1/security/step-up",post(email::step_up))
     .route("/api/v1/security/mfa",get(mfa::status))
     .route("/api/v1/security/mfa/begin",post(mfa::begin))
     .route("/api/v1/security/mfa/confirm",post(mfa::confirm))
@@ -209,28 +216,33 @@ let password_slots=bounded_env("VELORA_PASSWORD_SLOTS",1,1,8)?;
     .route("/api/v1/security/mfa/change",post(mfa::change))
     .route("/api/v1/account/deletion",get(account::status).post(account::request))
     .route("/api/v1/account/deletion/cancel",post(account::cancel))
+    .route("/auth/telegram/start",get(oidc::start))
+    .route("/auth/telegram/callback",get(oidc::callback))
+    .route("/api/v1/auth/telegram/finish",post(oidc::finish))
+    .route("/api/v1/auth/browser/session",post(browser::adopt))
+    .route("/api/v1/auth/browser/logout",post(browser::logout))
     .route("/api/v1/auth/email/register",post(email::register))
     .route("/api/v1/auth/email/verify",post(email::verify))
     .route("/api/v1/auth/email/login",post(email::login))
     .route("/api/v1/auth/email/forgot",post(email::forgot))
     .route("/api/v1/auth/email/reset",post(email::reset))
     .route("/assets/auth-hero.jpg",get(auth_hero))
-    .route("/admin",get(admin::page))
-    .route("/assets/admin.js",get(admin::js))
-    .route("/assets/admin.css",get(admin::css))
-    .route("/api/v1/admin/session",post(admin::session))
-    .route("/api/v1/admin/overview",get(admin::overview))
-    .route("/api/v1/admin/users",get(admin::users))
-    .route("/api/v1/admin/finance",get(admin::finance))
-    .route("/api/v1/admin/jobs",get(admin::jobs))
-    .route("/api/v1/admin/schema",get(admin::schema))
-    .route("/api/v1/admin/actions/{action}",post(admin::action))
+    .route("/api/v1/mini/admin/overview",get(admin::overview))
+    .route("/api/v1/mini/admin/users",get(admin::users))
+    .route("/api/v1/mini/admin/finance",get(admin::finance))
+    .route("/api/v1/mini/admin/jobs",get(admin::jobs))
+    .route("/api/v1/mini/admin/schema",get(admin::schema))
+    .route("/api/v1/mini/admin/actions/{action}",post(admin::action))
     .route("/mini",get(mini::page))
+    .route("/mini/bank",get(mini::bank_page))
+    .route("/api/v1/mini/bank-session",post(mini::bank_session))
+    .route("/assets/mini-storage.js",get(mini::storage_js))
     .route("/assets/mini.js",get(mini::js))
     .route("/assets/mini.css",get(mini::css))
     .route("/api/v1/mini/exchange",post(mini::exchange))
+    .route("/api/v1/mini/resume",post(mini::resume))
     .route("/api/v1/mini/view/{view}",get(mini::read))
-    .route("/api/v1/mini/admin",get(mini::admin)).route("/api/v1/mini/owner",post(mini::owner_session)).route("/api/v1/mini/register",post(mini::register))
+    .route("/api/v1/mini/admin",get(mini::admin)).route("/api/v1/mini/register",post(mini::register))
     .route("/api/v1/mini/logout",post(mini::logout))
     .route("/api/v1/mini/email",get(mini::email_state).post(mini::email_attach))
     .route("/api/v1/mini/email/confirm",post(mini::email_confirm))

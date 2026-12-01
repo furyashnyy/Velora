@@ -26,7 +26,7 @@ async fn signed_exchange_link_revoke_and_replay(){
  let cmd=telegram::begin(&db,&ha).await.unwrap();let code=cmd["command"].as_str().unwrap().strip_prefix("/link ").unwrap();
  assert!(telegram::confirm(&db,&ha,tid).await.is_err());assert!(telegram::claim(&db,tid,code).await.unwrap());assert!(!telegram::claim(&db,tid+1,code).await.unwrap());assert!(telegram::confirm(&db,&hb,tid).await.is_err());telegram::confirm(&db,&ha,tid).await.unwrap();
  let other=telegram::begin(&db,&hb).await.unwrap();let other=other["command"].as_str().unwrap().strip_prefix("/link ").unwrap();assert!(!telegram::claim(&db,tid,other).await.unwrap());
- assert!(telegram::exchange(&db,&p,bot).await.is_err());
+ assert_eq!(telegram::settings(&db,&ha).await.unwrap()["enabled"],true);
  assert!(telegram::consent(&db,&ha,None,"enable",Some("wrong".into()),None).await.is_err());
  telegram::consent(&db,&ha,None,"enable",Some(pass.into()),None).await.unwrap();
  assert!(telegram::exchange(&db,&proof(bot,tid,"old",301),bot).await.is_err());assert!(telegram::exchange(&db,&p,"wrong-key").await.is_err());
@@ -43,4 +43,43 @@ async fn signed_exchange_link_revoke_and_replay(){
  let fresh=telegram::exchange(&db,&proof(bot,tid,"fresh",0),bot).await.unwrap();assert!(telegram::logout(&db,fresh["token"].as_str().unwrap()).await.unwrap());assert!(telegram::read(&db,fresh["token"].as_str().unwrap(),"home").await.is_err());
  let fresh=telegram::exchange(&db,&proof(bot,tid,"password",0),bot).await.unwrap();auth::change_password(&db,&ha,None,pass.into(),"replacement-password-long".into(),None).await.unwrap();assert!(telegram::read(&db,fresh["token"].as_str().unwrap(),"home").await.is_err());
  telegram::unlink(&db,&hash(&auth::login(&db,None,"alice","replacement-password-long".into(),None).await.unwrap())).await.unwrap();assert!(telegram::summary(&db,tid).await.unwrap().is_none());db.close().await;
+}
+
+#[tokio::test]
+async fn passwordless_verified_email_bank_and_step_up(){
+ let dir=Temp::new();let db=core::open(&dir.0.join("db.sqlite3")).await.unwrap();
+ let bot="local-test-fixture-not-a-real-bot-token";let tid=9876543;
+ let init=proof(bot,tid,"new-account",0);
+ let a=telegram::register_telegram(&db,&init,bot,"passwordless_user").await.unwrap();
+ let m=a["token"].as_str().unwrap();
+ assert!(telegram::bank_session(&db,m,&init,bot,None,None,None).await.is_err());
+ assert!(telegram::resume(&db,m,&proof(bot,tid+1,"wrong",0),bot).await.is_err());
+ let (state,code)=telegram::attach_email(&db,m,"person@example.test").await.unwrap();
+ assert_eq!(state["email_verified"],false);
+ let uid:String=sqlx::query_scalar("SELECT user_id FROM telegram_links WHERE telegram_id=?").bind(tid).fetch_one(&db).await.unwrap();
+ let email:Option<String>=sqlx::query_scalar("SELECT email FROM users WHERE id=?").bind(&uid).fetch_one(&db).await.unwrap();assert!(email.is_none());
+ assert!(telegram::confirm_email(&db,m,"wrong@example.test",&code).await.is_err());
+ telegram::confirm_email(&db,m,"person@example.test",&code).await.unwrap();
+ assert!(telegram::confirm_email(&db,m,"person@example.test",&code).await.is_err());
+ let bank=telegram::bank_session(&db,m,&init,bot,None,None,None).await.unwrap();
+ let t=hash(&bank);
+ assert_eq!(core::reads::accounts(&db,&t).await.unwrap()["telegram_only"],true);
+ assert!(auth::login(&db,None,"passwordless_user","fixture-password-long".into(),None).await.is_err());
+ assert!(telegram::unlink(&db,&t).await.is_err());
+ let same=telegram::bank_session(&db,m,&init,bot,None,None,bank["token"].as_str()).await.unwrap();assert_eq!(same["token"],bank["token"]);
+ let (_,step)=core::reauth::issue(&db,&t,"delete").await.unwrap();
+ let phrase="я согласен с удалением моего аккаунта";
+ assert!(core::account::request(&db,&t,None,"bad".into(),phrase,None).await.is_err());
+ core::account::request(&db,&t,None,step,phrase,None).await.unwrap();
+ assert_eq!(core::account::status(&db,&t).await.unwrap()["pending"],true);
+ core::account::cancel(&db,&t).await.unwrap();
+ assert_eq!(core::account::status(&db,&t).await.unwrap()["pending"],false);
+ let grant="ab".repeat(32);
+ sqlx::query("INSERT INTO telegram_oidc_grants VALUES(?,?,unixepoch()+300)").bind(Sha256::digest(grant.as_bytes()).to_vec()).bind(tid).execute(&db).await.unwrap();
+ let web=telegram::oidc_login(&db,&grant,None,None).await.unwrap();
+ assert!(telegram::oidc_login(&db,&grant,None,None).await.is_err());
+ assert!(telegram::logout(&db,m).await.unwrap());
+ assert!(core::reads::accounts(&db,&t).await.is_err());
+ assert!(core::reads::accounts(&db,&hash(&web)).await.is_ok());
+ db.close().await;
 }

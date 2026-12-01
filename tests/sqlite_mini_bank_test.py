@@ -1,0 +1,50 @@
+"""SQLite integration tests of the new migration guards (no live Telegram)."""
+import pathlib, sqlite3, tempfile, unittest
+from sqlite_core_test import connect, register
+ROOT=pathlib.Path(__file__).resolve().parents[1]/'experiments/sqlite-core/migrations'
+
+class MiniBank(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.db=connect(pathlib.Path(self.tmp.name)/'db')
+        for migration in sorted(ROOT.glob('*.sql')):
+            self.db.executescript(migration.read_text())
+        self.a,_=register(self.db,'mini_alice',b'a'*32)
+        self.b,_=register(self.db,'mini_bob',b'b'*32)
+        self.db.execute("UPDATE users SET email='alice@example.test',email_verified=1 WHERE id=?",(self.a,))
+        for u,tid in [(self.a,12345),(self.b,12346)]:
+            self.db.execute('INSERT INTO telegram_links(user_id,telegram_id) VALUES(?,?)',(u,tid))
+            self.db.execute('INSERT INTO mini_consents(user_id) VALUES(?)',(u,))
+        self.m=b'm'*32
+        self.db.execute('INSERT INTO mini_sessions(token_hash,user_id,expires_at) VALUES(?,?,unixepoch()+900)',(self.m,self.a))
+    def tearDown(self):
+        self.db.close();self.tmp.cleanup()
+    def bank(self,t,u,ttl=600):
+        self.db.execute('INSERT INTO sessions VALUES(?,?,unixepoch()+?)',(t,u,ttl))
+    def attach(self,t):
+        self.db.execute('INSERT INTO mini_bank_sessions VALUES(?,?)',(t,self.m))
+    def test_cross_identity_and_expiry(self):
+        self.bank(b'x'*32,self.b)
+        self.bank(b'y'*32,self.a,1000)
+        for t in (b'x'*32,b'y'*32):
+            with self.assertRaises(sqlite3.IntegrityError): self.attach(t)
+    def test_revoke_parent(self):
+        self.bank(b'x'*32,self.a);self.attach(b'x'*32)
+        self.db.execute('DELETE FROM mini_sessions WHERE token_hash=?',(self.m,))
+        self.assertEqual(self.db.execute('SELECT count(*) FROM sessions WHERE token_hash=?',(b'x'*32,)).fetchone(),(0,))
+        self.assertEqual(self.db.execute('SELECT count(*) FROM sessions WHERE token_hash=?',(b'a'*32,)).fetchone(),(1,))
+        self.assertEqual(self.db.execute('PRAGMA foreign_key_check').fetchall(),[])
+    def test_unlink_revokes(self):
+        self.bank(b'x'*32,self.a);self.attach(b'x'*32)
+        self.db.execute('DELETE FROM telegram_links WHERE user_id=?',(self.a,))
+        self.assertEqual(self.db.execute('SELECT count(*) FROM sessions WHERE token_hash=?',(b'x'*32,)).fetchone(),(0,))
+    def test_unverified_cannot_activate(self):
+        self.db.execute('UPDATE users SET email_verified=0 WHERE id=?',(self.a,))
+        self.bank(b'x'*32,self.a)
+        with self.assertRaises(sqlite3.IntegrityError): self.attach(b'x'*32)
+    def test_pending_email_does_not_reserve_and_cleanup(self):
+        self.db.execute("INSERT INTO mini_email_challenges(user_id,email,code_hash,expires_at) VALUES(?,?,?,unixepoch()+900)",(self.b,'pending@example.test',b'c'*32))
+        self.assertEqual(self.db.execute('SELECT email FROM users WHERE id=?',(self.b,)).fetchone(),(None,))
+        self.db.execute("UPDATE users SET email='pending@example.test',email_verified=1 WHERE id=?",(self.b,))
+        self.assertEqual(self.db.execute('SELECT count(*) FROM mini_email_challenges WHERE user_id=?',(self.b,)).fetchone(),(0,))
+if __name__=='__main__':unittest.main()

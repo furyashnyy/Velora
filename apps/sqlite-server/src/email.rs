@@ -16,17 +16,21 @@ pub(crate) struct Forgot { email: String }
 #[serde(deny_unknown_fields)]
 pub(crate) struct Reset { email: String, code: String, password: String }
 
-fn dev_code(v: &mut Value, code: &str, sent: bool) {
-    v["email_sent"] = json!(sent);
-    if !sent { v["dev_code"] = json!(code); }
+fn smtp_ready() -> Api<()> {
+    if !mail::configured(){return Err(ApiError(StatusCode::SERVICE_UNAVAILABLE,"smtp_unavailable"));}
+    Ok(())
+}
+async fn deliver(email:&str,purpose:&str,code:&str)->Api<()> {
+    mail::send_code(email,purpose,code).await.map_err(|_|ApiError(StatusCode::SERVICE_UNAVAILABLE,"smtp_unavailable"))
 }
 
 pub(crate) async fn register(State(app): State<App>, Json(b): Json<Register>) -> Api<Json<Value>> {
+    smtp_ready()?;
     let _p = password_permit(&app)?;
     let (mut v, code) = core::email_auth::register(&app.db, &b.email, b.password).await?;
     let email = v["email"].as_str().unwrap_or_default().to_string();
-    let sent = mail::send_code(&email, "verify", &code).await.is_ok();
-    dev_code(&mut v, &code, sent);
+    deliver(&email,"verify",&code).await?;
+    v["email_sent"]=json!(true);
     Ok(Json(v))
 }
 
@@ -40,20 +44,28 @@ pub(crate) async fn login(State(app): State<App>, Json(b): Json<Login>) -> Api<J
 }
 
 pub(crate) async fn forgot(State(app): State<App>, Json(b): Json<Forgot>) -> Api<Json<Value>> {
-    let code = core::email_auth::forgot(&app.db, &b.email).await?;
-    let mut v = json!({"ok": true});
+    smtp_ready()?;
+    let code = match core::email_auth::forgot(&app.db, &b.email).await {Ok(code)=>code,Err(core::Error::RateLimited)=>None,Err(e)=>return Err(e.into())};
+    // Never distinguish an existing email from an unknown one via delivery/cooldown errors.
     if let Some(code) = code {
         let email = core::email_auth::normalize_email(&b.email).unwrap_or_default();
-        let sent = mail::send_code(&email, "reset", &code).await.is_ok();
-        dev_code(&mut v, &code, sent);
-    } else {
-        v["email_sent"] = json!(true);
+        let _=deliver(&email,"reset",&code).await;
     }
-    Ok(Json(v))
+    Ok(Json(json!({"ok":true})))
 }
 
 pub(crate) async fn reset(State(app): State<App>, Json(b): Json<Reset>) -> Api<Json<Value>> {
     let _p = password_permit(&app)?;
     core::email_auth::reset(&app.db, &b.email, &b.code, b.password).await?;
     Ok(Json(json!({"ok": true})))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct StepUp { purpose:String }
+pub(crate) async fn step_up(State(app):State<App>,h:HeaderMap,Json(b):Json<StepUp>)->Api<Json<Value>>{
+    smtp_ready()?;
+    let (email,code)=core::reauth::issue(&app.db,&session_hash(&h)?,&b.purpose).await?;
+    deliver(&email,"security",&code).await?;
+    Ok(Json(json!({"ok":true,"expires_in":600})))
 }

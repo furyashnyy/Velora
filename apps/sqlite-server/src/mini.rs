@@ -5,6 +5,9 @@ use axum::extract::Path;
 pub(crate) struct Init { init_data:String }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+pub(crate) struct BankSession { init_data:String, code:Option<String>, bank_token:Option<String> }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Register { init_data:String, username:String }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -39,38 +42,65 @@ async fn stats(app:&App)->Api<Json<Value>> {
     Ok(Json(v))
 }
 
-pub(crate) async fn page()->Html<&'static str>{Html(include_str!("../../web/mini.html"))}
+fn full_bank_enabled()->bool { std::env::var("VELORA_MINI_FULL_BANK").map(|v|v.eq_ignore_ascii_case("true")||v=="1").unwrap_or(true) }
+pub(crate) async fn page()->Html<String>{
+    let html=include_str!("../../web/mini.html");
+    Html(if full_bank_enabled(){html.replace("<body>","<body data-full-bank=\"true\">")}else{html.to_owned()})
+}
+pub(crate) async fn bank_page(State(app):State<App>)->Api<Html<String>>{
+    enabled(&app)?;
+    if !full_bank_enabled(){return Err(ApiError(StatusCode::SERVICE_UNAVAILABLE,"mini_bank_disabled"));}
+    let html=bank_html(&app).replace("<body class=\"bank\">","<body class=\"bank mini-bank\">")
+      .replace("<script defer src=\"/assets/i18n.js\">","<script defer src=\"https://telegram.org/js/telegram-web-app.js\"></script><script defer src=\"/assets/mini-storage.js\"></script><script defer src=\"/assets/i18n.js\">")
+      .replace("<section id=\"auth\" class=\"auth rev-auth\">","<section id=\"auth\" class=\"auth rev-auth\" hidden inert>")
+      .replace("<main><div id=\"dashboard\"","<section id=\"mini-bank-gate\" class=\"mini-bank-gate\" hidden><h1>Velora</h1><p id=\"mini-bank-message\" role=\"status\"></p><form id=\"mini-bank-proof\" hidden><label>Код двухфакторной защиты<input id=\"mini-bank-code\" autocomplete=\"one-time-code\" maxlength=\"32\" required></label><button class=\"primary\">Продолжить</button></form><a class=\"soft\" href=\"/mini?view=read\">Вернуться в Velora</a></section><main><div id=\"dashboard\"")
+      .replace("<div class=\"vx-profile\">","<div class=\"vx-profile\"><a id=\"mini-admin-link\" class=\"icon-btn\" href=\"/mini?view=admin\" hidden aria-label=\"Администрирование\"><svg viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" aria-hidden=\"true\"><path d=\"M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6zM9 12l2 2 4-4\"/></svg></a>");
+    Ok(Html(html))
+}
+pub(crate) async fn bank_session(State(app):State<App>,h:HeaderMap,Json(b):Json<BankSession>)->Api<Json<Value>>{
+    enabled(&app)?;
+    if !full_bank_enabled(){return Err(ApiError(StatusCode::SERVICE_UNAVAILABLE,"mini_bank_disabled"));}
+    let bot=telegram::bot_token().ok_or_else(unauthorized)?;
+    Ok(Json(core::telegram::bank_session(&app.db,bearer(&h)?,&b.init_data,&bot,app.mfa_key.as_ref(),b.code.as_deref(),b.bank_token.as_deref()).await?))
+}
+pub(crate) async fn storage_js()->impl IntoResponse{([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/mini-storage.js"))}
 pub(crate) async fn js()->impl IntoResponse{([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/mini.js"))}
 pub(crate) async fn css()->impl IntoResponse{([(header::CONTENT_TYPE,"text/css; charset=utf-8")],include_str!("../../web/mini.css"))}
 pub(crate) async fn exchange(State(app):State<App>,Json(b):Json<Init>)->Api<Json<Value>> {
  enabled(&app)?;let bot=telegram::bot_token().ok_or_else(unauthorized)?;Ok(Json(core::telegram::exchange(&app.db,&b.init_data,&bot).await?))
 }
+pub(crate) async fn resume(State(app):State<App>,h:HeaderMap,Json(b):Json<Init>)->Api<Json<Value>>{
+ enabled(&app)?;
+ let bot=telegram::bot_token().ok_or_else(unauthorized)?;
+ Ok(Json(core::telegram::resume(&app.db,bearer(&h)?,&b.init_data,&bot).await?))
+}
 pub(crate) async fn register(State(app):State<App>,Json(b):Json<Register>)->Api<Json<Value>> {
  enabled(&app)?;let bot=telegram::bot_token().ok_or_else(unauthorized)?;Ok(Json(core::telegram::register_telegram(&app.db,&b.init_data,&bot,&b.username).await?))
 }
-pub(crate) async fn owner_session(State(app):State<App>,Json(b):Json<Init>)->Api<Json<Value>> {
- enabled(&app)?;let bot=telegram::bot_token().ok_or_else(unauthorized)?;
- let (id,_)=core::telegram::verify_init(&b.init_data,&bot)?;
- if !owner::permitted(id){return Err(ApiError(StatusCode::FORBIDDEN,"forbidden"));}
- Ok(Json(core::telegram::owner_session(&app.db,id).await?))
-}
 pub(crate) async fn read(State(app):State<App>,Path(view):Path<String>,h:HeaderMap)->Api<Json<Value>> {
- enabled(&app)?;if !matches!(view.as_str(),"home"|"history"|"notifications"|"cards"){return Err(bad("mini_invalid"));}Ok(Json(core::telegram::read(&app.db,bearer(&h)?,&view).await?))
+ enabled(&app)?;if !matches!(view.as_str(),"home"|"history"|"notifications"|"cards"){return Err(bad("mini_invalid"));}
+ let token=bearer(&h)?;
+ let v=core::telegram::read(&app.db,token,&view).await?;
+ if v["email_verified"].as_bool()!=Some(true){return Err(ApiError(StatusCode::FORBIDDEN,"email_verification_required"));}
+ Ok(Json(v))
 }
 pub(crate) async fn email_state(State(app):State<App>,h:HeaderMap)->Api<Json<Value>> {
+    enabled(&app)?;
     Ok(Json(core::telegram::email_state(&app.db,bearer(&h)?).await?))
 }
 pub(crate) async fn email_attach(State(app):State<App>,h:HeaderMap,Json(b):Json<AttachEmail>)->Api<Json<Value>> {
     let token=bearer(&h)?;
+    enabled(&app)?;
+    if !mail::configured(){return Err(ApiError(StatusCode::SERVICE_UNAVAILABLE,"smtp_unavailable"));}
     let (mut v,code)=core::telegram::attach_email(&app.db,&token,&b.email).await?;
     let email=v["email"].as_str().unwrap_or_default().to_owned();
-    let sent=mail::send_code(&email,"verify",&code).await.is_ok();
-    v["email_sent"]=json!(sent);
-    if !sent { v["dev_code"]=json!(code); }
+    mail::send_code(&email,"verify",&code).await.map_err(|_|ApiError(StatusCode::SERVICE_UNAVAILABLE,"smtp_unavailable"))?;
+    v["email_sent"]=json!(true);
     Ok(Json(v))
 }
 pub(crate) async fn email_confirm(State(app):State<App>,h:HeaderMap,Json(b):Json<ConfirmEmail>)->Api<Json<Value>> {
     let token=bearer(&h)?;
+    enabled(&app)?;
     Ok(Json(core::telegram::confirm_email(&app.db,&token,&b.email,&b.code).await?))
 }
 pub(crate) async fn logout(State(app):State<App>,h:HeaderMap)->Api<Json<Value>> {
@@ -81,13 +111,7 @@ pub(crate) async fn logout(State(app):State<App>,h:HeaderMap)->Api<Json<Value>> 
 pub(crate) async fn admin(State(app):State<App>,h:HeaderMap)->Api<Json<Value>> {
     enabled(&app)?;
     let token=bearer(&h)?;
-    let id=if owner_token(token){core::telegram::owner_identity(&app.db,token).await?}else{
-        if token.len()!=70 || !token.starts_with("vmini_") || !token[6..].bytes().all(|b|b.is_ascii_hexdigit()) {return Err(unauthorized());}
-        let hash=Sha256::digest(token.as_bytes()).to_vec();
-        let tid:Option<i64>=sqlx::query_scalar("SELECT l.telegram_id FROM mini_sessions s JOIN telegram_links l ON l.user_id=s.user_id WHERE s.token_hash=? AND s.expires_at>unixepoch()").bind(hash).fetch_optional(&app.db).await?;
-        tid.ok_or_else(unauthorized)?
-    };
-    if !owner::permitted(id){return Err(ApiError(StatusCode::FORBIDDEN,"forbidden"));}
+    let id=admin::owner_id(&app,token).await?;
     throttle(&app,&format!("mini:admin:{id}"),30).await?;
     let v=stats(&app).await?;
     tracing::info!(telegram_owner_id=id,action="mini_admin","owner read-only console");
