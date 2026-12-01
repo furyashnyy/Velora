@@ -10,13 +10,13 @@
  const requestedView=new URLSearchParams(location.search).get('view');
  const adminMode=requestedView==='admin';
  let userPage=0,userQuery='',selectedUser=null,auditPage=0,bankPage=0,bankQuery='',selectedBank=null,applicationPage=0,renderedAdminKey='';
- const adminTitles={overview:'Обзор',users:'Пользователи',banks:'Банки',finance:'Финансы',jobs:'Система',audit:'Журнал действий',schema:'Система',applications:'Заявки на банки',bankCreate:'Создание банка'};
- const adminDescriptions={overview:'Состояние финансовой платформы',users:'Аккаунты и управление доступом',banks:'Банки, лицензии и продукты',finance:'Деньги и операции по валютам',jobs:'Фоновые задачи и обслуживание',audit:'Кто и что изменил',schema:'Версия и состояние базы данных',applications:'Проверка заявок и решений',bankCreate:'Регистрация с капиталом и резервами'};
+ const adminTitles={overview:'Обзор',users:'Пользователи',banks:'Банки',finance:'Финансы',jobs:'Система',audit:'Журнал действий',schema:'Система',applications:'Заявки на банки',bankCreate:'Создание банка',catalog:'Продукты и тарифы'};
+ const adminDescriptions={overview:'Состояние финансовой платформы',users:'Аккаунты и управление доступом',banks:'Банки, лицензии и продукты',finance:'Деньги и операции по валютам',jobs:'Фоновые задачи и обслуживание',audit:'Кто и что изменил',schema:'Версия и состояние базы данных',applications:'Проверка заявок и решений',bankCreate:'Регистрация с капиталом и резервами',catalog:'Действующие условия финансовых продуктов'};
  const licenseNames={active:'Действует',suspended:'Приостановлена',revoked:'Отозвана'};
  const licenseKinds={deposit:'Приём депозитов',card_issuance:'Выпуск карт',banking:'Банковская деятельность',settlement:'Расчёты',lending:'Кредитование',payment:'Платежи',acquiring:'Эквайринг',fx:'Обмен валют'};
  const roleNames={analyst:'Аналитик',product_manager:'Менеджер продуктов'};
  const staffNames={active:'Активен',invited:'Приглашён',revoked:'Отозван',declined:'Отказался'};
- const auditNames={edit_user:'Изменение профиля',edit_bank:'Изменение банка',edit_staff:'Изменение сотрудника',edit_product:'Изменение продукта',edit_policy:'Изменение денежной политики',edit_license:'Изменение лицензии',balance:'Корректировка баланса',create_bank:'Создание банка',review_bank:'Решение по заявке'};
+ const auditNames={edit_user:'Изменение профиля',edit_bank:'Изменение банка',edit_staff:'Изменение сотрудника',edit_product:'Изменение продукта',edit_policy:'Изменение денежной политики',edit_license:'Изменение лицензии',balance:'Корректировка баланса',create_bank:'Создание банка',review_bank:'Решение по заявке',catalog:'Изменение продукта или тарифа'};
  const countValue=v=>String(v??'—');
  const optionalMoney=(v,c)=>typeof v==='string'?amount(v,c):'—';
  const majorInput=v=>{const n=BigInt(v);return String(n/100n)+'.'+String(n%100n).padStart(2,'0');};
@@ -117,7 +117,7 @@
  function adminNav(box){
   const nav=node('div',null,'admin-tabs');nav.setAttribute('aria-label','Разделы управления');
   for(const [id,label] of [['overview','Обзор'],['users','Пользователи'],['banks','Банки'],['finance','Финансы'],['jobs','Система'],['audit','Журнал']]){
-   const active=adminSection===id||id==='jobs'&&adminSection==='schema'||id==='banks'&&['applications','bankCreate'].includes(adminSection);
+   const active=adminSection===id||id==='jobs'&&adminSection==='schema'||id==='banks'&&['applications','bankCreate'].includes(adminSection)||id==='finance'&&adminSection==='catalog';
    const b=adminButton(label,()=>{if(active)return;adminSection=id;selectedUser=null;selectedBank=null;load('admin');},'admin-tab');
    b.setAttribute('aria-pressed',String(active));nav.append(b);
   }box.append(nav);
@@ -257,7 +257,44 @@
     saveForm(f,'Подтвердить решение',()=>adminSave('admin/bank-applications/'+encodeURIComponent(a.id),{operation_id:key,decision:decision.value,reason:reason.value.trim()},(decision.value==='approve'?'Одобрить':'Отклонить')+' заявку на '+a.name+'?'));
    }
    if(!d.items?.length)box.append(node('p','Нет заявок.','admin-note'));adminPager(box,applicationPage,d.total||0,d.size||20,p=>{applicationPage=p;load('admin')});
+  }else if(adminSection==='catalog'){
+   box.append(adminButton('‹ Финансы',()=>{adminSection='finance';load('admin')},'admin-back'));
+   const stateOptions=[['1','Доступен'],['0','Отключён']];
+   const rate=(f,label,n,min=0,max=100)=>adminField(f,label,n/100,{type:'number',min,max,step:.01});
+   const money=(f,label,n)=>adminField(f,label,n==null?'':majorInput(n),{maxLength:22});
+   const readMoney=x=>minorInput(x.value);
+   function submit(f,make){
+    const reason=adminField(f,'Причина изменения','',{maxLength:500,help:'Минимум 5 символов.'});const key=crypto.randomUUID();
+    saveForm(f,'Сохранить',()=>{const change=make();if(!change||Object.entries(change).some(([k,v])=>k.endsWith('_minor')&&v===null)){$('message').textContent='Проверьте суммы и параметры.';return;}adminSave('admin/catalog',{operation_id:key,reason:reason.value.trim(),change},'Сохранить изменения? Действующие договоры не пересчитываются.');});
+   }
+   function retail(p){
+    const f=adminForm(box,p?p.label:'Создать вклад или кредит',p?'Условия новых договоров. Уже заключённые договоры сохраняют свои параметры.':'Новый продукт станет доступен в обычном банковском каталоге.');
+    const n=adminField(f,'Название',p?.label||'',{maxLength:100});
+    const kind=adminField(f,'Тип',p?.kind||'saving',{options:p?[[p.kind,p.kind==='saving'?'Вклад':'Кредит']]:[['saving','Вклад'],['loan','Кредит']]});
+    const r=rate(f,'Годовая ставка, %',p?.rate_bps??500),days=adminField(f,'Срок, дней',p?.days??30,{type:'number',min:1,max:365,step:1}),min=money(f,'Минимальная сумма, VLR',p?.min_minor??'10000'),max=money(f,'Максимальная сумма, VLR',p?.max_minor??'100000'),active=adminField(f,'Доступность',String(p?.active??1),{options:stateOptions});const id=p?.id||crypto.randomUUID();
+    submit(f,()=>({kind:'retail',id,version:p?.version??0,product_kind:kind.value,label:n.value.trim(),rate_bps:Math.round(Number(r.value)*100),days:Number(days.value),min_minor:readMoney(min),max_minor:readMoney(max),active:active.value==='1'}));
+   }
+   box.append(node('h2','Вклады и кредиты','admin-section-title'));retail(null);for(const p of d.retail||[])retail(p);
+   function shop(p){
+    const f=adminForm(box,p?p.label:'Добавить товар','Цена и наличие для новых покупок. История продаж не меняется.');
+    const n=adminField(f,'Название',p?.label||'',{maxLength:100}),price=money(f,'Цена, VLR',p?.price_minor??'100'),stock=adminField(f,'Количество',p?.stock??0,{type:'number',min:0,max:1000000000,step:1});const id=p?.id||crypto.randomUUID();
+    submit(f,()=>({kind:'shop',id,version:p?.version??0,label:n.value.trim(),price_minor:readMoney(price),stock:Number(stock.value)}));
+   }
+   box.append(node('h2','Магазин','admin-section-title'));shop(null);for(const p of d.shop||[])shop(p);
+   if(d.protection){const p=d.protection;box.append(node('h2','Защита покупок','admin-section-title'));const f=adminForm(box,'Условия защиты','Изменения применяются к новым договорам защиты.');
+    const premium=rate(f,'Стоимость, %',p.premium_bps,.01),coverage=rate(f,'Покрытие, %',p.coverage_bps,.01),cap=money(f,'Максимальное покрытие, VLR',p.cap_minor),days=adminField(f,'Срок, дней',p.days,{type:'number',min:1,max:365,step:1});
+    submit(f,()=>({kind:'protection',version:p.version,premium_bps:Math.round(Number(premium.value)*100),coverage_bps:Math.round(Number(coverage.value)*100),cap_minor:readMoney(cap),days:Number(days.value)}));
+   }
+   box.append(node('h2','Валютная биржа','admin-section-title'));for(const p of d.markets||[]){
+    const f=adminForm(box,code(p.base)+' / '+code(p.quote),'Приостановка запрещает новые заявки. Существующие заявки и их средства не удаляются.');const active=adminField(f,'Доступность',String(p.active),{options:stateOptions});
+    submit(f,()=>({kind:'market',id:p.id,expected_active:p.active===1,active:active.value==='1'}));
+   }
+   if(d.bank_tariff){const p=d.bank_tariff;box.append(node('h2','Регистрация банков','admin-section-title'));const f=adminForm(box,'Тариф регистрации','Для новых заявок; прежние заявки сохраняют зафиксированные условия.');
+    const fee=money(f,'Комиссия, VLR',p.fee_minor),capital=money(f,'Капитал, VLR',p.capital_minor),collateral=money(f,'Обеспечение, VLR',p.collateral_minor);
+    submit(f,()=>({kind:'bank_tariff',version:p.version,fee_minor:readMoney(fee),capital_minor:readMoney(capital),collateral_minor:readMoney(collateral)}));
+   }
   }else if(adminSection==='finance'){
+   box.append(adminButton('Управление продуктами и тарифами',()=>{adminSection='catalog';load('admin')},'primary admin-save'));
    adminKpis(box,[['Переводы',d.transfers],['Межбанковские переводы',d.rtgs],['Платежи',d.payments],['Карты',d.cards]]);
    box.append(node('h2','Средства на счетах по валютам','admin-section-title'));
    const balances=node('div',null,'admin-currency-list');
@@ -274,7 +311,7 @@
    }else adminMetricList(box,'Обновления базы данных',[['Версия структуры',d.version],['Применено обновлений',d.applied],['Неуспешные обновления',d.failed]]);
   }else if(adminSection==='audit'){
    box.append(node('p','Записей: '+countValue(d.total),'muted'));const list=node('div',null,'admin-list');
-   for(const e of d.items||[])list.append(row(adminLabels[e.action]||auditNames[e.action]||e.action,(e.target_kind==='bank'?'Банк: ':'@')+e.username+' · '+date(e.created_at)+' · ID администратора '+e.actor+(e.fields?.reason||e.fields?.request?.reason?' · Причина: '+(e.fields.reason||e.fields.request.reason):'')));
+   for(const e of d.items||[])list.append(row(adminLabels[e.action]||auditNames[e.action]||e.action,(e.target_kind==='bank'?'Банк: ':e.target_kind==='system'?'':'@')+e.username+' · '+date(e.created_at)+' · ID администратора '+e.actor+(e.fields?.reason||e.fields?.request?.reason?' · Причина: '+(e.fields.reason||e.fields.request.reason):'')));
    if(!d.items?.length)list.append(node('p','Журнал пуст.','admin-note'));box.append(list);adminPager(box,auditPage,d.total||0,d.size||20,p=>{auditPage=p;load('admin')});
   }
   $('freshness').textContent=d.as_of?'Обновлено: '+date(d.as_of):'';
