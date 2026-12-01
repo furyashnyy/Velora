@@ -115,11 +115,13 @@
 <div class="vx-home">
   <div class="vx-profile"><button class="vx-profile-user" type="button" data-go="profile"><span class="vx-avatar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-2a7 7 0 0 1 14 0v2"/></svg></span><strong id="home-who"></strong></button><button type="button" class="vx-profile-link" data-go="notifications" aria-label="Уведомления"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12h4"/></svg></button></div>
   <div class="vx-hero">
+    <div class="vx-balance-rail" id="home-balance-rail" tabindex="0" aria-label="Валютные счета"><div class="vx-balance-slide" id="home-primary-balance">
     <p class="vx-eyebrow">Личный профиль · Все счета</p>
-    <div class="vx-amount"><span id="balance">—</span><i>VLR</i></div>
+    <div class="vx-amount"><span id="balance">—</span><i id="home-primary-currency">VLR</i></div>
     <p class="vx-reserved" id="reserved-balance" hidden></p>
     <button class="vx-pill" type="button" data-go="details">Счета</button>
-    <div class="vx-dots" aria-hidden="true"><i></i><i class="on"></i><i></i></div>
+    </div></div>
+    <div class="vx-dots" id="home-balance-dots" aria-label="Выбор валютного счёта" hidden></div>
   </div>
 
     <label class="vx-search">
@@ -177,14 +179,13 @@
 <section data-panel="business" hidden><div class="surface panel network-entry"><div><h2>Рабочие контракты</h2><p class="muted">Публикация оплачиваемых заданий</p></div><button class="soft" data-go="jobs">Открыть</button></div><div class="surface panel network-entry"><div><h2>Приём платежей</h2><p class="muted">Торговые точки, терминалы и счета</p></div><button class="soft" data-go="network">Открыть</button></div><div class="surface panel"><div class="section-head"><h2>Мои компании</h2><button class="text-btn" data-go="bank-applications">Свой банк →</button></div><div id="company-list"></div><form id="company-move-form" hidden><label>Компания<select id="move-company"></select></label><label>Операция<select id="move-direction"><option value="contribution">Внести личные средства</option><option value="payment">Выплатить со счёта компании</option></select></label><label id="move-recipient-label" hidden>Внутренний ID счёта получателя<input id="move-recipient" placeholder="UUID"></label><label>Сумма VLR<input id="move-amount" inputmode="decimal" required></label><button class="primary" id="move-submit">Проверить перевод</button></form><p class="message" id="move-message" role="status"></p><div id="company-movements"></div></div><div class="surface panel"><h2>Учредить компанию</h2><p class="muted">Сбор перечисляется в виртуальное казначейство, капитал остаётся на отдельном счёте компании. После учреждения доступны взносы и выплаты с отдельного счёта.</p><div id="tariff" class="tariff"></div><form id="company-form"><label>Название вымышленной компании<input id="company-name" required minlength="3" maxlength="64" placeholder="Luma Studio"></label><button class="primary" id="company-review" disabled>Проверить условия</button></form><div id="company-confirm" hidden><p id="company-summary"></p><button class="primary" id="company-send">Учредить и оплатить</button><button class="soft" id="company-cancel">Отмена</button></div><p class="message" id="company-message" role="status" aria-live="polite"></p></div></section><section data-panel="cards" hidden>
 <div class="vx-cards">
   <div class="vx-cards-head">
-    <p class="vx-eyebrow">Velora Cards</p>
-    <h2>Виртуальные карты</h2>
-    <p class="muted">Одноразовые номера для покупок внутри симуляции — без привязки к настоящим счетам.</p>
+    <h2>Карты</h2>
+    <p class="muted">Управляйте виртуальными картами</p>
   </div>
   <div id="card-list" class="card-grid vx-card-list"></div>
   <p class="message" id="card-message" role="status"></p>
-  <p class="vx-cards-copy">Возьмите траты под контроль: выпускайте, замораживайте и закрывайте карты в пару нажатий.</p>
-  <button class="vx-pill vx-pill-wide" id="card-new-open" type="button">Добавить виртуальную карту</button>
+  
+  <button class="vx-pill vx-pill-wide" id="card-new-open" type="button">Добавить карту</button>
 </div>
 </section><section data-panel="card-new" hidden><div class="surface panel"><div class="section-head"><h2>Новая виртуальная карта</h2><button class="text-btn" id="card-new-cancel" type="button">Отмена</button></div><form id="card-form"><p class="muted">Выберите дизайн, платёжную систему и валюту. Платёжная система определяет доступные валюты.</p><label>Дизайн<select id="card-design"><option value="azure">Lime · Cash Card</option><option value="midnight">Midnight · графит</option><option value="lilac">Gold · золото</option></select></label><label>Платёжная система<select id="card-network"><option value="velora">Velora Pay</option><option value="nova">Nova Rail</option><option value="elion">Elion Link</option></select></label><label>Валюта<select id="card-currency"></select></label><div class="card-preview azure" id="card-preview"><b>velora.</b><span>VIRTUAL · SIMULATION</span><strong>SIMCARD</strong><small>НЕ НАСТОЯЩИЕ ДЕНЬГИ</small></div><p class="muted" id="card-network-note"></p><button class="primary" id="issue-card" type="submit">Выпустить карту</button></form><p class="message" id="card-new-message" role="status"></p></div></section><section data-panel="card-detail" hidden>
 <div class="vx-detail">

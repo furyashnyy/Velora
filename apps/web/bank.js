@@ -64,6 +64,55 @@ filterSection('catalog-search','.network-entry','[data-panel="catalog"]');
 const filterInbox=filterSection('inbox-search','.inbox-item','#inbox-items');
 new MutationObserver(filterInbox).observe($('inbox-items'),{childList:true});
 
+
+/* Home currency rail: only real accounts from the authenticated /me response. */
+const homeRail=$('home-balance-rail'),homeDots=$('home-balance-dots');
+let homeWallets=[],homeSelected=null,homeSignature='';
+function homeCurrency(a){return (a.currency||'SIM:VLR').replace(/^SIM:/,'');}
+function updateHomeDots(){
+  const slides=[...homeRail.children];
+  if(!slides.length)return;
+  const left=homeRail.getBoundingClientRect().left;
+  const nearest=slides.reduce((best,s)=>Math.abs(s.getBoundingClientRect().left-left)<Math.abs(best.getBoundingClientRect().left-left)?s:best,slides[0]);
+  homeSelected=nearest.dataset.accountId||null;
+  [...homeDots.children].forEach((b,i)=>{const on=slides[i]===nearest;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
+}
+homeRail.addEventListener('scroll',updateHomeDots,{passive:true});
+function renderHomeWallets(accounts,primary){
+  const next=primary?[primary,...accounts.filter(a=>a.id!==primary.id&&a.bank==='velora')]:[];
+  const sig=JSON.stringify(next.map(a=>[a.id,a.currency,String(a.balance_minor),String(a.reserved_minor||0),String(a.fx_reserved_minor||0)]))+'|'+(window.VeloraI18n?.lang()||'');
+  $('home-primary-currency').textContent=primary?homeCurrency(primary):'';
+  $('home-primary-balance').dataset.accountId=primary?.id||'';
+  if(sig===homeSignature)return;
+  const previous=homeSelected;
+  homeSignature=sig;homeWallets=next;
+  [...homeRail.children].slice(1).forEach(n=>n.remove());
+  homeDots.replaceChildren();
+  for(const a of next.slice(1)){
+    const slide=document.createElement('div');slide.className='vx-balance-slide';slide.dataset.accountId=a.id;
+    const label=document.createElement('p');label.className='vx-eyebrow';label.textContent='Валютный счёт';
+    const amount=document.createElement('div');amount.className='vx-amount';
+    const value=document.createElement('span');value.textContent=money(a.balance_minor);
+    const currency=document.createElement('i');currency.textContent=homeCurrency(a);amount.append(value,currency);
+    const reserve=document.createElement('p');reserve.className='vx-reserved';
+    const reserved=BigInt(a.reserved_minor||'0')+BigInt(a.fx_reserved_minor||'0');
+    reserve.hidden=reserved===0n;reserve.textContent='В резерве '+money(reserved)+' '+homeCurrency(a);
+    const action=document.createElement('button');action.type='button';action.className='vx-pill';action.textContent='Счета';action.addEventListener('click',()=>show('fx'));
+    slide.append(label,amount,reserve,action);homeRail.append(slide);
+  }
+  for(const [index,a] of next.entries()){
+    const b=document.createElement('button');b.type='button';b.setAttribute('aria-label',homeCurrency(a));b.setAttribute('aria-pressed','false');
+    b.addEventListener('click',()=>{homeRail.scrollTo({left:homeRail.children[index].offsetLeft-homeRail.children[0].offsetLeft,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});});
+    homeDots.append(b);
+  }
+  homeDots.hidden=next.length<2;
+  const target=next.findIndex(a=>a.id===previous);
+  homeSelected=next[Math.max(0,target)]?.id||null;
+  homeRail.scrollLeft=homeRail.children[Math.max(0,target)]?.offsetLeft-homeRail.children[0].offsetLeft||0;
+  updateHomeDots();
+}
+function resetHomeWallets(){homeSignature='';homeSelected=null;homeWallets=[];renderHomeWallets([],null);}
+
 async function refresh(opts={}){
   const current=epoch, sk=$('home-loading'), er=$('home-error');
   if(sk&&!opts.quiet&&!$('recent').children.length)sk.hidden=false;
@@ -77,14 +126,14 @@ async function refresh(opts={}){
     msg('status',err(e),true);
   }
   const task=(request,render,primary=false)=>Promise.resolve(request).then(value=>{if(active())render(value)}).catch(e=>failed(e,primary));
-  const balance=task(opts.me||api('/me'),m=>{if(typeof syncPlanningAccounts==='function')syncPlanningAccounts(m.accounts);if(typeof syncReportAccounts==='function')syncReportAccounts(m.accounts);account=m.accounts.find(a=>a.bank==='velora'&&(!a.currency||a.currency==='SIM:VLR'))||m.accounts[0];$('who').textContent=m.username;if($('home-who'))$('home-who').textContent=m.username;$('account-id').textContent=account?.id||'—';const balEl=$('balance');if(!account){balEl.textContent='—';delete balEl.dataset.minor;$('reserved-balance').hidden=true;return;}const nextMinor=BigInt(account.balance_minor);if(balEl.dataset.minor!==String(nextMinor)){animateBalance(balEl,balEl.dataset.minor?BigInt(balEl.dataset.minor):nextMinor,nextMinor);balEl.dataset.minor=String(nextMinor);}const reserved=BigInt(account.reserved_minor||'0')+BigInt(account.fx_reserved_minor||'0');$('reserved-balance').hidden=reserved===0n;$('reserved-balance').textContent='В резерве '+money(reserved)+' VLR';},true);
+  const balance=task(opts.me||api('/me'),m=>{if(typeof syncPlanningAccounts==='function')syncPlanningAccounts(m.accounts);if(typeof syncReportAccounts==='function')syncReportAccounts(m.accounts);account=m.accounts.find(a=>a.bank==='velora'&&(!a.currency||a.currency==='SIM:VLR'))||m.accounts[0];renderHomeWallets(m.accounts,account);$('who').textContent=m.username;if($('home-who'))$('home-who').textContent=m.username;$('account-id').textContent=account?.id||'—';const balEl=$('balance');if(!account){balEl.textContent='—';delete balEl.dataset.minor;$('reserved-balance').hidden=true;return;}const nextMinor=BigInt(account.balance_minor);if(balEl.dataset.minor!==String(nextMinor)){animateBalance(balEl,balEl.dataset.minor?BigInt(balEl.dataset.minor):nextMinor,nextMinor);balEl.dataset.minor=String(nextMinor);}const reserved=BigInt(account.reserved_minor||'0')+BigInt(account.fx_reserved_minor||'0');$('reserved-balance').hidden=reserved===0n;$('reserved-balance').textContent='В резерве '+money(reserved)+' '+homeCurrency(account);},true);
   const recent=task(api('/history'),h=>{historyItems=h.items;filterHistory();renderFullHistory();},true).finally(()=>{if(active()){if(sk)sk.hidden=true;$('recent').setAttribute('aria-busy','false')}});
   const catalog=task(api('/catalog'),c=>{$('currencies').replaceChildren();c.currencies.forEach(x=>row($('currencies'),x.name,'Виртуальная валюта',x.code));$('institutions').replaceChildren();c.institutions.forEach(x=>row($('institutions'),x.name,({central_bank:'Центральный банк',commercial_bank:'Коммерческий банк',treasury:'Казначейство'})[x.kind],x.currency));});
   const companies=task(Promise.all([api('/companies'),api('/companies/quote')]),([co,q])=>{renderCompanies(co.items,q);if(typeof syncCompanies==='function')syncCompanies(co.items);});
   await Promise.all([balance,recent,catalog,companies]);
   if(active()){if(er)er.hidden=!homeFailed;if(typeof refreshInboxBadge==='function')refreshInboxBadge();}
 }
-function reset(){clearSession();configureSecurity(false);delete $('balance').dataset.minor;$('balance').textContent='—';$('who').textContent='';if($('home-who'))$('home-who').textContent='';$('account-id').textContent='';$('reserved-balance').hidden=true;for(const id of ['recent','history','currencies','institutions'])$(id).replaceChildren();if(typeof resetMfa==='function')resetMfa();if(typeof resetDeletion==='function')resetDeletion();if(typeof resetWorkspace==='function')resetWorkspace();if(typeof resetPlanning==='function')resetPlanning();if(typeof resetReports==='function')resetReports();if(typeof resetExtensions==='function')resetExtensions();if(typeof resetAtm==='function')resetAtm();if(typeof resetAccess==='function')resetAccess();if(typeof resetEngagement==='function')resetEngagement();if(typeof resetInvestments==='function')resetInvestments();if(typeof resetSupport==='function')resetSupport();if(typeof resetManagement==='function')resetManagement();if(typeof resetMonetary==='function')resetMonetary();if(typeof resetEconomy==='function')resetEconomy();if(typeof resetFx==='function')resetFx();if(typeof resetRegulation==='function')resetRegulation();if(typeof resetNetwork==='function')resetNetwork();if(typeof resetProducts==='function')resetProducts();epoch++;token='';account=null;pending=null;busy=false;quote=null;formation=null;historyItems=[];contactsEpoch=-1;contactsLoaded=0;historyFilter='all';for(const id of ['home-contacts','payment-contacts','history-summary'])$(id).replaceChildren();for(const id of ['history-search','payments-search','catalog-search','inbox-search'])$(id).value='';document.querySelectorAll('[data-history-filter]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.historyFilter==='all')));$('search').value='';$('company-form').reset();$('company-form').hidden=false;$('company-confirm').hidden=true;$('company-review').disabled=true;$('company-send').disabled=false;$('company-cancel').disabled=false;msg('company-message');$('dashboard').hidden=true;$('auth').hidden=MINI_BANK;$('password').value='';$('login-mfa').value='';$('transfer-form').reset();$('review').disabled=false;$('confirm-box').hidden=true;$('transfer-form').hidden=false;$('cancel').disabled=false;$('send').disabled=false;msg('transfer-message');msg('status');registering=false;if(typeof authOpen==='function'){authOpen('welcome');authApplyLang();}if(typeof afterLogout==='function')afterLogout();if(MINI_BANK)miniGate('Сессия банка завершена. Вернитесь в Velora для входа.');}
+function reset(){resetHomeWallets();clearSession();configureSecurity(false);delete $('balance').dataset.minor;$('balance').textContent='—';$('who').textContent='';if($('home-who'))$('home-who').textContent='';$('account-id').textContent='';$('reserved-balance').hidden=true;for(const id of ['recent','history','currencies','institutions'])$(id).replaceChildren();if(typeof resetMfa==='function')resetMfa();if(typeof resetDeletion==='function')resetDeletion();if(typeof resetWorkspace==='function')resetWorkspace();if(typeof resetPlanning==='function')resetPlanning();if(typeof resetReports==='function')resetReports();if(typeof resetExtensions==='function')resetExtensions();if(typeof resetAtm==='function')resetAtm();if(typeof resetAccess==='function')resetAccess();if(typeof resetEngagement==='function')resetEngagement();if(typeof resetInvestments==='function')resetInvestments();if(typeof resetSupport==='function')resetSupport();if(typeof resetManagement==='function')resetManagement();if(typeof resetMonetary==='function')resetMonetary();if(typeof resetEconomy==='function')resetEconomy();if(typeof resetFx==='function')resetFx();if(typeof resetRegulation==='function')resetRegulation();if(typeof resetNetwork==='function')resetNetwork();if(typeof resetProducts==='function')resetProducts();epoch++;token='';account=null;pending=null;busy=false;quote=null;formation=null;historyItems=[];contactsEpoch=-1;contactsLoaded=0;historyFilter='all';for(const id of ['home-contacts','payment-contacts','history-summary'])$(id).replaceChildren();for(const id of ['history-search','payments-search','catalog-search','inbox-search'])$(id).value='';document.querySelectorAll('[data-history-filter]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.historyFilter==='all')));$('search').value='';$('company-form').reset();$('company-form').hidden=false;$('company-confirm').hidden=true;$('company-review').disabled=true;$('company-send').disabled=false;$('company-cancel').disabled=false;msg('company-message');$('dashboard').hidden=true;$('auth').hidden=MINI_BANK;$('password').value='';$('login-mfa').value='';$('transfer-form').reset();$('review').disabled=false;$('confirm-box').hidden=true;$('transfer-form').hidden=false;$('cancel').disabled=false;$('send').disabled=false;msg('transfer-message');msg('status');registering=false;if(typeof authOpen==='function'){authOpen('welcome');authApplyLang();}if(typeof afterLogout==='function')afterLogout();if(MINI_BANK)miniGate('Сессия банка завершена. Вернитесь в Velora для входа.');}
 let authScreen='welcome',authEmail='',authPassword='',authLang='ru';try{authLang=localStorage.getItem('velora-lang')||'ru'}catch{}
 if(!['en','ru'].includes(authLang))authLang='ru';
 const AUTH_I18N={

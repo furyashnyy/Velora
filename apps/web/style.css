@@ -1287,3 +1287,50 @@ body.mini-bank>#mfa-recovery-screen:not([hidden]){display:grid;max-width:440px;m
   body.bank .vx-action-ic{width:42px;height:42px}
   body.bank .vx-sheet{padding-inline:12px}
 }
+
+/* Mobile home: one focal balance, quiet secondary surfaces, no duplicated root tabs. */
+.vx-hero{padding:0 0 10px}
+.vx-balance-rail{display:flex;position:relative;width:100%;min-width:0;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;align-items:stretch}
+.vx-balance-rail::-webkit-scrollbar{display:none}
+.vx-balance-slide{flex:0 0 100%;min-width:0;scroll-snap-align:start;scroll-snap-stop:always;padding:16px 16px 7px;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:180px}
+.vx-balance-slide .vx-eyebrow{margin-top:0}
+.vx-balance-slide .vx-pill{margin-top:14px}
+.vx-dots{position:relative;z-index:1;margin:0 auto;gap:0;min-height:20px;align-items:center}
+.vx-dots button{display:grid;place-items:center;min-width:24px;width:24px;height:24px;padding:0;background:transparent;border:0}
+.vx-dots button::after{content:"";width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.42)}
+.vx-dots button.on::after{width:7px;height:7px;background:#fff}
+.vx-dots[hidden]{display:none}
+.vx-actions,body.dark .vx-actions{background:transparent;padding:4px 0}
+.vx-action{color:var(--text);font-weight:550}
+.vx-action-ic{background:var(--surface);color:var(--text);box-shadow:none}
+body.dark .vx-action-ic{background:#242730;color:#f5f6fa}
+.vx-action:hover .vx-action-ic{background:var(--field)}
+.vx-sheet,body.dark .vx-sheet{background:var(--surface);border:0;color:var(--text)}
+.vx-sheet-head h2{color:var(--text);font-size:16px;letter-spacing:-.02em;font-weight:650}
+.vx-sheet .row{border-color:var(--line)}
+.vx-sheet .row strong{color:var(--text)}
+.vx-sheet .row small,.vx-sheet .empty{color:var(--muted)}
+.vx-sheet .row-symbol{background:var(--field);color:var(--text)}
+.vx-sheet .positive{color:var(--positive)}
+.vx-products,body.dark .vx-products{background:transparent;border:0;padding:4px 0}
+.vx-products .vx-grid{margin-top:12px}
+.vx-product,body.dark .vx-product{background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:16px}
+.vx-product small{color:var(--muted)}
+.vx-product>.icon{color:var(--text)}
+.vx-prod-art{box-shadow:none}
+.vx-cards{margin-inline:auto;padding:20px 16px;background:#101217;border:1px solid #252831}
+.vx-cards-head h2{font-size:30px;letter-spacing:-.045em}
+.vx-cards-head .muted{color:#a7aab4}
+.vx-cards .vx-pill-wide{margin-top:16px}
+@media(max-width:700px){
+  body.bank[data-view="overview"] #subnav{display:none}
+  body.bank[data-view="overview"] .layout{padding-top:12px}
+  body.bank[data-view="overview"] .vx-home{gap:16px}
+  body.bank .vx-balance-slide{min-height:172px;padding:16px 12px 8px}
+  body.bank .vx-actions{padding:0;gap:5px}
+  body.bank .vx-action-ic{width:48px;height:48px}
+  body.bank .vx-products{padding-inline:0}
+  body.bank .vx-cards{border-radius:20px}
+  body.bank .vx-cards-head h2{font-size:28px}
+}
+@media(max-width:360px){body.bank .vx-action-ic{width:44px;height:44px}}
