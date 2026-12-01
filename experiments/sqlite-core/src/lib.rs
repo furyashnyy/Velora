@@ -60,22 +60,26 @@ async fn licensed(tx: &mut Transaction<'_,Sqlite>) -> Result<()> {
 /// Caller must supply a real Argon2id password hash and a random, hashed session token.
 /// HTTP authentication, throttling and MFA are still part of the unported server.
 pub async fn register(pool: &SqlitePool, username: &str, password_hash: &str, token_hash: &[u8]) -> Result<Registration> {
-    if !(3..=32).contains(&username.len()) || !username.bytes().all(|b|b.is_ascii_lowercase()||b.is_ascii_digit()||b==b'_') || !password_hash.starts_with("$argon2id$") || password_hash.len()>256 || token_hash.len()!=32 {return Err(Error::Invalid);}
     let mut tx=writer(pool).await?;
-    licensed(&mut tx).await?;
-    let exists:i64=sqlx::query_scalar("SELECT count(*) FROM users WHERE username=?").bind(username).fetch_one(&mut *tx).await?;
+    let reg=register_in_tx(&mut tx,username,password_hash,token_hash).await?;
+    tx.commit().await?;
+    Ok(reg)
+}
+pub(crate) async fn register_in_tx(tx:&mut Transaction<'_,Sqlite>,username:&str,password_hash:&str,token_hash:&[u8])->Result<Registration>{
+    if !(3..=32).contains(&username.len()) || !username.bytes().all(|b|b.is_ascii_lowercase()||b.is_ascii_digit()||b==b'_') || !password_hash.starts_with("$argon2id$") || password_hash.len()>256 || token_hash.len()!=32 {return Err(Error::Invalid);}
+    licensed(tx).await?;
+    let exists:i64=sqlx::query_scalar("SELECT count(*) FROM users WHERE username=?").bind(username).fetch_one(&mut **tx).await?;
     if exists!=0 {return Err(Error::UsernameUnavailable);}
-    let amount:i64=sqlx::query_scalar("SELECT value FROM settings WHERE key='starter_grant_minor'").fetch_one(&mut *tx).await?;
-    let funds:i64=sqlx::query_scalar("SELECT balance FROM account_balances WHERE id=?").bind(FUND).fetch_one(&mut *tx).await?;
+    let amount:i64=sqlx::query_scalar("SELECT value FROM settings WHERE key='starter_grant_minor'").fetch_one(&mut **tx).await?;
+    let funds:i64=sqlx::query_scalar("SELECT balance FROM account_balances WHERE id=?").bind(FUND).fetch_one(&mut **tx).await?;
     if funds<amount {return Err(Error::InsufficientFunds);}
     let u=id(); let a=id(); let j=id();
-    sqlx::query("INSERT INTO users(id,username,password_hash) VALUES(?,?,?)").bind(&u).bind(username).bind(password_hash).execute(&mut *tx).await?;
-    sqlx::query("INSERT INTO accounts(id,book,currency,owner_id,kind) VALUES(?,'velora','SIM:VLR',?,'deposit')").bind(&a).bind(&u).execute(&mut *tx).await?;
-    sqlx::query("INSERT INTO ledger_pairs(id,book,currency,event_type,correlation,actor,debit,credit,amount) VALUES(?,'velora','SIM:VLR','grant',?,?,?,?,?)").bind(&j).bind(&j).bind(&u).bind(FUND).bind(&a).bind(amount).execute(&mut *tx).await?;
-    sqlx::query("INSERT INTO grants VALUES(?,?)").bind(&u).bind(&j).execute(&mut *tx).await?;
-    sqlx::query("INSERT INTO outbox(id,event_type,payload) VALUES(?,'grant',json_object('user_id',?,'journal_id',?))").bind(&j).bind(&u).bind(&j).execute(&mut *tx).await?;
-    sqlx::query("INSERT INTO sessions VALUES(?,?,unixepoch()+3600)").bind(token_hash).bind(&u).execute(&mut *tx).await?;
-    tx.commit().await?;
+    sqlx::query("INSERT INTO users(id,username,password_hash) VALUES(?,?,?)").bind(&u).bind(username).bind(password_hash).execute(&mut **tx).await?;
+    sqlx::query("INSERT INTO accounts(id,book,currency,owner_id,kind) VALUES(?,'velora','SIM:VLR',?,'deposit')").bind(&a).bind(&u).execute(&mut **tx).await?;
+    sqlx::query("INSERT INTO ledger_pairs(id,book,currency,event_type,correlation,actor,debit,credit,amount) VALUES(?,'velora','SIM:VLR','grant',?,?,?,?,?)").bind(&j).bind(&j).bind(&u).bind(FUND).bind(&a).bind(amount).execute(&mut **tx).await?;
+    sqlx::query("INSERT INTO grants VALUES(?,?)").bind(&u).bind(&j).execute(&mut **tx).await?;
+    sqlx::query("INSERT INTO outbox(id,event_type,payload) VALUES(?,'grant',json_object('user_id',?,'journal_id',?))").bind(&j).bind(&u).bind(&j).execute(&mut **tx).await?;
+    sqlx::query("INSERT INTO sessions VALUES(?,?,unixepoch()+?)").bind(token_hash).bind(&u).bind(auth::web_session_ttl()).execute(&mut **tx).await?;
     Ok(Registration{user_id:u,account_id:a})
 }
 pub async fn transfer(pool: &SqlitePool, token_hash: &[u8], key: Uuid, from: Uuid, to: Uuid, amount: i64) -> Result<Transfer> {
