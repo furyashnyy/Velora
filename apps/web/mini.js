@@ -144,8 +144,9 @@
    if(s.email_verified!==false)throw Error('invalid_response');
    gateEmail=s.email||'';
    $('email-gate').hidden=false;$('entry').hidden=true;$('signed').hidden=true;$('navigation').hidden=true;document.body.classList.add('entry-mode');
-   $('gate-email').value=gateEmail;$('gate-email-step').hidden=false;$('gate-code-step').hidden=true;$('gate-code').value='';
+   $('gate-email').value=gateEmail;$('gate-email-step').hidden=false;$('gate-code-step').hidden=!(Number.isSafeInteger(s.challenge_expires_in)&&s.challenge_expires_in>0);$('gate-code').value='';
    $('gate-status').textContent=gateEmail?'Адрес '+gateEmail+' ещё не подтверждён.':'Привяжите почту к аккаунту Velora.';
+   if(!$('gate-code-step').hidden)$('gate-status').textContent+=' Введите полученный код или повторите отправку.';
    return false;
   }catch(e){throw e;}
  }
