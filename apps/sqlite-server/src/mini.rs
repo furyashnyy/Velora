@@ -51,7 +51,7 @@ pub(crate) async fn bank_page(State(app):State<App>)->Api<Html<String>>{
     enabled(&app)?;
     if !full_bank_enabled(){return Err(ApiError(StatusCode::SERVICE_UNAVAILABLE,"mini_bank_disabled"));}
     let html=bank_html(&app).replace("<body class=\"bank\">","<body class=\"bank mini-bank\">")
-      .replace("<script defer src=\"/assets/i18n.js\">","<script defer src=\"https://telegram.org/js/telegram-web-app.js\"></script><script defer src=\"/assets/i18n.js\">")
+      .replace("<script defer src=\"/assets/i18n.js\">","<script defer src=\"https://telegram.org/js/telegram-web-app.js\"></script><script defer src=\"/assets/mini-storage.js\"></script><script defer src=\"/assets/i18n.js\">")
       .replace("<section id=\"auth\" class=\"auth rev-auth\">","<section id=\"auth\" class=\"auth rev-auth\" hidden inert>")
       .replace("<main><div id=\"dashboard\"","<section id=\"mini-bank-gate\" class=\"mini-bank-gate\" hidden><h1>Velora</h1><p id=\"mini-bank-message\" role=\"status\"></p><form id=\"mini-bank-proof\" hidden><label>Код двухфакторной защиты<input id=\"mini-bank-code\" autocomplete=\"one-time-code\" maxlength=\"32\" required></label><button class=\"primary\">Продолжить</button></form><a class=\"soft\" href=\"/mini?view=read\">Вернуться в Velora</a></section><main><div id=\"dashboard\"")
       .replace("<div class=\"vx-profile\">","<div class=\"vx-profile\"><a id=\"mini-admin-link\" class=\"icon-btn\" href=\"/mini?view=admin\" hidden aria-label=\"Администрирование\"><svg viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" aria-hidden=\"true\"><path d=\"M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6zM9 12l2 2 4-4\"/></svg></a>");
@@ -63,6 +63,7 @@ pub(crate) async fn bank_session(State(app):State<App>,h:HeaderMap,Json(b):Json<
     let bot=telegram::bot_token().ok_or_else(unauthorized)?;
     Ok(Json(core::telegram::bank_session(&app.db,bearer(&h)?,&b.init_data,&bot,app.mfa_key.as_ref(),b.code.as_deref(),b.bank_token.as_deref()).await?))
 }
+pub(crate) async fn storage_js()->impl IntoResponse{([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/mini-storage.js"))}
 pub(crate) async fn js()->impl IntoResponse{([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/mini.js"))}
 pub(crate) async fn css()->impl IntoResponse{([(header::CONTENT_TYPE,"text/css; charset=utf-8")],include_str!("../../web/mini.css"))}
 pub(crate) async fn exchange(State(app):State<App>,Json(b):Json<Init>)->Api<Json<Value>> {
