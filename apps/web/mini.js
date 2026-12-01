@@ -4,7 +4,7 @@
  let token=null,deadline=0,expiry=null,view='home',generation=0,busy=false,recovering=false,adminSection='overview';
  let initData=tg?.initData||'';
  if(!initData){try{initData=JSON.parse(sessionStorage.getItem('velora.mini.handoff')||'null')?.init_data||''}catch{}}
- let telegramId='';try{const id=JSON.parse(new URLSearchParams(initData).get('user')||'null')?.id??tg?.initDataUnsafe?.user?.id;if(Number.isSafeInteger(id)&&id>0)telegramId=String(id);}catch{}
+ let telegramId='';try{const id=JSON.parse(new URLSearchParams(initData).get('user')||'null')?.id;if(Number.isSafeInteger(id)&&id>0)telegramId=String(id);}catch{}
  const namespace=encodeURIComponent(telegramId);
  const STORE='velora.mini.session.'+namespace, SIGNED_OUT='velora.mini.signed-out.'+namespace;
  const requestedView=new URLSearchParams(location.search).get('view');
@@ -137,6 +137,12 @@
   await persist();lock(false);
  }
  let gateEmail='';
+ function gateStep(code){
+  $('gate-email-step').hidden=code;$('gate-code-step').hidden=!code;
+  $('gate-title').textContent=code?'Проверьте почту':'Подтвердите почту';
+  $('gate-copy').textContent=code?'Введите шестизначный код из письма.':'Почта нужна для восстановления доступа. Мы отправим шестизначный код.';
+ }
+ $('gate-edit').onclick=()=>{if(busy)return;gateStep(false);$('gate-status').textContent='';$('gate-code').value='';};
  async function ensureEmail(state){
   try{
    const s=state||await request('email');
@@ -144,7 +150,7 @@
    if(s.email_verified!==false)throw Error('invalid_response');
    gateEmail=s.email||'';
    $('email-gate').hidden=false;$('entry').hidden=true;$('signed').hidden=true;$('navigation').hidden=true;document.body.classList.add('entry-mode');
-   $('gate-email').value=gateEmail;$('gate-email-step').hidden=false;$('gate-code-step').hidden=!(Number.isSafeInteger(s.challenge_expires_in)&&s.challenge_expires_in>0);$('gate-code').value='';
+   $('gate-email').value=gateEmail;gateStep(Number.isSafeInteger(s.challenge_expires_in)&&s.challenge_expires_in>0);$('gate-code').value='';
    $('gate-status').textContent=gateEmail?'Адрес '+gateEmail+' ещё не подтверждён.':'Привяжите почту к аккаунту Velora.';
    if(!$('gate-code-step').hidden)$('gate-status').textContent+=' Введите полученный код или повторите отправку.';
    return false;
@@ -188,18 +194,18 @@
  $('gate-send').onclick=async()=>{
   const email=$('gate-email').value.trim().toLowerCase();
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){$('gate-status').textContent='Введите корректный email.';return;}
-  const b=$('gate-send');b.disabled=true;$('gate-status').textContent='Отправляем код…';
-  try{const d=await request('email',{email});gateEmail=d.email||email;$('gate-email').value=gateEmail;$('gate-code-step').hidden=false;if(d.email_sent!==true){$('gate-code-step').hidden=true;throw Error('smtp_unavailable');}$('gate-status').textContent='Код отправлен на '+gateEmail;$('gate-code').focus();}
+  const b=$('gate-send');if(b.disabled)return;b.disabled=true;$('gate-status').textContent='Отправляем код…';
+  try{const d=await request('email',{email});gateEmail=d.email||email;$('gate-email').value=gateEmail;if(d.email_sent!==true){gateStep(false);throw Error('smtp_unavailable');}gateStep(true);$('gate-code').value='';$('gate-status').textContent='Код отправлен на '+gateEmail;}
   catch(e){$('gate-status').textContent=say(e);}
   finally{b.disabled=false;}
  };
  $('gate-confirm').onclick=async()=>{
   const code=$('gate-code').value.trim();
   if(!/^\d{6}$/.test(code)){$('gate-status').textContent='Введите шестизначный код.';return;}
-  const b=$('gate-confirm');b.disabled=true;$('gate-status').textContent='Проверяем код…';
+  const b=$('gate-confirm');if(b.disabled)return;b.disabled=true;$('gate-edit').disabled=true;$('gate-status').textContent='Проверяем код…';
   try{await request('email/confirm',{email:gateEmail,code});$('email-gate').hidden=true;$('gate-status').textContent='';await enterHome();}
   catch(e){$('gate-status').textContent=say(e);}
-  finally{b.disabled=false;}
+  finally{b.disabled=false;$('gate-edit').disabled=false;}
  };
  $('gate-signout').onclick=()=>$('signout').click();
  $('register').onclick=async()=>{
@@ -220,6 +226,8 @@
  if($('full-bank'))$('full-bank').onclick=async()=>{if(!await openBank())$('message').textContent='Не удалось открыть полный банк. Проверьте доступ к хранилищу Telegram.';};
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&token&&Date.now()>=deadline)end(messages.unauthorized);});
  document.body.classList.add('entry-mode');
+ if(window.visualViewport){let raf=0;const update=()=>{if(raf)return;raf=requestAnimationFrame(()=>{raf=0;document.documentElement.style.setProperty('--mini-vh',Math.round(window.visualViewport.height)+'px');});};update();window.visualViewport.addEventListener('resize',update,{passive:true});}
+ document.addEventListener('visibilitychange',()=>document.body.classList.toggle('app-background',document.hidden));
  const pre=$('velora-preloader');
  let preTimer=null;
  const hidePre=()=>{clearTimeout(preTimer);preTimer=setTimeout(()=>{if(pre&&!pre.classList.contains('is-done'))pre.classList.add('is-done')},120);};

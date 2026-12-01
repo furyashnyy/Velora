@@ -27,7 +27,7 @@ $('invoice-form').onsubmit=e=>{e.preventDefault();run(async()=>{if(pending)retur
 $('invoice-retry').onclick=()=>run(sendInvoice);$('payment-refresh').onclick=()=>run(()=>loadPayment(current.id));$('history-refresh').onclick=()=>run(history);
 for(const [id,act] of [['capture','capture'],['cancel-payment','cancel']])$(id).onclick=()=>{if(!current||!confirm(act==='capture'?'Списать зарезервированные средства?':'Отменить платёж?'))return;run(async()=>{const p=current.id;await api('/device/payments/'+p+'/'+act,device,{});await loadPayment(p);await history();});};
 async function copy(s){await navigator.clipboard.writeText(s);message('Скопировано.');}
-$('copy-key').onclick=()=>run(()=>copy($('new-key').value));$('copy-payment').onclick=()=>run(()=>copy(current.id));
+$('copy-key').onclick=()=>run(()=>copy($('new-key').value));$('copy-payment').onclick=()=>run(()=>copy(current.id));$('copy-checkout-link').onclick=()=>run(()=>copy(new URL('/pay/'+current.id,location.origin).href));
 $('receipt').onclick=()=>run(async()=>{if(current?.status!=='captured')return;await loadPayment(current.id);if(current.status!=='captured')throw Error('Платёж больше не оплачен.');const el=$('print-receipt');el.textContent=['VELORA PAY','СИМУЛЯЦИЯ / НЕ НАСТОЯЩИЕ ДЕНЬГИ','НЕ ФИСКАЛЬНЫЙ ЧЕК','',$('merchant-name').textContent,$('terminal-name').textContent,current.description,money(current.amount_minor),'Статус: оплачено','ID: '+current.id,'Дата: '+new Date(current.changed_at).toISOString()].join('\n');el.hidden=false;try{window.print();}finally{el.hidden=true;el.textContent='';}});
 sync();
 (()=>{

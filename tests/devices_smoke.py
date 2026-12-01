@@ -26,7 +26,7 @@ def main():
     with ThreadPoolExecutor(2) as pool:
         v=list(pool.map(lambda _:ok('/device/payments',inv,ka,key),range(2)))
     assert v[0]['id']==v[1]['id'] and sorted(x['replayed'] for x in v)==[False,True]
-    pid=v[0]['id'];route='/device/payments/'+pid
+    pid=v[0]['id'];assert all(x['checkout_path']=='/pay/'+pid for x in v);route='/device/payments/'+pid
     assert req('/device/payments',{**inv,'amount_minor':'451'},ka,key)[0]==409
     assert req(route,token=kb)[0]==404 and not ok('/device/payments',token=kb)['items']
     assert req(route+'/capture',{},kb)[0]==404 and req(route+'/cancel',{},kb)[0]==404

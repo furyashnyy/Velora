@@ -1348,6 +1348,27 @@ Object.assign(D, {
     'Управление доступом к Mini App и связанными банковскими сессиями.':'Manage Mini App access and linked bank sessions.',
     'Разрешить доступ':'Allow access'
   });
+  Object.assign(D, {
+    'Мои карты':'My cards','Новая карта':'New card','Настройте карту':'Customize your card',
+    'Виртуальные карты · Только для симуляции':'Virtual cards · Simulation only',
+    'Выпустите виртуальную карту, чтобы начать.':'Issue a virtual card to get started.',
+    'Реквизиты карты':'Card details','Скрыть реквизиты':'Hide details',
+    'Информация о карте':'Card information','Выбор карты':'Choose a card','К картам':'Back to cards',
+    'Добавить карту':'Add card','Сервисы':'Services'
+  });
+  Object.assign(D, {'Получатели':'Recipients','Запросить деньги':'Request money','Сумма перевода':'Transfer amount','Счёт получателя':'Recipient account','Счёт Velora':'Velora account','Проверен счёт, не личность владельца.':'Account verified, not the identity of its owner.','Внутренние покупки Velora':'Velora purchases','Кассы и эквайринг':'Checkouts and acquiring','Шаблоны':'Templates'});
+  Object.assign(D, {'Мои шаблоны':'My templates','Запросы денег':'Money requests','Новый запрос':'New request','Найти счёт':'Find invoice','Новый перевод VLR':'New VLR transfer','Торговые точки':'Merchants','Новый терминал':'New terminal','К платежам':'Back to payments','Плательщик сам подтверждает перевод. Счета VLR Velora, срок запроса — 7 дней.':'The payer confirms the transfer. Velora VLR accounts only; requests expire in 7 days.','Введите внутренний ID счёта от продавца.':'Enter the invoice ID provided by the merchant.','Виртуальные единицы можно вернуть на счёт. Физической выдачи нет.':'Virtual units can be returned to the account. No physical cash is dispensed.'});
+  Object.assign(D, {'К истории':'Back to history','Движение средств':'Cash flow','Подробная аналитика':'Detailed analytics','Параметры отчёта':'Report settings','Дополнительные фильтры':'Additional filters','Доля поступлений в обороте':'Share of incoming funds in turnover','Личные финансы':'Personal finances'});
+  Object.assign(D, {'Масштаб графика отдельно для каждой валюты.':'Chart scale is separate for each currency.'});
+  Object.assign(D, {'К главной':'Back to home','Назад в профиль':'Back to profile','Основной счёт Velora':'Main Velora account','Пароль, двухфакторная защита и сессии':'Password, two-factor protection and sessions','Привязка аккаунта и Mini App':'Account linking and Mini App','Тема оформления':'Appearance','Тёмная':'Dark','Светлая':'Light','Приложение':'App','Бизнес и развитие':'Business and growth','Управление аккаунтом':'Account management','Заморозка на 7 дней':'7-day freeze','Копировать идентификатор счёта':'Copy account identifier','Лицензирование':'Licensing','Управление компаниями':'Manage companies'});
+  Object.assign(D, {'К уведомлениям':'Back to notifications','К обращениям':'Back to tickets','Поддержка':'Support','Оплата завершена.':'Payment complete.','Продавец ещё должен списать резерв.':'The merchant still needs to capture the authorization.','Ссылка на оплату':'Payment link'});
+  Object.assign(D, {'Сервисы':'Services','Финансы':'Finance','Экономика':'Economy','Банковская система':'Banking system','Валюты и учреждения':'Currencies and institutions','Ничего не найдено.':'No results.','Последняя совершённая сделка':'Last executed trade','Только исполненные сделки. Пропущенные часы не заполняются.':'Executed trades only. Missing hours are not filled.','Данные свечей · 1 час':'Candle data · 1 hour','Рост':'Up','Снижение':'Down','Портфель':'Portfolio','Открыть вклад или кредит':'Open savings or loan','Кешбэк за покупки':'Purchase cashback'});
+  Object.assign(D, {'Сразу (IOC)':'Immediate (IOC)','До отмены (GTC)':'Until cancelled (GTC)','IOC — сразу в пределах цены, остаток отменяется. GTC — лимитная заявка до отмены или исполнения.':'IOC executes within the price limit and cancels the rest. GTC remains until filled or cancelled.'});
+  Object.assign(D, {'Операции компании':'Company operations','Движение средств':'Cash flow','Поиск товаров':'Search products','Открытые':'Open','Мои':'Mine','Фильтр заданий':'Task filter','Дата расчёта':'Settlement date','Фонд исчерпан':'Fund exhausted','Доступно сегодня':'Available today'});
+  Object.assign(D, {'Товары':'Products','Доступный грант':'Available grant','Новая заявка':'New application','Новое распределение':'New distribution','Нет в наличии':'Out of stock'});
+  Object.assign(D, {'Управляйте покупками с виртуальными картами':'Take control with virtual cards','Выпустите карту для оплаты внутри Velora. Только виртуальные средства.':'Issue a card to pay within Velora. Virtual funds only.'});
+  Object.assign(D, {'Вернуться к продавцу':'Return to merchant'});
+  Object.assign(D, {'Проверьте почту':'Check your email','Введите шестизначный код из письма.':'Enter the six-digit code from your email.','Почта нужна для восстановления доступа. Мы отправим шестизначный код.':'Email is needed to recover access. We will send a six-digit code.','Изменить почту или отправить код снова':'Change email or resend code'});
   const ATTRS = ['placeholder', 'aria-label', 'title', 'alt'];
   const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'CODE', 'PRE']);
 

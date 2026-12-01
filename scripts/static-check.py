@@ -16,7 +16,7 @@ for suffix,parse in [('.py',lambda p:ast.parse(p.read_text(),filename=str(p))),(
     print(f'PASS: {len(candidates)} {suffix} syntax checks',flush=True)
 if not shutil.which('node'):sys.exit('NOT RUN: JS checks require Node; static suite incomplete')
 for p in files:
-    if p.suffix=='.js':subprocess.run(['node','--check',str(p)],check=True)
+    if p.suffix in {'.js','.mjs'}:subprocess.run(['node','--check',str(p)],check=True)
 print('PASS: JavaScript syntax',flush=True)
 try:import yaml
 except ImportError:sys.exit('NOT RUN: YAML checks require PyYAML; static suite incomplete')
@@ -52,6 +52,7 @@ active=yaml.safe_load((root/'compose.yaml').read_text())
 assert set(active['services'])=={'app'} and set(active['volumes'])=={'sqlite_data'}
 assert 'SQLITE_PATH' in active['services']['app']['environment'] and 'DATABASE_URL' not in active['services']['app']['environment']
 assert not active['services']['app'].get('ports')
+assert 'VELORA_PAY_TARGETS' in active['services']['app']['environment']
 ws=tomllib.loads((root/'Cargo.toml').read_text())['workspace']
 assert 'apps/backend' not in ws['members'] and 'apps/sqlite-server' in ws['members'] and 'experiments/sqlite-core' in ws['members']
 print('PASS: default Cargo and Compose use SQLite only (static)')
