@@ -12,3 +12,11 @@ CREATE TABLE admin_edit_events (
 CREATE INDEX admin_edit_events_time ON admin_edit_events(created_at DESC,seq DESC);
 CREATE TRIGGER admin_edit_events_no_update BEFORE UPDATE ON admin_edit_events BEGIN SELECT RAISE(ABORT,'immutable admin audit'); END;
 CREATE TRIGGER admin_edit_events_no_delete BEFORE DELETE ON admin_edit_events BEGIN SELECT RAISE(ABORT,'immutable admin audit'); END;
+
+-- A changed login address must be verified without issuing a new session.
+CREATE TABLE admin_email_reverify (
+ user_id TEXT PRIMARY KEY NOT NULL REFERENCES users(id),
+ email TEXT NOT NULL
+) STRICT;
+CREATE TRIGGER admin_email_reverify_cleanup AFTER UPDATE OF email_verified ON users WHEN NEW.email_verified=1
+BEGIN DELETE FROM admin_email_reverify WHERE user_id=NEW.id; END;
