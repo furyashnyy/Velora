@@ -2,18 +2,19 @@ use super::*;
 use axum::extract::{Path, Query};
 
 fn owner_token(h: &HeaderMap) -> Api<&str> {
-    let t=bearer(h)?;
-    if !((t.len()==70&&t.starts_with("vmini_")&&t[6..].bytes().all(|b|b.is_ascii_hexdigit()))||(t.len()==69&&t.starts_with("vown_")&&t[5..].bytes().all(|b|b.is_ascii_hexdigit()))){return Err(unauthorized());}
+    let t=h.get(header::AUTHORIZATION).and_then(|v|v.to_str().ok()).and_then(|s|s.strip_prefix("Bearer ")).ok_or_else(unauthorized)?;
+    if t.len()!=69||!t.starts_with("vown_")||!t[5..].bytes().all(|b|b.is_ascii_hexdigit()){return Err(unauthorized());}
     Ok(t)
 }
-
 pub(crate) async fn owner_id(app:&App,token:&str)->Api<i64>{
     if mini::launch_url(app).is_none(){return Err(ApiError(StatusCode::SERVICE_UNAVAILABLE,"mini_disabled"));}
-    if token.starts_with("vown_"){
-        let id=core::telegram::owner_identity(&app.db,token).await?;
-        if !owner::permitted(id){return Err(ApiError(StatusCode::FORBIDDEN,"forbidden"));}
-        return Ok(id);
-    }
+    let id=core::telegram::owner_identity(&app.db,token).await?;
+    if !owner::permitted(id){return Err(ApiError(StatusCode::FORBIDDEN,"forbidden"));}
+    Ok(id)
+}
+// A regular Mini App token can discover the admin launch button, but cannot
+// read administration data or perform mutations.
+pub(crate) async fn linked_admin_id(app:&App,token:&str)->Api<i64>{
     if token.len()!=70||!token.starts_with("vmini_")||!token[6..].bytes().all(|b|b.is_ascii_hexdigit()){return Err(unauthorized());}
     let id:Option<i64>=sqlx::query_scalar("SELECT l.telegram_id FROM mini_sessions s JOIN telegram_links l ON l.user_id=s.user_id JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>unixepoch() AND u.deleted_at IS NULL AND u.email_verified=1").bind(Sha256::digest(token.as_bytes()).to_vec()).fetch_optional(&app.db).await?;
     let id=id.ok_or_else(unauthorized)?;
