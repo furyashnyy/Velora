@@ -9,7 +9,7 @@
  const STORE='velora.mini.session.'+namespace, SIGNED_OUT='velora.mini.signed-out.'+namespace;
  const requestedView=new URLSearchParams(location.search).get('view');
  const adminMode=requestedView==='admin';
- let userPage=0,userQuery='',selectedUser=null,auditPage=0,bankPage=0,bankQuery='',selectedBank=null,systemTab='jobs',renderedAdminKey='';
+ let userPage=0,userQuery='',selectedUser=null,auditPage=0,bankPage=0,bankQuery='',selectedBank=null,renderedAdminKey='';
  const adminTitles={overview:'Обзор',users:'Пользователи',banks:'Банки',finance:'Финансы',jobs:'Система',audit:'Журнал действий',schema:'Система'};
  const adminDescriptions={overview:'Состояние финансовой платформы',users:'Аккаунты и управление доступом',banks:'Банки, лицензии и продукты',finance:'Деньги и операции по валютам',jobs:'Фоновые задачи и обслуживание',audit:'Кто и что изменил',schema:'Версия и состояние базы данных'};
  const licenseNames={active:'Действует',suspended:'Приостановлена',revoked:'Отозвана'};
@@ -18,6 +18,8 @@
  const auditNames={edit_user:'Изменение профиля',edit_bank:'Изменение банка',edit_staff:'Изменение сотрудника',edit_product:'Изменение продукта'};
  const countValue=v=>String(v??'—');
  const optionalMoney=(v,c)=>typeof v==='string'?amount(v,c):'—';
+ const majorInput=v=>{const n=BigInt(v);return String(n/100n)+'.'+String(n%100n).padStart(2,'0');};
+ const minorInput=v=>{const s=v.trim().replace(',','.');if(!/^\d{1,8}(?:\.\d{1,2})?$/.test(s))return null;const [whole,fraction='']=s.split('.');return String(BigInt(whole)*100n+BigInt(fraction.padEnd(2,'0')));};
  const adminLabels={revoke_sessions:'Завершить все сессии',revoke_mini:'Завершить сессии Mini App',revoke_keys:'Отозвать API-ключи',revoke_all:'Отозвать все доступы',suspend:'Заблокировать аккаунт',unsuspend:'Разблокировать аккаунт'};
  const fullBank=document.body.dataset.fullBank==='true';
  function scheduleExpiry(){clearTimeout(expiry);const remain=deadline-Date.now();if(remain<=0){end(messages.unauthorized);return;}expiry=setTimeout(scheduleExpiry,Math.min(remain,2147483647));}
@@ -190,16 +192,16 @@
       if(!['active','invited'].includes(s.status)){adminMetricList(box,null,[[s.username,staffNames[s.status]||s.status,roleNames[s.role]||s.role]]);continue;}
       const f=adminForm(box,'@'+s.username+' · '+(staffNames[s.status]||s.status),'Изменение полномочий сотрудника.');
       const role=adminField(f,'Роль',s.role,{options:Object.entries(roleNames)});const state=adminField(f,'Доступ',s.status,{options:[...(s.status==='invited'?[['invited','Приглашён']]:[]),['active','Активен'],['revoked','Отозван']]});
-      saveForm(f,'Сохранить сотрудника',()=>{if(state.value==='invited')return;$('message').textContent='';adminSave('admin/banks/'+encodeURIComponent(d.id)+'/staff',{user_id:s.user_id,version:s.version,role:role.value,status:state.value},'Изменить полномочия сотрудника?');});
+      saveForm(f,'Сохранить сотрудника',()=>{if(state.value==='invited'){$('message').textContent='Выберите активный или отозванный доступ.';return;}$('message').textContent='';adminSave('admin/banks/'+encodeURIComponent(d.id)+'/staff',{user_id:s.user_id,version:s.version,role:role.value,status:state.value},'Изменить полномочия сотрудника?');});
      }
      box.append(node('h2','Черновики продуктов','admin-section-title'));
      if(!d.products?.length)box.append(node('p','Нет черновиков продуктов.','admin-note'));
      for(const p of d.products||[]){
       if(p.archived){adminMetricList(box,null,[[p.name,'В архиве']]);continue;}
       const f=adminForm(box,p.name,p.kind==='saving'?'Сберегательный продукт':'Кредитный продукт');
-      const n=adminField(f,'Название',p.name,{maxLength:80});const rate=adminField(f,'Годовая ставка, %',p.rate_bps/100,{type:'number',min:0,max:100,step:.01});const days=adminField(f,'Срок, дней',p.days,{type:'number',min:1,max:365,step:1});const min=adminField(f,'Минимальная сумма, сотые доли валюты',p.min_minor,{maxLength:10});const max=adminField(f,'Максимальная сумма, сотые доли валюты',p.max_minor,{maxLength:10});
+      const n=adminField(f,'Название',p.name,{maxLength:80});const rate=adminField(f,'Годовая ставка, %',p.rate_bps/100,{type:'number',min:0,max:100,step:.01});const days=adminField(f,'Срок, дней',p.days,{type:'number',min:1,max:365,step:1});const min=adminField(f,'Минимальная сумма, '+code(d.currency),majorInput(p.min_minor),{maxLength:12});const max=adminField(f,'Максимальная сумма, '+code(d.currency),majorInput(p.max_minor),{maxLength:12});
       const archived=adminField(f,'Состояние','0',{options:[['0','Черновик'],['1','В архив (необратимо)']]});
-      saveForm(f,'Сохранить продукт',()=>adminSave('admin/banks/'+encodeURIComponent(d.id)+'/product',{id:p.id,version:p.version,name:n.value.trim(),rate_bps:Math.round(Number(rate.value)*100),days:Number(days.value),min_minor:min.value.trim(),max_minor:max.value.trim(),archived:archived.value==='1'},'Сохранить параметры черновика продукта?'));
+      saveForm(f,'Сохранить продукт',()=>{const minMinor=minorInput(min.value),maxMinor=minorInput(max.value);if(minMinor===null||maxMinor===null){$('message').textContent='Введите сумму с точностью до двух знаков после запятой.';return;}adminSave('admin/banks/'+encodeURIComponent(d.id)+'/product',{id:p.id,version:p.version,name:n.value.trim(),rate_bps:Math.round(Number(rate.value)*100),days:Number(days.value),min_minor:minMinor,max_minor:maxMinor,archived:archived.value==='1'},'Сохранить параметры черновика продукта?');});
      }
     }
    }
