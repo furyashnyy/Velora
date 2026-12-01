@@ -22,16 +22,17 @@ pub async fn request(pool: &SqlitePool, t: &[u8], key: Option<&[u8; 32]>, passwo
     if normalized(confirmation) != PHRASE { return Err(Error::ConfirmationMismatch); }
     let u = auth::user_for_token(pool, t).await?;
     auth::rate(pool, &format!("delete:{u}"), 5).await?;
-    let hash = auth::password_for(pool, &u, password).await?;
+    let hash = crate::reauth::prepare(pool,t,&u,"delete",password).await?;
     let mut tx = writer(pool).await?;
     if crate::personal::actor(&mut tx, t).await? != u { return Err(Error::Unauthorized); }
-    auth::password_still(&mut tx, &u, &hash).await?;
+    crate::reauth::consume(&mut tx,t,&u,"delete",&hash).await?;
     auth::consume(&mut tx, &u, key, proof).await?;
     sqlx::query("UPDATE users SET deletion_requested_at=unixepoch(),deletion_due_at=unixepoch()+? WHERE id=? AND deleted_at IS NULL")
         .bind(HOLD_SECS).bind(&u).execute(&mut *tx).await?;
     // Freeze: keep only the current browser session, revoke Mini App access.
     sqlx::query("DELETE FROM sessions WHERE user_id=? AND token_hash<>?").bind(&u).bind(t).execute(&mut *tx).await?;
-    sqlx::query("DELETE FROM mini_consents WHERE user_id=?").bind(&u).execute(&mut *tx).await?;
+    sqlx::query("DELETE FROM mini_sessions WHERE user_id=? AND token_hash NOT IN (SELECT mini_token_hash FROM mini_bank_sessions WHERE token_hash=?)").bind(&u).bind(t).execute(&mut *tx).await?;
+    sqlx::query("DELETE FROM telegram_oidc_grants WHERE telegram_id IN (SELECT telegram_id FROM telegram_links WHERE user_id=?)").bind(&u).execute(&mut *tx).await?;
     sqlx::query("UPDATE developer_keys SET revoked_at=unixepoch() WHERE user_id=? AND revoked_at IS NULL").bind(&u).execute(&mut *tx).await?;
     tx.commit().await?;
     status(pool, t).await
@@ -67,7 +68,7 @@ pub async fn purge_due(pool: &SqlitePool) -> Result<u64> {
         sqlx::query("DELETE FROM atm_wallets WHERE user_id=?").bind(u).execute(&mut *tx).await?;
         let mut hex = u.replace('-', "");
         hex.truncate(20);
-        sqlx::query("UPDATE users SET username=?,password_hash='$argon2id$deleted',deleted_at=unixepoch(),deletion_requested_at=NULL,deletion_due_at=NULL WHERE id=?")
+        sqlx::query("UPDATE users SET username=?,password_hash='$argon2id$deleted',email=NULL,email_verified=0,deleted_at=unixepoch(),deletion_requested_at=NULL,deletion_due_at=NULL WHERE id=?")
             .bind(format!("deleted_{hex}")).bind(u).execute(&mut *tx).await?;
     }
     tx.commit().await?;
