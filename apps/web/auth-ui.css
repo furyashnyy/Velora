@@ -67,3 +67,20 @@ body.app-background .va-fan,body.app-background .va-flight{animation-play-state:
 .vo-wrap.vo-eight{--vo-count:8}.vo-wrap.vo-eight .vo-cell{font-size:clamp(14px,4vw,22px)}
 @media(max-width:360px){.vo-wrap .vo-cells{gap:4px}.vo-cell{border-radius:8px}.vo-keypad{gap:5px}.vo-keypad button{min-height:43px}}
 @media(max-height:680px){#auth .vo-keypad button,body.entry-mode .vo-keypad button{min-height:40px}}
+
+/* Continue the same scene under bank tabs, without covering controls or altering Home layout. */
+body.va-signed-visible{isolation:isolate}
+body.va-signed-visible:not(.va-loading) .va-scene{display:block;z-index:-1}
+body.va-signed-visible:not(.va-loading) .va-camera{filter:blur(13px);opacity:.55}
+body.va-signed-visible:not(.va-loading) .va-shade{opacity:.63}
+body.va-signed-visible:not(.dark):not(.va-loading) .va-floor{background:#e6e9ef}
+body.va-signed-visible:not(.dark):not(.va-loading) .va-floor::before{background:#f0f1f5}
+body.va-signed-visible:not(.dark):not(.va-loading) .va-floor::after{background:#d6dae2}
+body.va-signed-visible:not(.dark):not(.va-loading) .va-shade{background:#f2f3f7;opacity:.72}
+#auth .rev-field .vo-cell{font-size:clamp(17px,5vw,26px);font-weight:650;line-height:1;letter-spacing:normal}
+body.entry-mode .entry .vo-keypad button{display:grid;min-height:46px;font-size:22px;border-radius:12px;padding:4px 8px!important;margin:0!important}
+body.entry-mode .entry .vo-tools .vo-toggle{min-height:36px;font-size:13px;border-radius:10px}
+body.entry-mode .entry .vo-status{font-size:12px;margin:0}
+#auth .vo-wrap.vo-text input.vo-recovery{font-size:16px!important;letter-spacing:normal!important}
+.vo-keypad:focus-within{outline:0}
+@media(max-height:680px){body.entry-mode .entry .vo-keypad button{min-height:40px}}
