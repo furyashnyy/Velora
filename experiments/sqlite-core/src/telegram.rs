@@ -148,7 +148,7 @@ fn attachment_hash(user:&str,email:&str,code:&str)->Vec<u8>{
 }
 pub async fn email_state(pool:&SqlitePool,token:&str)->Result<Value>{
     let u=mini_owner(pool,token).await?;
-    let row:(Option<String>,i64,Option<i64>)=sqlx::query_as("SELECT CASE WHEN u.email_verified=1 THEN u.email ELSE COALESCE(c.email,u.email) END,u.email_verified,c.expires_at-unixepoch() FROM users u LEFT JOIN mini_email_challenges c ON c.user_id=u.id AND c.expires_at>unixepoch() WHERE u.id=? AND u.deleted_at IS NULL")
+    let row:(Option<String>,i64,Option<i64>)=sqlx::query_as("SELECT CASE WHEN u.email_verified=1 THEN u.email ELSE COALESCE(c.email,u.email) END,u.email_verified,CASE WHEN c.delivered_at IS NOT NULL THEN c.expires_at-unixepoch() ELSE NULL END FROM users u LEFT JOIN mini_email_challenges c ON c.user_id=u.id AND c.expires_at>unixepoch() WHERE u.id=? AND u.deleted_at IS NULL")
         .bind(&u).fetch_optional(pool).await?.ok_or(Error::Unauthorized)?;
     Ok(json!({"email":row.0,"email_verified":row.1==1,"challenge_expires_in":row.2}))
 }
@@ -166,10 +166,27 @@ pub async fn attach_email(pool:&SqlitePool,token:&str,email:&str)->Result<(Value
     if taken!=0{return Err(Error::EmailUnavailable);}
     let recent:i64=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM mini_email_challenges WHERE user_id=? AND created_at>unixepoch()-60)").bind(&u).fetch_one(&mut *tx).await?;
     if recent!=0{return Err(Error::RateLimited);}
-    sqlx::query("INSERT INTO mini_email_challenges(user_id,email,code_hash,expires_at) VALUES(?,?,?,unixepoch()+900) ON CONFLICT(user_id) DO UPDATE SET email=excluded.email,code_hash=excluded.code_hash,expires_at=excluded.expires_at,attempts=0,created_at=unixepoch()")
+    sqlx::query("INSERT INTO mini_email_challenges(user_id,email,code_hash,expires_at) VALUES(?,?,?,unixepoch()+900) ON CONFLICT(user_id) DO UPDATE SET email=excluded.email,code_hash=excluded.code_hash,expires_at=excluded.expires_at,attempts=0,created_at=unixepoch(),delivered_at=NULL")
         .bind(&u).bind(&email).bind(attachment_hash(&u,&email,&code)).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok((json!({"email":email,"email_verified":false,"expires_in":900}),code))
+}
+/// Complete only the exact pending challenge submitted to SMTP. Never mark a newer code.
+pub async fn finish_email_delivery(pool:&SqlitePool,token:&str,email:&str,code:&str,accepted:bool)->Result<bool>{
+    let u=mini_owner(pool,token).await?;
+    let email=super::email_auth::normalize_email(email).ok_or(Error::Invalid)?;
+    let hash=attachment_hash(&u,&email,code);
+    let mut tx=writer(pool).await?;
+    if mini_owner_tx(&mut tx,token).await?!=u{return Err(Error::Unauthorized);}
+    let n=if accepted {
+        sqlx::query("UPDATE mini_email_challenges SET delivered_at=unixepoch(),expires_at=unixepoch()+900 WHERE user_id=? AND email=? AND code_hash=? AND delivered_at IS NULL AND expires_at>unixepoch()")
+            .bind(&u).bind(&email).bind(&hash).execute(&mut *tx).await?.rows_affected()
+    }else{
+        sqlx::query("DELETE FROM mini_email_challenges WHERE user_id=? AND email=? AND code_hash=? AND delivered_at IS NULL")
+            .bind(&u).bind(&email).bind(&hash).execute(&mut *tx).await?.rows_affected()
+    };
+    tx.commit().await?;
+    Ok(n==1)
 }
 pub async fn confirm_email(pool:&SqlitePool,token:&str,email:&str,code:&str)->Result<Value>{
     let u=mini_owner(pool,token).await?;
@@ -178,7 +195,7 @@ pub async fn confirm_email(pool:&SqlitePool,token:&str,email:&str,code:&str)->Re
     auth::rate(pool,&format!("mini:confirm:{u}"),10).await?;
     let mut tx=writer(pool).await?;
     if mini_owner_tx(&mut tx,token).await?!=u{return Err(Error::Unauthorized);}
-    let row:Option<(Vec<u8>,i64)>=sqlx::query_as("SELECT code_hash,attempts FROM mini_email_challenges WHERE user_id=? AND email=? AND expires_at>unixepoch()").bind(&u).bind(&email).fetch_optional(&mut *tx).await?;
+    let row:Option<(Vec<u8>,i64)>=sqlx::query_as("SELECT code_hash,attempts FROM mini_email_challenges WHERE user_id=? AND email=? AND delivered_at IS NOT NULL AND expires_at>unixepoch()").bind(&u).bind(&email).fetch_optional(&mut *tx).await?;
     let (hash,attempts)=row.ok_or(Error::Invalid)?;
     if attempts>=5{return Err(Error::RateLimited);}
     if hash!=attachment_hash(&u,&email,code){
