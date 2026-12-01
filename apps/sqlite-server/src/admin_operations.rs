@@ -215,3 +215,38 @@ pub(crate) async fn edit_catalog(State(app):State<App>,h:HeaderMap,Json(b):Json<
  record(&mut tx,&key,actor,"system",&target,&caption,"catalog",req,result.clone()).await?;
  tx.commit().await?;Ok(Json(result))
 }
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct CardEdit{operation_id:String,card_id:String,version:i64,expected_lock:bool,status:String,reason:String,confirm:bool}
+pub(crate) async fn card(State(app):State<App>,h:HeaderMap,Path(user):Path<String>,Json(b):Json<CardEdit>)->Api<Json<Value>>{
+ let actor=admin::owner_id(&app,admin::owner_token(&h)?).await?;
+ throttle(&app,&format!("admin:edit:{actor}"),15).await?;
+ if !b.confirm||!matches!(b.status.as_str(),"active"|"frozen"|"closed")||!(1..i64::MAX).contains(&b.version){return Err(bad("invalid_action"));}
+ let key=operation_id(&b.operation_id)?;let user=operation_id(&user)?;let card=operation_id(&b.card_id)?;let why=reason(&b.reason)?;
+ let request=json!({"user_id":user,"card_id":card,"version":b.version,"expected_lock":b.expected_lock,"status":b.status,"reason":why});
+ let mut tx=writer(&app).await?;
+ if let Some(v)=prior(&mut tx,&key,actor,"card",&request).await?{return Ok(Json(v));}
+ let reviewer=reviewer(&mut tx,actor).await?;
+ let row:Option<(String,i64,i64,i64,String)>=sqlx::query_as("SELECT c.status,c.version,c.expires_at<=unixepoch(),EXISTS(SELECT 1 FROM admin_card_locks l WHERE l.card_id=c.id),u.username FROM virtual_cards c JOIN users u ON u.id=c.owner_id WHERE c.id=? AND c.owner_id=? AND u.deleted_at IS NULL").bind(&card).bind(&user).fetch_optional(&mut *tx).await?;
+ let (old,version,expired,locked,name)=row.ok_or(ApiError(StatusCode::NOT_FOUND,"not_found"))?;
+ if version!=b.version||(locked!=0)!=b.expected_lock{return Err(conflict("state_changed"));}
+ if old=="closed"{return Err(conflict("card_unavailable"));}
+ if b.status=="active"{
+  let licensed:i64=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM institution_licenses WHERE institution_id='velora' AND kind='card_issuance' AND status='active')").fetch_one(&mut *tx).await?;
+  if expired!=0||licensed==0{return Err(conflict("card_unavailable"));}
+  sqlx::query("DELETE FROM admin_card_locks WHERE card_id=?").bind(&card).execute(&mut *tx).await?;
+ }else if b.status=="frozen"{
+  sqlx::query("INSERT INTO admin_card_locks(card_id,telegram_admin_id,reason) VALUES(?,?,?) ON CONFLICT(card_id) DO NOTHING").bind(&card).bind(actor).bind(why).execute(&mut *tx).await?;
+ }
+ let next=if old==b.status{version}else{
+  let next=version+1;
+  sqlx::query("UPDATE virtual_cards SET status=?,version=? WHERE id=? AND version=?").bind(&b.status).bind(next).bind(&card).bind(version).execute(&mut *tx).await?;
+  sqlx::query("INSERT INTO admin_card_events(card_id,version,reviewer,telegram_admin_id,action,reason) VALUES(?,?,?,?,?,?)").bind(&card).bind(next).bind(&reviewer).bind(actor).bind(&b.status).bind(why).execute(&mut *tx).await?;
+  sqlx::query("INSERT INTO card_events(id,card_id,actor,action,version) VALUES(?,?,?,?,?)").bind(&key).bind(&card).bind(&reviewer).bind(&b.status).bind(next).execute(&mut *tx).await?;
+  next
+ };
+ let result=json!({"ok":true,"version":next,"status":b.status});
+ record(&mut tx,&key,actor,"user",&user,&name,"card",request,result.clone()).await?;
+ tx.commit().await?;Ok(Json(result))
+}
