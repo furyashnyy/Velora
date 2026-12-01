@@ -31,6 +31,7 @@ async fn metrics(app:&App)->Api<Value>{
     let raw:String=sqlx::query_scalar("SELECT json_object(
       'users',(SELECT count(*) FROM users WHERE deleted_at IS NULL),
       'deleted',(SELECT count(*) FROM users WHERE deleted_at IS NOT NULL),
+      'suspended',(SELECT count(*) FROM admin_suspensions a JOIN users u ON u.id=a.user_id WHERE u.deleted_at IS NULL),
       'pending',(SELECT count(*) FROM users WHERE deletion_due_at IS NOT NULL AND deleted_at IS NULL),
       'sessions',(SELECT count(*) FROM sessions WHERE expires_at>unixepoch()),
       'accounts',(SELECT count(*) FROM accounts),
@@ -153,8 +154,8 @@ pub(crate) async fn panel(app:&App,id:i64,section:&str)->Api<(String,Value)>{
     }
     let v=metrics(app).await?;
     let deposit=v["deposits"].as_str().and_then(|s|s.parse::<i128>().ok()).map(fmt_minor).unwrap_or_else(||"—".into());
-    let text=format!("Состояние платформы\nВерсия: {}\nАккаунты: {} · заморожены: {} · удалены: {}\nАктивные сессии: {}\nСчета: {}\nДепозиты: {deposit} VLR\nЗаписи журнала: {}\nСобытия outbox: {}\nКарты: {} · компании: {} · банки: {}",
-        env!("CARGO_PKG_VERSION"),v["users"],v["pending"],v["deleted"],v["sessions"],v["accounts"],v["journals"],v["outbox"],v["cards"],v["companies"],v["banks"]);
+    let text=format!("Состояние платформы\nВерсия: {}\nАккаунты: {} · заблокированы: {} · ожидают удаления: {} · удалены: {}\nАктивные сессии: {}\nСчета: {}\nДепозиты: {deposit} VLR\nЗаписи журнала: {}\nСобытия outbox: {}\nКарты: {} · компании: {} · банки: {}",
+        env!("CARGO_PKG_VERSION"),v["users"],v["suspended"],v["pending"],v["deleted"],v["sessions"],v["accounts"],v["journals"],v["outbox"],v["cards"],v["companies"],v["banks"]);
     Ok((text,keyboard(vec![
         vec![btn("Обновить","a:status"),btn("Действия","a:actions")],
         back(),
@@ -167,4 +168,4 @@ pub(crate) async fn console(app:&App,id:i64,cmd:&str)->Api<String>{
     let section=match cmd{"/owner_schema"=>"schema","/owner_jobs"=>"jobs",_=>"menu"};
     Ok(panel(app,id,section).await?.0)
 }
-#[cfg(test)] mod tests {use super::*;#[test] fn owner_allowlist(){assert!(permitted_in("12, 34",34));assert!(!permitted_in("12, broken",12));assert!(!permitted_in("",12));assert!(!permitted_in("12",13));assert!(!permitted_in("-12",-12));}}
+#[cfg(test)] mod tests {use super::*;#[test] fn owner_allowlist(){assert!(permitted_in("12, 34",34));assert!(permitted_in("12 34, ",34));assert!(permitted_in("\"12, 34\"",34));assert!(permitted_in("'12345678901'",12345678901));assert!(!permitted_in("12, broken",12));assert!(!permitted_in("",12));assert!(!permitted_in("12",13));assert!(!permitted_in("-12",-12));}}
