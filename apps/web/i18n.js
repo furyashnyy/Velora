@@ -1356,6 +1356,7 @@ Object.assign(D, {
     'Информация о карте':'Card information','Выбор карты':'Choose a card','К картам':'Back to cards',
     'Добавить карту':'Add card','Сервисы':'Services'
   });
+  Object.assign(D, {'Получатели':'Recipients','Запросить деньги':'Request money','Сумма перевода':'Transfer amount','Счёт получателя':'Recipient account','Счёт Velora':'Velora account','Проверен счёт, не личность владельца.':'Account verified, not the identity of its owner.','Внутренние покупки Velora':'Velora purchases','Кассы и эквайринг':'Checkouts and acquiring','Шаблоны':'Templates'});
   const ATTRS = ['placeholder', 'aria-label', 'title', 'alt'];
   const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'CODE', 'PRE']);
 

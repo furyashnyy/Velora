@@ -1669,3 +1669,64 @@ body.bank:is([data-view="cards"],[data-view="card-new"],[data-view="card-detail"
 /* The card artwork fills its entire grid track rather than its content width. */
 .vc-screen .card-realistic,.vc-detail-visual .card-face-back.card-realistic-back{grid-template-columns:minmax(0,1fr);justify-content:stretch;justify-items:stretch}
 .vc-detail-visual .vc-reveal-slot:has(.vc-reveal[hidden]){display:none}
+
+/* Payments overview and confirmation: a single, scoped mobile layout. */
+.vpay-screen{max-width:640px;margin:0 auto;width:100%;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:20px;padding:0 0 12px}
+.vpay-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0 0}
+.vpay-heading h2{font-size:32px;font-weight:720;letter-spacing:-.045em;line-height:1.15}
+.vpay-top-action{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--surface);color:var(--text);padding:0}
+.vpay-top-action svg,.vpay-search svg,.vpay-service svg{width:21px;height:21px;flex:none}
+.vpay-section-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.vpay-section-head h3,.vpay-transfer h3{font-size:18px;font-weight:680;letter-spacing:-.025em}
+.vpay-contacts .contact-rail{min-width:0;padding:6px 0 0;gap:10px}
+.vpay-contacts .contact-shortcut{min-width:68px;min-height:70px}
+.vpay-contacts .contact-avatar{width:48px;height:48px;background:var(--surface);color:var(--text)}
+.vpay-transfer{padding:18px;background:var(--surface);border-radius:24px;min-width:0}
+.vpay-transfer #transfer-form,.vpay-transfer #confirm-box{display:grid;gap:14px;margin:0;min-width:0}
+.vpay-transfer #transfer-form[hidden],.vpay-transfer #confirm-box[hidden],.vpay-service[hidden]{display:none!important}
+.vpay-transfer label{display:grid;gap:6px;font-size:13px;font-weight:600;color:var(--muted);min-width:0}
+.vpay-amount-label{text-align:center;padding:12px 0 0}
+.vpay-amount-input{display:flex;align-items:baseline;justify-content:center;gap:6px;min-width:0;color:var(--text)}
+.vpay-amount-input input{width:100%;min-width:0;max-width:100%;border:0;background:transparent;text-align:center;padding:6px 0;min-height:62px;font-size:clamp(34px,10vw,50px);font-weight:720;letter-spacing:-.05em;line-height:1.1;font-variant-numeric:tabular-nums;color:var(--text)}
+.vpay-amount-input>span{display:none}
+.vpay-amount-input input::placeholder{color:var(--muted);opacity:.65}
+.vpay-balance{display:flex;justify-content:center;align-items:center;gap:6px;font-size:13px;color:var(--muted);flex-wrap:wrap;margin-top:-8px;margin-bottom:8px}
+.vpay-balance strong{color:var(--text);font-weight:650;font-variant-numeric:tabular-nums}
+.vpay-recipient input{width:100%;min-width:0;min-height:50px;border:0;border-radius:13px;padding:12px;background:var(--field);color:var(--text);font-size:14px}
+.vpay-note{font-size:12px;line-height:1.5;color:var(--muted)}
+.vpay-screen .vpay-primary{width:100%;min-height:52px;border-radius:99px;background:var(--text);color:var(--surface);font-size:15px;font-weight:650;box-shadow:none;padding:12px 18px}
+.vpay-transfer .message:empty{display:none}
+.vpay-confirm-amount{display:grid;justify-items:center;gap:6px;padding:15px 0 12px}
+.vpay-confirm-amount small{font-size:13px;color:var(--muted)}
+.vpay-confirm-amount strong{font-size:clamp(28px,8vw,42px);letter-spacing:-.045em;line-height:1.2;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.vpay-confirm-rows{display:grid;gap:0;min-width:0}
+.vpay-confirm-rows>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);font-size:13px;min-width:0}
+.vpay-confirm-rows span{color:var(--muted)}
+.vpay-confirm-rows strong,.vpay-confirm-rows code{min-width:0;overflow-wrap:anywhere;text-align:right;font-size:13px}
+.vpay-cancel{min-height:44px;border-radius:99px;background:var(--field);color:var(--text);font-weight:600}
+.vpay-services{display:grid;gap:10px;min-width:0}
+.vpay-search{min-height:44px;display:flex;align-items:center;gap:9px;padding:0 13px;border-radius:99px;background:var(--surface);color:var(--muted)}
+.vpay-search input{width:100%;min-width:0;padding:10px 0;border:0;background:transparent;color:var(--text);font-size:14px}
+.vpay-service-list{background:var(--surface);border-radius:22px;padding:0 14px;min-width:0}
+.vpay-service-list .vpay-service{display:flex;align-items:center;gap:12px;width:100%;min-width:0;min-height:68px;background:transparent;padding:10px 0;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;margin:0;color:var(--text)}
+.vpay-service-list .vpay-service:last-child{border-bottom:0}
+.vpay-service-icon{width:43px;height:43px;display:grid;place-items:center;background:var(--field);border-radius:50%;flex:none;color:var(--text)}
+.vpay-service-text{display:grid;gap:3px;flex:1;min-width:0}
+.vpay-service-text strong{font-size:14px;font-weight:650;line-height:1.25}
+.vpay-service-text small{font-size:12px;color:var(--muted);line-height:1.3}
+.vpay-service>svg{width:16px;height:16px;color:var(--muted)}
+.vpay-foot{font-size:11px;color:var(--muted);text-align:center}
+body[data-view="payments"] .page-head,body[data-view="payments"] #subnav{display:none}
+@media(max-width:700px){
+ body.bank[data-view="payments"]:has(#dashboard:not([hidden]))>.top{display:none}
+ body.bank[data-view="payments"] #dashboard{padding-top:max(12px,env(safe-area-inset-top));padding-bottom:calc(94px + env(safe-area-inset-bottom))}
+ body.bank[data-view="payments"] .layout aside nav{left:0;right:0;bottom:0;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;padding:8px max(8px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));background:var(--surface)}
+ body.bank[data-view="payments"] .layout aside nav .nav{background:transparent;color:var(--muted);font-size:10px;gap:4px;border-radius:0;min-height:52px;padding:10px 1px 6px;position:relative}
+ body.bank[data-view="payments"] .layout aside nav .nav.active{color:var(--text);font-weight:700}
+ body.bank[data-view="payments"] .layout aside nav .nav.active::before{content:"";position:absolute;top:0;width:18px;height:3px;border-radius:0 0 3px 3px;background:currentColor}
+ body.bank[data-view="payments"] .layout aside nav .nav .icon{width:24px;height:24px}
+ .vpay-screen{gap:16px}
+ .vpay-heading h2{font-size:30px}
+ .vpay-transfer{padding:16px;border-radius:22px}
+}
+@media(max-width:360px){.vpay-transfer{padding:13px}.vpay-service-list{padding:0 11px}.vpay-service-list .vpay-service{gap:8px}.vpay-service-icon{width:39px;height:39px}}
