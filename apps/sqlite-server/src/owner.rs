@@ -11,18 +11,21 @@ pub(crate) async fn linked_permitted(app:&App,id:i64)->Api<bool>{
 }
 fn permitted_in(raw:&str,id:i64)->bool {
     // Fail closed on malformed configuration. A Telegram username is never an authority.
-    let ids:Option<Vec<i64>>=raw.split(',').map(|s|s.trim().parse::<i64>().ok().filter(|v|*v>0)).collect();
+    let raw=raw.trim();
+    let raw=raw.strip_prefix('"').and_then(|s|s.strip_suffix('"')).or_else(||raw.strip_prefix('\'').and_then(|s|s.strip_suffix('\''))).unwrap_or(raw);
+    let ids:Option<Vec<i64>>=raw.split(|c:char|c==','||c.is_whitespace()).filter(|s|!s.is_empty()).map(|s|s.parse::<i64>().ok().filter(|v|*v>0)).collect();
     ids.is_some_and(|ids|ids.contains(&id))
 }
 fn btn(text:&str,data:&str)->Value{json!({"text":text,"callback_data":data})}
 fn keyboard(rows:Vec<Vec<Value>>)->Value{json!({"inline_keyboard":rows})}
 fn back()->Vec<Value>{vec![btn("← Назад","a:menu"),btn("Закрыть","a:close")]}
-fn menu()->Value{keyboard(vec![
+pub(crate) fn admin_url(app:&App)->Option<String>{mini::launch_url(app).map(|url|format!("{url}?view=admin"))}
+fn menu(app:&App)->Value{let mut rows=vec![
     vec![btn("Статус","a:status"),btn("Пользователи","a:users")],
     vec![btn("Финансы","a:finance"),btn("Очередь","a:jobs")],
     vec![btn("Схема","a:schema"),btn("Действия","a:actions")],
     vec![btn("Закрыть","a:close")],
-])}
+];if let Some(url)=admin_url(app){rows.insert(0,vec![json!({"text":"Открыть админ-панель в Mini App","web_app":{"url":url}})]);}keyboard(rows)}
 async fn metrics(app:&App)->Api<Value>{
     let raw:String=sqlx::query_scalar("SELECT json_object(
       'users',(SELECT count(*) FROM users WHERE deleted_at IS NULL),
@@ -41,11 +44,11 @@ async fn metrics(app:&App)->Api<Value>{
 /// All owner screens are rendered from this single function; the bot routes
 /// inline callbacks here so the console never needs text commands.
 pub(crate) async fn panel(app:&App,id:i64,section:&str)->Api<(String,Value)>{
-    if !linked_permitted(app,id).await?{return Ok(("Доступно только администратору с привязанным и подтверждённым аккаунтом.".into(),keyboard(vec![])));}
-    throttle(app,&format!("owner_panel:{id}"),20).await?;
+    if !permitted(id){return Ok(("Нет административного доступа.".into(),keyboard(vec![])));}
+    throttle(app,&format!("owner_panel:{id}"),60).await?;
     if section=="close" {return Ok(("Панель закрыта. Откройте меню кнопкой ниже.".into(),keyboard(vec![vec![btn("Открыть меню","v:menu")]])));}
     if section=="menu" {
-        return Ok(("Velora · админ-панель\nВыберите раздел. Всё управление кнопками, текстовые команды не нужны.".into(),menu()));
+        return Ok(("Velora · админ-панель\nВыберите раздел. Всё управление кнопками, текстовые команды не нужны.".into(),menu(app)));
     }
     if section=="actions" {
         let rows=vec![
@@ -72,18 +75,43 @@ pub(crate) async fn panel(app:&App,id:i64,section:&str)->Api<(String,Value)>{
         tracing::info!(telegram_owner_id=id,action="owner_purge",count=n,"owner action");
         return Ok((format!("Анонимизировано аккаунтов: {n}."),keyboard(vec![back()])));
     }
-    if section=="users" {
-        let rows:Vec<(String,Option<String>,String,Option<i64>,Option<i64>,Option<String>)>=sqlx::query_as("SELECT username,email,strftime('%d.%m.%Y',created_at,'unixepoch'),deletion_due_at,deleted_at,strftime('%d.%m.%Y',COALESCE(deleted_at,deletion_due_at,created_at),'unixepoch') FROM users ORDER BY created_at DESC,id DESC LIMIT 10").fetch_all(&app.db).await?;
-        let mut lines=vec!["Пользователи · последние 10".to_owned()];
-        for (u,email,created,due,deleted,when) in rows {
-            let status=if deleted.is_some(){"удалён"}else if due.is_some(){"заморожен"}else{"активен"};
-            let _=created;
-            let mail=email.unwrap_or_else(||"—".to_string());
-            let when=when.unwrap_or_else(||"—".to_string());
-            lines.push(format!("@{u} · {mail}\n{status} · {when}"));
+    if section=="users"||section.starts_with("users:"){
+        let page=if section=="users"{0}else{section[6..].parse::<u32>().map_err(|_|bad("invalid_action"))?};
+        let d=admin::user_list(app,page,"",8).await?;
+        let mut rows=Vec::new();
+        if let Some(items)=d["items"].as_array(){for u in items{
+            if let (Some(uid),Some(name))=(u["id"].as_str(),u["username"].as_str()){
+                let status=if u["deleted"]==true{"Удалён"}else if u["deletion_due_at"].is_string(){"Удаление"}else{"Активен"};
+                rows.push(vec![btn(&format!("@{name} · {status}"),&format!("a:u:{uid}"))]);
+            }
+        }}
+        let mut nav=Vec::new();if page>0{nav.push(btn("‹ Назад",&format!("a:users:{}",page-1)));}
+        if (i64::from(page)+1)*8<d["total"].as_i64().unwrap_or(0){nav.push(btn("Далее ›",&format!("a:users:{}",page+1)));}
+        if !nav.is_empty(){rows.push(nav);}rows.push(back());
+        return Ok((format!("Пользователи · всего {}\nСтраница {}\nВыберите аккаунт.",d["total"],page+1),keyboard(rows)));
+    }
+    if let Some(uid)=section.strip_prefix("u:"){
+        let u=admin::user_detail(app,uid).await?;
+        let mut rows=Vec::new();
+        if u["deleted"]!=true && !u["telegram"].as_i64().is_some_and(permitted){
+            for (action,label) in [("revoke_sessions","Завершить все сессии"),("revoke_mini","Завершить Mini App"),("revoke_keys","Отозвать API-ключи"),("revoke_all","Отозвать все доступы")]{
+                rows.push(vec![btn(label,&format!("a:confirm:{action}:{uid}"))]);
+            }
         }
-        if lines.len()==1{lines.push("Пока нет аккаунтов.".into());}
-        return Ok((lines.join("\n"),keyboard(vec![back()])));
+        rows.push(vec![btn("‹ Пользователи","a:users"),btn("Меню","a:menu")]);
+        return Ok((format!("@{}\nEmail: {}\nTelegram ID: {}\nБаланс: {} VLR\nСессии: {}\nMini App: {}\nAPI-ключи: {}",
+            u["username"].as_str().unwrap_or("—"),u["email"].as_str().unwrap_or("—"),u["telegram"],u["balance_minor"].as_str().and_then(|s|s.parse().ok()).map(fmt_minor).unwrap_or_else(||"—".into()),u["sessions"],u["mini_sessions"],u["api_keys"]),keyboard(rows)));
+    }
+    if let Some(rest)=section.strip_prefix("confirm:"){
+        let (action,uid)=rest.split_once(':').ok_or_else(||bad("invalid_action"))?;
+        if !matches!(action,"revoke_sessions"|"revoke_mini"|"revoke_keys"|"revoke_all"){return Err(bad("invalid_action"));}
+        let u=admin::user_detail(app,uid).await?;
+        return Ok((format!("Подтвердите отзыв доступа для @{}.",u["username"].as_str().unwrap_or("—")),keyboard(vec![vec![btn("Подтвердить",&format!("a:do:{action}:{uid}"))],vec![btn("Отмена",&format!("a:u:{uid}"))]])));
+    }
+    if let Some(rest)=section.strip_prefix("do:"){
+        let (action,uid)=rest.split_once(':').ok_or_else(||bad("invalid_action"))?;
+        let v=admin::user_change(app,id,uid,action).await?;
+        return Ok((format!("Выполнено.\nСессии: {}\nMini App: {}\nAPI-ключи: {}",v["sessions"],v["mini_sessions"],v["api_keys"]),keyboard(vec![vec![btn("К пользователю",&format!("a:u:{uid}"))],back()])));
     }
     if section=="finance" {
         let v=metrics(app).await?;
@@ -114,7 +142,7 @@ pub(crate) async fn panel(app:&App,id:i64,section:&str)->Api<(String,Value)>{
 fn fmt_minor(n:i128)->String{let sign=if n<0{"−"}else{""};let a=n.unsigned_abs();format!("{sign}{}.{:02}",a/100,a%100)}
 /// Legacy command entry point kept for compatibility; renders the same panel.
 pub(crate) async fn console(app:&App,id:i64,cmd:&str)->Api<String>{
-    if !linked_permitted(app,id).await?{return Ok("Команда недоступна.".into());}
+    if !permitted(id){return Ok("Команда недоступна.".into());}
     let section=match cmd{"/owner_schema"=>"schema","/owner_jobs"=>"jobs",_=>"menu"};
     Ok(panel(app,id,section).await?.0)
 }
