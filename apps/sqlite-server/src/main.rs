@@ -1,4 +1,5 @@
 mod browser;
+mod oidc;
 mod mfa;
 mod account;
 mod admin;
@@ -78,7 +79,8 @@ async fn transfer(State(app):State<App>,h:HeaderMap,Json(t):Json<Transfer>)->Api
 async fn health(State(app): State<App>) -> StatusCode { if sqlx::query_scalar::<_,i32>("SELECT 1").fetch_one(&app.db).await.is_ok() { StatusCode::OK } else { StatusCode::SERVICE_UNAVAILABLE } }
 fn bank_html(app: &App) -> String {
     let html=include_str!("../../web/bank.html");
-    match &app.landing_host { Some(host)=>html.replace("href=\"/\"",&format!("href=\"https://{host}/\"")), None=>html.to_owned() }
+    let html=if oidc::enabled(app){html.replace("id=\"oidc-login\" hidden","id=\"oidc-login\"")}else{html.to_owned()};
+    match &app.landing_host { Some(host)=>html.replace("href=\"/\"",&format!("href=\"https://{host}/\"")), None=>html }
 }
 async fn landing(State(app): State<App>, headers: HeaderMap) -> Html<String> {
     let host=headers.get(header::HOST).and_then(|v|v.to_str().ok()).unwrap_or("").to_ascii_lowercase();
@@ -129,7 +131,7 @@ async fn policy(State(app): State<App>, req: Request, next: Next) -> Response {
     let host=req.headers().get(header::HOST).and_then(|v|v.to_str().ok()).unwrap_or("").to_ascii_lowercase();
     if req.uri().path()!="/healthz" && !app.hosts.contains(&host) { return StatusCode::MISDIRECTED_REQUEST.into_response(); }
     let is_mini=matches!(req.uri().path(),"/mini"|"/mini/bank");
-    if req.uri().path().starts_with("/api/v1/") && !matches!(*req.method(),axum::http::Method::GET|axum::http::Method::HEAD|axum::http::Method::OPTIONS) && (browser::session_cookie(req.headers()).is_some() && !req.headers().contains_key(header::AUTHORIZATION) || req.uri().path().starts_with("/api/v1/auth/browser/")) && !browser::same_origin(req.headers(),&host){return (StatusCode::FORBIDDEN,Json(json!({"error":"forbidden"}))).into_response();}
+    if req.uri().path().starts_with("/api/v1/") && !matches!(*req.method(),axum::http::Method::GET|axum::http::Method::HEAD|axum::http::Method::OPTIONS) && (browser::session_cookie(req.headers()).is_some() && !req.headers().contains_key(header::AUTHORIZATION) || (req.uri().path().starts_with("/api/v1/auth/browser/")||req.uri().path()=="/api/v1/auth/telegram/finish")) && !browser::same_origin(req.headers(),&host){return (StatusCode::FORBIDDEN,Json(json!({"error":"forbidden"}))).into_response();}
     let request_id=Uuid::new_v4().to_string();
     let started=std::time::Instant::now();
     let method=req.method().clone();
@@ -207,6 +209,9 @@ let password_slots=bounded_env("VELORA_PASSWORD_SLOTS",1,1,8)?;
     .route("/api/v1/security/mfa/change",post(mfa::change))
     .route("/api/v1/account/deletion",get(account::status).post(account::request))
     .route("/api/v1/account/deletion/cancel",post(account::cancel))
+    .route("/auth/telegram/start",get(oidc::start))
+    .route("/auth/telegram/callback",get(oidc::callback))
+    .route("/api/v1/auth/telegram/finish",post(oidc::finish))
     .route("/api/v1/auth/browser/session",post(browser::adopt))
     .route("/api/v1/auth/browser/logout",post(browser::logout))
     .route("/api/v1/auth/email/register",post(email::register))
