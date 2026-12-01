@@ -45,13 +45,13 @@ pub(crate) async fn login(State(app): State<App>, Json(b): Json<Login>) -> Api<J
 
 pub(crate) async fn forgot(State(app): State<App>, Json(b): Json<Forgot>) -> Api<Json<Value>> {
     smtp_ready()?;
-    let code = core::email_auth::forgot(&app.db, &b.email).await?;
-    let v = json!({"ok": true});
+    let code = match core::email_auth::forgot(&app.db, &b.email).await {Ok(code)=>code,Err(core::Error::RateLimited)=>None,Err(e)=>return Err(e.into())};
+    // Never distinguish an existing email from an unknown one via delivery/cooldown errors.
     if let Some(code) = code {
         let email = core::email_auth::normalize_email(&b.email).unwrap_or_default();
-        deliver(&email,"reset",&code).await?;
+        let _=deliver(&email,"reset",&code).await;
     }
-    Ok(Json(v))
+    Ok(Json(json!({"ok":true})))
 }
 
 pub(crate) async fn reset(State(app): State<App>, Json(b): Json<Reset>) -> Api<Json<Value>> {
