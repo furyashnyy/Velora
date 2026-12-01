@@ -5,7 +5,7 @@ use axum::extract::Path;
 pub(crate) struct Init { init_data:String }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct BankSession { init_data:String, code:Option<String> }
+pub(crate) struct BankSession { init_data:String, code:Option<String>, bank_token:Option<String> }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Register { init_data:String, username:String }
@@ -62,7 +62,7 @@ pub(crate) async fn bank_session(State(app):State<App>,h:HeaderMap,Json(b):Json<
     enabled(&app)?;
     if !full_bank_enabled(){return Err(ApiError(StatusCode::SERVICE_UNAVAILABLE,"mini_bank_disabled"));}
     let bot=telegram::bot_token().ok_or_else(unauthorized)?;
-    Ok(Json(core::telegram::bank_session(&app.db,bearer(&h)?,&b.init_data,&bot,app.mfa_key.as_ref(),b.code.as_deref()).await?))
+    Ok(Json(core::telegram::bank_session(&app.db,bearer(&h)?,&b.init_data,&bot,app.mfa_key.as_ref(),b.code.as_deref(),b.bank_token.as_deref()).await?))
 }
 pub(crate) async fn js()->impl IntoResponse{([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/mini.js"))}
 pub(crate) async fn css()->impl IntoResponse{([(header::CONTENT_TYPE,"text/css; charset=utf-8")],include_str!("../../web/mini.css"))}
