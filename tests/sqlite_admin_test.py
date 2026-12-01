@@ -82,6 +82,35 @@ class AdminGuards(unittest.TestCase):
         self.db.execute('COMMIT')
         self.assertEqual(self.db.execute('SELECT status FROM virtual_cards WHERE id=?', (card,)).fetchone(), ('active',))
 
+    def test_isolated_admin_principal_and_support_reply(self):
+        principal = uid()
+        self.db.execute(
+            "INSERT INTO users(id,username,password_hash,telegram_only,email_verified,deleted_at) VALUES(?,?,'$argon2id$disabled-system-principal',1,0,unixepoch())",
+            (principal, 'sysadm_' + principal.replace('-', '')[:24]),
+        )
+        self.db.execute("INSERT INTO admin_principals(telegram_admin_id,user_id) VALUES(12345,?)", (principal,))
+        for statement, values in [
+            ("INSERT INTO sessions VALUES(?,?,unixepoch()+600)", (b'p' * 32, principal)),
+            ("INSERT INTO telegram_links(user_id,telegram_id) VALUES(?,12345)", (principal,)),
+            ("INSERT INTO regulator_members(user_id) VALUES(?)", (principal,)),
+            ("INSERT INTO support_agents(user_id) VALUES(?)", (principal,)),
+            ("UPDATE users SET deleted_at=NULL WHERE id=?", (principal,)),
+            ("INSERT INTO accounts(id,book,currency,owner_id,kind) VALUES(?,'velora','SIM:VLR',?,'deposit')", (uid(), principal)),
+        ]:
+            with self.assertRaises(sqlite3.IntegrityError):
+                self.db.execute(statement, values)
+        ticket = uid()
+        self.db.execute("INSERT INTO support_tickets(id,owner_id,subject,status) VALUES(?,?,?,'open')", (ticket, self.customer, 'Fixture question'))
+        msg = uid()
+        statement = "INSERT INTO support_messages(id,ticket,sender,sender_kind,body) VALUES(?,?,?,'agent','Fixture response')"
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(statement, (msg, ticket, principal))
+        self.db.execute("INSERT INTO admin_support_replies(message_id,ticket,principal,telegram_admin_id) VALUES(?,?,?,12345)", (msg, ticket, principal))
+        self.db.execute(statement, (msg, ticket, principal))
+        self.assertEqual(self.db.execute("SELECT agent_id FROM support_tickets WHERE id=?", (ticket,)).fetchone(), (None,))
+        self.assertEqual(self.db.execute("SELECT sender_kind,body FROM support_messages WHERE id=?", (msg,)).fetchone(), ('agent', 'Fixture response'))
+        self.assertEqual(self.db.execute('PRAGMA foreign_key_check').fetchall(), [])
+
 
 if __name__ == '__main__':
     unittest.main()
