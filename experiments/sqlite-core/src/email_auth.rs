@@ -11,7 +11,8 @@ pub fn normalize_email(s: &str) -> Option<String> {
     let (local, domain) = e.split_once('@')?;
     if local.is_empty() || local.len() > 64 || domain.len() < 4 || !domain.contains('.') { return None; }
     if domain.starts_with('.') || domain.ends_with('.') || domain.contains("..") { return None; }
-    if !e.bytes().all(|b| b.is_ascii_graphic() && b != b'/') { return None; }
+    if local.starts_with('.')||local.ends_with('.')||local.contains("..")||!local.bytes().all(|b|b.is_ascii_alphanumeric()||b".!#$%&'*+-=?^_`{|}~".contains(&b)){return None;}
+    if !domain.split('.').all(|label|!label.is_empty()&&label.len()<=63&&!label.starts_with('-')&&!label.ends_with('-')&&label.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-')){return None;}
     Some(e)
 }
 
@@ -39,21 +40,18 @@ async fn issue_code(pool: &SqlitePool, email: &str, purpose: &str) -> Result<Str
     Ok(code)
 }
 
-async fn consume_code(pool: &SqlitePool, email: &str, purpose: &str, code: &str) -> Result<()> {
+async fn consume_code(tx: &mut Transaction<'_,Sqlite>, email: &str, purpose: &str, code: &str) -> Result<bool> {
     if code.len() != 6 || !code.bytes().all(|b| b.is_ascii_digit()) { return Err(Error::Invalid); }
-    let mut tx = writer(pool).await?;
     let row: Option<(String, Vec<u8>, i64)> = sqlx::query_as("SELECT id,code_hash,attempts FROM email_codes WHERE email=? AND purpose=? AND expires_at>unixepoch() ORDER BY created_at DESC LIMIT 1")
-        .bind(email).bind(purpose).fetch_optional(&mut *tx).await?;
+        .bind(email).bind(purpose).fetch_optional(&mut **tx).await?;
     let (id, hash, attempts) = row.ok_or(Error::Invalid)?;
     if attempts >= 5 { return Err(Error::RateLimited); }
     if hash != code_hash(email, purpose, code) {
-        sqlx::query("UPDATE email_codes SET attempts=attempts+1 WHERE id=?").bind(&id).execute(&mut *tx).await?;
-        tx.commit().await?;
-        return Err(Error::Invalid);
+        sqlx::query("UPDATE email_codes SET attempts=attempts+1 WHERE id=?").bind(&id).execute(&mut **tx).await?;
+        return Ok(false);
     }
-    sqlx::query("DELETE FROM email_codes WHERE id=?").bind(&id).execute(&mut *tx).await?;
-    tx.commit().await?;
-    Ok(())
+    sqlx::query("DELETE FROM email_codes WHERE id=?").bind(&id).execute(&mut **tx).await?;
+    Ok(true)
 }
 
 fn username_base(email: &str) -> String {
@@ -104,10 +102,10 @@ pub async fn register(pool: &SqlitePool, email: &str, password: String) -> Resul
 pub async fn verify(pool: &SqlitePool, email: &str, code: &str) -> Result<Value> {
     let email = normalize_email(email).ok_or(Error::Invalid)?;
     auth::rate(pool, &format!("email:verify:{email}"), 10).await?;
-    let uid: String = sqlx::query_scalar("SELECT id FROM users WHERE email=? AND deleted_at IS NULL AND telegram_only=0 AND email_verified=0").bind(&email).fetch_optional(pool).await?.ok_or(Error::Invalid)?;
-    consume_code(pool, &email, "verify", code).await?;
     let token = auth::hex(&auth::random::<32>());
     let mut tx = writer(pool).await?;
+    let uid: String = sqlx::query_scalar("SELECT id FROM users WHERE email=? AND deleted_at IS NULL AND telegram_only=0 AND email_verified=0").bind(&email).fetch_optional(&mut *tx).await?.ok_or(Error::Invalid)?;
+    if !consume_code(&mut tx,&email,"verify",code).await?{tx.commit().await?;return Err(Error::Invalid);}
     sqlx::query("UPDATE users SET email_verified=1 WHERE id=?").bind(&uid).execute(&mut *tx).await?;
     sqlx::query("INSERT INTO sessions VALUES(?,?,unixepoch()+?)").bind(auth::digest(&token)).bind(&uid).bind(auth::web_session_ttl()).execute(&mut *tx).await?;
     tx.commit().await?;
@@ -144,10 +142,10 @@ pub async fn reset(pool: &SqlitePool, email: &str, code: &str, password: String)
     let email = normalize_email(email).ok_or(Error::Invalid)?;
     if password.len() < 12 || password.len() > 128 { return Err(Error::Invalid); }
     auth::rate(pool, &format!("email:reset:{email}"), 5).await?;
-    let uid: String = sqlx::query_scalar("SELECT id FROM users WHERE email=? AND deleted_at IS NULL AND email_verified=1 AND telegram_only=0").bind(&email).fetch_optional(pool).await?.ok_or(Error::Invalid)?;
-    consume_code(pool, &email, "reset", code).await?;
     let hash = auth::hash_password(password).await?;
     let mut tx = writer(pool).await?;
+    let uid: String = sqlx::query_scalar("SELECT id FROM users WHERE email=? AND deleted_at IS NULL AND email_verified=1 AND telegram_only=0").bind(&email).fetch_optional(&mut *tx).await?.ok_or(Error::Invalid)?;
+    if !consume_code(&mut tx,&email,"reset",code).await?{tx.commit().await?;return Err(Error::Invalid);}
     if sqlx::query("UPDATE users SET password_hash=? WHERE id=? AND email=? AND email_verified=1 AND telegram_only=0 AND deleted_at IS NULL").bind(hash).bind(&uid).bind(&email).execute(&mut *tx).await?.rows_affected()!=1{return Err(Error::Invalid);}
     sqlx::query("DELETE FROM sessions WHERE user_id=?").bind(&uid).execute(&mut *tx).await?;
     sqlx::query("DELETE FROM email_codes WHERE email=?").bind(&email).execute(&mut *tx).await?;
