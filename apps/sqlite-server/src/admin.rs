@@ -278,6 +278,40 @@ pub(crate) async fn edit_product(State(app):State<App>,h:HeaderMap,Path(id):Path
     edit_event(&mut tx,actor,"bank",&id,&id,"edit_product",json!({"product_id":b.id,"archived":b.archived})).await?;
     tx.commit().await?;Ok(Json(json!({"ok":true})))
 }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PolicyEdit {version:i64,key_bps:i64,deposit_bps:i64,lending_bps:i64,reserve_bps:i64,reason:String,confirm:bool}
+pub(crate) async fn edit_policy(State(app):State<App>,h:HeaderMap,Path(id):Path<String>,Json(b):Json<PolicyEdit>)->Api<Json<Value>>{
+    let actor=owner_id(&app,owner_token(&h)?).await?;
+    throttle(&app,&format!("admin:edit:{actor}"),15).await?;
+    if !b.confirm{return Err(bad("confirmation_required"));}
+    let reason=b.reason.trim();
+    if !(5..=500).contains(&reason.chars().count())||reason.chars().any(char::is_control)||!(0..=10000).contains(&b.key_bps)||!(0..=b.key_bps).contains(&b.deposit_bps)||!(b.key_bps..=10000).contains(&b.lending_bps)||!(0..=10000).contains(&b.reserve_bps)||!(1..1_000_000_000).contains(&b.version){return Err(bad("invalid_policy"));}
+    let mut tx=app.db.begin().await?;
+    let n=sqlx::query("UPDATE cb_policy SET key_bps=?,deposit_bps=?,lending_bps=?,reserve_bps=?,version=version+1,updated_at=unixepoch() WHERE cb=? AND version=?").bind(b.key_bps).bind(b.deposit_bps).bind(b.lending_bps).bind(b.reserve_bps).bind(&id).bind(b.version).execute(&mut *tx).await?.rows_affected();
+    if n!=1{return Err(conflict("state_changed"));}
+    // An administrative policy override is not a fabricated member proposal.
+    // The policy history permits NULL for the proposal reference.
+    sqlx::query("INSERT INTO cb_policy_history(cb,version,key_bps,deposit_bps,lending_bps,reserve_bps,effective_at,proposal) SELECT cb,version,key_bps,deposit_bps,lending_bps,reserve_bps,updated_at,NULL FROM cb_policy WHERE cb=?").bind(&id).execute(&mut *tx).await?;
+    let label:String=sqlx::query_scalar("SELECT name FROM institutions WHERE id=?").bind(&id).fetch_one(&mut *tx).await?;
+    edit_event(&mut tx,actor,"bank",&id,&label,"edit_policy",json!({"version":b.version+1,"key_bps":b.key_bps,"deposit_bps":b.deposit_bps,"lending_bps":b.lending_bps,"reserve_bps":b.reserve_bps,"reason":reason})).await?;
+    tx.commit().await?;Ok(Json(json!({"ok":true})))
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct LicenseEdit {kind:String,status:String,expected_status:String,confirm:bool}
+pub(crate) async fn edit_license(State(app):State<App>,h:HeaderMap,Path(id):Path<String>,Json(b):Json<LicenseEdit>)->Api<Json<Value>>{
+    let actor=owner_id(&app,owner_token(&h)?).await?;
+    throttle(&app,&format!("admin:edit:{actor}"),15).await?;
+    if !b.confirm{return Err(bad("confirmation_required"));}
+    if !matches!(b.status.as_str(),"active"|"suspended")||!matches!(b.expected_status.as_str(),"active"|"suspended")||b.kind.len()>64{return Err(bad("invalid_license"));}
+    let mut tx=app.db.begin().await?;
+    let n=sqlx::query("UPDATE institution_licenses SET status=? WHERE institution_id=? AND kind=? AND status=? AND EXISTS(SELECT 1 FROM institutions WHERE id=? AND kind IN ('commercial_bank','central_bank'))").bind(&b.status).bind(&id).bind(&b.kind).bind(&b.expected_status).bind(&id).execute(&mut *tx).await?.rows_affected();
+    if n!=1{return Err(conflict("state_changed"));}
+    let label:String=sqlx::query_scalar("SELECT name FROM institutions WHERE id=?").bind(&id).fetch_one(&mut *tx).await?;
+    edit_event(&mut tx,actor,"bank",&id,&label,"edit_license",json!({"kind":b.kind,"from":b.expected_status,"to":b.status})).await?;
+    tx.commit().await?;Ok(Json(json!({"ok":true})))
+}
 pub(crate) async fn audit_list(app:&App,page:u32,size:u32)->Api<Value>{
     if page>100000 || !(1..=50).contains(&size){return Err(bad("invalid_action"));}
     let rows:Vec<String>=sqlx::query_scalar("SELECT payload FROM (
