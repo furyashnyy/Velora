@@ -93,7 +93,12 @@ function filterSection(id,selector,root){
  input.addEventListener('input',apply);return apply;
 }
 filterSection('payments-search','.network-entry','[data-panel="payments"]');
-filterSection('catalog-search','.network-entry','[data-panel="catalog"]');
+const filterCatalog=filterSection('catalog-search','.network-entry','[data-panel="catalog"]');
+$('catalog-search').addEventListener('input',()=>{
+ filterCatalog();const groups=[...document.querySelectorAll('.vs-group')];
+ for(const group of groups)group.hidden=![...group.querySelectorAll('.vs-entry')].some(b=>!b.hidden);
+ $('catalog-empty').hidden=groups.some(g=>!g.hidden);
+});
 const filterInbox=filterSection('inbox-search','.inbox-item','#inbox-items');
 new MutationObserver(filterInbox).observe($('inbox-items'),{childList:true});
 
