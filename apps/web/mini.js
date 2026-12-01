@@ -4,7 +4,7 @@
  let token=null,deadline=0,expiry=null,view='home',generation=0,busy=false,recovering=false,adminSection='overview';
  let initData=tg?.initData||'';
  if(!initData){try{initData=JSON.parse(sessionStorage.getItem('velora.mini.handoff')||'null')?.init_data||''}catch{}}
- let telegramId='';try{const id=JSON.parse(new URLSearchParams(initData).get('user')||'null')?.id??initDataUnsafe?.user?.id;if(Number.isSafeInteger(id)&&id>0)telegramId=String(id);}catch{}
+ let telegramId='';try{const id=JSON.parse(new URLSearchParams(initData).get('user')||'null')?.id??tg?.initDataUnsafe?.user?.id;if(Number.isSafeInteger(id)&&id>0)telegramId=String(id);}catch{}
  const namespace=encodeURIComponent(telegramId);
  const STORE='velora.mini.session.'+namespace, SIGNED_OUT='velora.mini.signed-out.'+namespace;
  const requestedView=new URLSearchParams(location.search).get('view');
@@ -26,10 +26,11 @@
  const amount=(n,c)=>{if(typeof n!=='string'||! /^-?\d{1,40}$/.test(n))throw Error('invalid_amount');const v=BigInt(n),a=v<0n?-v:v;const en=locale()==='en-US';return (v<0n?'−':'')+(a/100n).toLocaleString(locale())+(en?'.':',')+String(a%100n).padStart(2,'0')+' '+code(c);};
  function lock(v){busy=v;for(const b of document.querySelectorAll('button:not(#theme):not(#close)'))b.disabled=v;}
  async function request(path,body,credential=token){
-  const options={cache:'no-store',credentials:'omit',headers:{'Accept':'application/json'},redirect:'error',signal:AbortSignal.timeout(15000)};
+  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),15000);
+  const options={cache:'no-store',credentials:'omit',headers:{'Accept':'application/json'},redirect:'error',signal:controller.signal};
   if(credential)options.headers.Authorization='Bearer '+credential;
   if(body!==undefined){options.method='POST';options.headers['Content-Type']='application/json';options.body=JSON.stringify(body);}
-  const r=await fetch('/api/v1/mini/'+path,options);const d=await r.json();if(!r.ok)throw Error(d.error||'server_error');return d;
+  try{const r=await fetch('/api/v1/mini/'+path,options);const d=await r.json();if(!r.ok)throw Error(d.error||'server_error');return d;}finally{clearTimeout(timeout);}
  }
  function end(message){
   ++generation;token=null;adminSection='overview';deadline=0;clearTimeout(expiry);forget();
@@ -237,6 +238,5 @@
   $('entry-status').textContent='Откройте приложение из личного чата с ботом командой /app. В обычном браузере вход Mini App недоступен.';$('close').hidden=!initData;
   hidePre();
  }
- setTimeout(hidePre,4500);
  setInterval(()=>{if(document.hidden||busy||$('signed').hidden||!token)return;const el=document.activeElement;if(el&&['INPUT','TEXTAREA','SELECT'].includes(el.tagName))return;load(view);},60000);
 })();
