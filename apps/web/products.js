@@ -8,7 +8,7 @@ const CARD_NETWORKS={
   nova:{label:'Nova Rail',currencies:[['SIM:NVA','NVA · Новара']],note:'Сеть Nova Rail. Нужен счёт в NVA.'},
   elion:{label:'Elion Link',currencies:[['SIM:ELN','ELN · Элион']],note:'Сеть Elion Link. Нужен счёт в ELN.'}
 };
-function resetProducts(){productSeq++;movementSeq++;cardSeq++;bankQuote=null;productCompanies=[];productPending={};activeCardId=null;cardsCache=[];for(const id of ['card-list','card-detail-card','card-detail-meta','card-detail-actions','card-detail-history','bank-list','license-list','bank-tariff','company-movements','move-company']){const n=$(id);if(n)n.replaceChildren();}for(const id of ['card-message','card-new-message','card-detail-message','bank-message','move-message'])msg(id);for(const id of ['card-form','bank-form','company-move-form']){const n=$(id);if(n)n.reset();}if($('company-move-form'))$('company-move-form').hidden=true;if($('bank-review'))$('bank-review').disabled=true;if($('issue-card'))$('issue-card').disabled=false;if($('move-submit'))$('move-submit').disabled=false;if($('card-preview'))$('card-preview').className='card-preview azure';if($('move-recipient-label'))$('move-recipient-label').hidden=true;}
+function resetProducts(){setCardDesign('lilac',false);productSeq++;movementSeq++;cardSeq++;bankQuote=null;productCompanies=[];productPending={};activeCardId=null;cardsCache=[];for(const id of ['card-list','card-detail-card','card-detail-meta','card-detail-actions','card-detail-history','bank-list','license-list','bank-tariff','company-movements','move-company']){const n=$(id);if(n)n.replaceChildren();}for(const id of ['card-message','card-new-message','card-detail-message','bank-message','move-message'])msg(id);for(const id of ['card-form','bank-form','company-move-form']){const n=$(id);if(n)n.reset();}if($('company-move-form'))$('company-move-form').hidden=true;if($('bank-review'))$('bank-review').disabled=true;if($('issue-card'))$('issue-card').disabled=false;if($('move-submit'))$('move-submit').disabled=false;if($('card-preview'))$('card-preview').className='card-preview azure';if($('move-recipient-label'))$('move-recipient-label').hidden=true;}
 async function loadProductView(view){if(!token)return;if(view==='cards')await loadCards();if(view==='card-new')initCardNew();if(view==='card-detail')await loadCardDetail();if(view==='bank-applications')await loadBanks();if(view==='business'&&$('move-company').value)await loadMovements();}
 async function mutate(path,body,button,message,withKey=true){if(busy)return false;const e=epoch;let key;const fingerprint=JSON.stringify([path,body]);if(withKey){if(productPending[message]&&productPending[message].fingerprint!==fingerprint){msg(message,'Есть операция с неизвестным результатом. Повторите исходный запрос или проверьте историю после нового входа.',true);return false;}if(!crypto?.randomUUID){msg(message,'Нужен HTTPS или localhost.',true);return false;}productPending[message]??={fingerprint,key:crypto.randomUUID()};key=productPending[message].key;}
  busy=true;button.disabled=true;try{await api(path,'POST',body,key);if(e!==epoch)return false;delete productPending[message];msg(message,'Операция выполнена.');return true;}catch(error){if(e!==epoch)return false;if(error.message==='unauthorized'){reset();msg('auth-error','Сессия истекла. Проверьте историю после входа.',true);return false;}if(!['network_error','database_error','rate_limited','busy'].includes(error.message))delete productPending[message];msg(message,err(error),true);return false;}finally{if(e===epoch){busy=false;button.disabled=false;}}}
@@ -128,14 +128,14 @@ function openCard(id){
   show('card-detail');
 }
 async function loadCards(){
-  const e=epoch,s=++productSeq;
+  const e=epoch,s=++productSeq;$('card-list').setAttribute('aria-busy','true');msg('card-message');
   try{
     const r=await api('/cards');if(e!==epoch||s!==productSeq)return;
     cardsCache=r.items||[];
     const list=$('card-list');list.replaceChildren();
     if(!cardsCache.length){
       const empty=element('div',undefined,'card-empty');
-      empty.append(element('p','У вас пока нет карт.','muted'),action('Выпустить первую карту',()=>show('card-new')));
+      empty.append(element('p','У вас пока нет карт.','muted'));
       list.append(empty);
     }else{
       for(const c of cardsCache){
@@ -145,7 +145,7 @@ async function loadCards(){
         list.append(b);
       }
     }
-  }catch(error){if(e===epoch&&s===productSeq)msg('card-message',err(error),true);}
+  }catch(error){if(e===epoch&&s===productSeq)msg('card-message',err(error),true);}finally{if(e===epoch&&s===productSeq)$('card-list').setAttribute('aria-busy','false');}
 }
 async function loadCardDetail(){
   if(!activeCardId){show('cards');return;}
@@ -186,7 +186,21 @@ async function loadCardDetail(){
     }
   }catch(error){if(e===epoch&&s===cardSeq)msg('card-detail-message',err(error),true);}
 }
-if($('card-new-open'))$('card-new-open').onclick=()=>show('card-new');
+let selectedCardDesign='lilac';
+function setCardDesign(design,scroll=true){
+  const track=$('card-design-track'),slides=[...track.children],i=slides.findIndex(s=>s.dataset.design===design);
+  if(i<0)return;selectedCardDesign=design;$('cards-hero').dataset.design=design;
+  document.querySelectorAll('[data-design-choice]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.designChoice===design)));
+  if(scroll&&track.clientWidth)track.scrollTo({left:slides[i].offsetLeft-slides[0].offsetLeft,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+}
+(function bindDesignCarousel(){
+ const track=$('card-design-track');let raf=0;
+ document.querySelectorAll('[data-design-choice]').forEach(b=>b.onclick=()=>setCardDesign(b.dataset.designChoice));
+ track.addEventListener('scroll',()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{if(track.clientWidth){const i=Math.round(track.scrollLeft/track.clientWidth),slide=track.children[i];if(slide)setCardDesign(slide.dataset.design,false);}});},{passive:true});
+ track.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const slides=[...track.children],i=slides.findIndex(s=>s.dataset.design===selectedCardDesign),n=e.key==='Home'?0:e.key==='End'?slides.length-1:Math.max(0,Math.min(slides.length-1,i+(e.key==='ArrowRight'?1:-1)));setCardDesign(slides[n].dataset.design);});
+})();
+if($('card-list-refresh'))$('card-list-refresh').onclick=()=>loadCards();
+if($('card-new-open'))$('card-new-open').onclick=()=>{$('card-design').value=selectedCardDesign;show('card-new');};
 if($('card-new-cancel'))$('card-new-cancel').onclick=()=>show('cards');
 if($('card-detail-back'))$('card-detail-back').onclick=()=>show('cards');
 if($('card-form'))$('card-form').onsubmit=async e=>{

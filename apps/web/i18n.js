@@ -1348,6 +1348,17 @@ Object.assign(D, {
     'Управление доступом к Mini App и связанными банковскими сессиями.':'Manage Mini App access and linked bank sessions.',
     'Разрешить доступ':'Allow access'
   });
+  Object.assign(D,{
+    'Контролируйте траты':'Take control of spending','с виртуальными картами':'with virtual cards',
+    'Выпускайте карты, оплачивайте покупки внутри Velora и управляйте статусом карты в любой момент.':'Issue cards, pay within Velora and manage card status at any time.',
+    'Виртуальные средства · Финансовая симуляция':'Virtual funds · Financial simulation',
+    'Балансы по валютам':'Balances by currency','Выбор валюты':'Select currency','Предыдущая валюта':'Previous currency','Следующая валюта':'Next currency',
+    'Все счета':'All accounts','Личный профиль · Счета':'Personal · Accounts','Нет открытых счетов':'No open accounts','Скопировано':'Copied','Скопируйте вручную':'Copy manually',
+    'Дизайны VelCard':'VelCard designs','Выбор дизайна':'Choose a design','К продуктам':'Back to products',
+    'Gold · Золотая отделка':'Gold · Gold finish','Midnight · Графитовая отделка':'Midnight · Graphite finish','Lime · Лаймовая отделка':'Lime · Lime finish',
+    'Изменить почту':'Change email','Отправить код повторно':'Resend code','Назад':'Back'
+  });
+  RULES.push([/^Личный профиль · ([A-Z0-9]+)$/, 'Personal · $1']);
   const ATTRS = ['placeholder', 'aria-label', 'title', 'alt'];
   const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'CODE', 'PRE']);
 

@@ -175,3 +175,22 @@ body:not(.entry-mode) .shell{padding-bottom:calc(104px + env(safe-area-inset-bot
 .admin-tabs button[aria-pressed=true]{background:var(--accent);color:var(--bg)}
 .admin-actions{display:grid;gap:8px;margin-top:8px}
 .admin-actions button{min-height:44px;text-align:left}
+
+/* Same visual language as the full web auth, keeping Telegram-native identity flow. */
+body.entry-mode{background:radial-gradient(ellipse at 10% 0%,#29456d 0%,transparent 62%),radial-gradient(ellipse at 95% 0%,#1d2379 0%,transparent 60%),linear-gradient(180deg,#121c3b 0%,#000 60%);color:#fff;color-scheme:dark;min-height:100dvh}
+body.entry-mode .shell{max-width:480px;padding-inline:18px}
+body.entry-mode .shell header{background:transparent;border:0}
+body.entry-mode .simulation{color:#c0c6d4}
+body.entry-mode .entry{border:0;border-radius:0;background:none;box-shadow:none;padding:22px 0;color:#fff}
+body.entry-mode .entry h1{font-size:clamp(29px,8vw,39px);line-height:1.13;letter-spacing:-.035em;max-width:18ch;font-weight:730}
+body.entry-mode .entry-copy,body.entry-mode .entry-eyebrow,body.entry-mode .entry label,body.entry-mode .entry .muted,body.entry-mode .entry-choice{color:#c0c6d4}
+body.entry-mode .entry input{width:100%;min-height:58px;border-radius:22px;border:1px solid transparent;background:#a9b5d32a;color:#fff;font-size:17px;padding:0 16px}
+body.entry-mode .entry input:focus{outline:none;border-color:#a6b8ff;background:#a9b5d33b}
+body.entry-mode .entry input::placeholder{color:#c1c6d4}
+body.entry-mode .entry .primary{border-radius:999px;min-height:54px;background:#fff;color:#111;box-shadow:none;border:0;font-size:16px;font-weight:650}
+body.entry-mode .entry .secondary{border-radius:999px;min-height:48px;background:#30343f;color:#fff;border:0}
+body.entry-mode .entry .primary:disabled,body.entry-mode .entry .secondary:disabled{opacity:.45}
+body.entry-mode .entry .gate-otp{text-align:center;letter-spacing:.52em;font-variant-numeric:tabular-nums;font-weight:650;font-size:26px;padding-left:calc(16px + .52em)}
+body.entry-mode .entry .gate-address{overflow-wrap:anywhere;color:#f1f3fa}
+body.entry-mode .entry .gate-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+body.entry-mode .entry .gate-actions .secondary{flex:1;min-width:125px;background:none;color:#9eb7ff;padding:8px}

@@ -144,7 +144,7 @@
    if(s.email_verified!==false)throw Error('invalid_response');
    gateEmail=s.email||'';
    $('email-gate').hidden=false;$('entry').hidden=true;$('signed').hidden=true;$('navigation').hidden=true;document.body.classList.add('entry-mode');
-   $('gate-email').value=gateEmail;$('gate-email-step').hidden=false;$('gate-code-step').hidden=!(Number.isSafeInteger(s.challenge_expires_in)&&s.challenge_expires_in>0);$('gate-code').value='';
+   $('gate-email').value=gateEmail;const waiting=Number.isSafeInteger(s.challenge_expires_in)&&s.challenge_expires_in>0;$('gate-email-step').hidden=waiting;$('gate-code-step').hidden=!waiting;$('gate-code').value='';$('gate-address').textContent=gateEmail;
    $('gate-status').textContent=gateEmail?'Адрес '+gateEmail+' ещё не подтверждён.':'Привяжите почту к аккаунту Velora.';
    if(!$('gate-code-step').hidden)$('gate-status').textContent+=' Введите полученный код или повторите отправку.';
    return false;
@@ -189,10 +189,13 @@
   const email=$('gate-email').value.trim().toLowerCase();
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){$('gate-status').textContent='Введите корректный email.';return;}
   const b=$('gate-send');b.disabled=true;$('gate-status').textContent='Отправляем код…';
-  try{const d=await request('email',{email});gateEmail=d.email||email;$('gate-email').value=gateEmail;$('gate-code-step').hidden=false;if(d.email_sent!==true){$('gate-code-step').hidden=true;throw Error('smtp_unavailable');}$('gate-status').textContent='Код отправлен на '+gateEmail;$('gate-code').focus();}
+  try{const d=await request('email',{email});gateEmail=d.email||email;$('gate-email').value=gateEmail;$('gate-code-step').hidden=false;if(d.email_sent!==true){$('gate-code-step').hidden=true;throw Error('smtp_unavailable');}$('gate-email-step').hidden=true;$('gate-address').textContent=gateEmail;$('gate-status').textContent='Код отправлен на '+gateEmail;}
   catch(e){$('gate-status').textContent=say(e);}
   finally{b.disabled=false;}
  };
+ $('gate-change').onclick=()=>{$('gate-code-step').hidden=true;$('gate-email-step').hidden=false;$('gate-code').value='';$('gate-email').focus();};
+ $('gate-resend').onclick=()=>{if(!$('gate-send').disabled)$('gate-send').click();};
+ $('gate-code').addEventListener('input',e=>{e.target.value=e.target.value.replace(/\D/g,'').slice(0,6);});
  $('gate-confirm').onclick=async()=>{
   const code=$('gate-code').value.trim();
   if(!/^\d{6}$/.test(code)){$('gate-status').textContent='Введите шестизначный код.';return;}
