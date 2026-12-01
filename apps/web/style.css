@@ -1665,3 +1665,7 @@ body.bank:is([data-view="cards"],[data-view="card-new"],[data-view="card-detail"
  .vc-screen .card-realistic .card-pan{font-size:14px}
  .vc-detail-visual .card-realistic-back .card-copy-row{padding:2px 5px}
 }
+
+/* The card artwork fills its entire grid track rather than its content width. */
+.vc-screen .card-realistic,.vc-detail-visual .card-face-back.card-realistic-back{grid-template-columns:minmax(0,1fr);justify-content:stretch;justify-items:stretch}
+.vc-detail-visual .vc-reveal-slot:has(.vc-reveal[hidden]){display:none}
