@@ -197,3 +197,20 @@ pub async fn confirm_email(pool:&SqlitePool,token:&str,email:&str,code:&str)->Re
 pub async fn logout(pool:&SqlitePool,token:&str)->Result<bool>{let mut tx=writer(pool).await?;let u:Option<String>=sqlx::query_scalar("DELETE FROM mini_sessions WHERE token_hash=? RETURNING user_id").bind(mini_hash(token)?).fetch_optional(&mut *tx).await?;if let Some(u)=u{event(&mut tx,&u,"logout").await?;tx.commit().await?;Ok(true)}else{tx.commit().await?;Ok(false)}}
 pub async fn cleanup(pool:&SqlitePool)->Result<()>{let mut tx=writer(pool).await?;let r=cleanup_tx(&mut tx).await?;tx.commit().await?;Ok(r)}
 pub(crate) async fn cleanup_tx(tx:&mut Transaction<'_,Sqlite>)->Result<()>{for q in ["DELETE FROM mini_email_challenges WHERE expires_at<=unixepoch()","DELETE FROM telegram_challenges WHERE expires_at<=unixepoch()","DELETE FROM mini_sessions WHERE expires_at<=unixepoch()","DELETE FROM owner_sessions WHERE expires_at<=unixepoch()","DELETE FROM mini_proofs WHERE expires_at<=unixepoch()","DELETE FROM mini_access_events WHERE created_at<unixepoch()-2592000"]{sqlx::query(q).execute(&mut **tx).await?;}Ok(())}
+
+/// Finish a web login from a short-lived, verified OIDC grant created by the HTTP callback.
+pub async fn oidc_login(pool:&SqlitePool,grant:&str,key:Option<&[u8;32]>,proof:Option<&str>)->Result<Value>{
+    if grant.len()!=64||!grant.bytes().all(|b|b.is_ascii_hexdigit()){return Err(Error::Unauthorized);}
+    let hash=auth::digest(grant);
+    let u:String=sqlx::query_scalar("SELECT l.user_id FROM telegram_oidc_grants g JOIN telegram_links l ON l.telegram_id=g.telegram_id JOIN users u ON u.id=l.user_id WHERE g.token_hash=? AND g.expires_at>unixepoch() AND u.email_verified=1 AND u.deleted_at IS NULL").bind(&hash).fetch_optional(pool).await?.ok_or(Error::Unauthorized)?;
+    auth::rate(pool,&format!("oidc:finish:{u}"),8).await?;
+    let token=auth::hex(&auth::random::<32>());
+    let mut tx=writer(pool).await?;
+    let actual:Option<String>=sqlx::query_scalar("SELECT l.user_id FROM telegram_oidc_grants g JOIN telegram_links l ON l.telegram_id=g.telegram_id JOIN users u ON u.id=l.user_id WHERE g.token_hash=? AND g.expires_at>unixepoch() AND u.email_verified=1 AND u.deleted_at IS NULL").bind(&hash).fetch_optional(&mut *tx).await?;
+    if actual.as_deref()!=Some(u.as_str()){return Err(Error::Unauthorized);}
+    auth::consume(&mut tx,&u,key,proof).await?;
+    if sqlx::query("DELETE FROM telegram_oidc_grants WHERE token_hash=?").bind(&hash).execute(&mut *tx).await?.rows_affected()!=1{return Err(Error::Unauthorized);}
+    sqlx::query("INSERT INTO sessions VALUES(?,?,unixepoch()+?)").bind(auth::digest(&token)).bind(&u).bind(auth::web_session_ttl()).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(json!({"token":token,"expires_in":auth::web_session_ttl()}))
+}
