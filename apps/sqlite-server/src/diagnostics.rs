@@ -22,14 +22,13 @@ pub(crate) fn database_error(e:&sqlx::Error){
 }
 async fn identity(app:&App,h:&HeaderMap)->Option<(String,String)>{
     let t=bearer(h).ok()?;
-    let (query,kind)=if t.len()==64&&t.bytes().all(|b|b.is_ascii_hexdigit()){
-        ("SELECT s.user_id FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>unixepoch() AND u.deleted_at IS NULL","bank")
+    let query=if t.len()==64&&t.bytes().all(|b|b.is_ascii_hexdigit()){
+        "SELECT s.user_id,CASE WHEN EXISTS(SELECT 1 FROM mini_bank_sessions b WHERE b.token_hash=s.token_hash) THEN 'telegram_bank' ELSE 'web_bank' END FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>unixepoch() AND u.deleted_at IS NULL"
     }else if t.len()==70&&t.starts_with("vmini_")&&t[6..].bytes().all(|b|b.is_ascii_hexdigit()){
-        ("SELECT s.user_id FROM mini_sessions s JOIN users u ON u.id=s.user_id JOIN telegram_links l ON l.user_id=s.user_id WHERE s.token_hash=? AND s.expires_at>unixepoch() AND u.deleted_at IS NULL","telegram")
+        "SELECT s.user_id,'telegram_mini' FROM mini_sessions s JOIN users u ON u.id=s.user_id JOIN telegram_links l ON l.user_id=s.user_id WHERE s.token_hash=? AND s.expires_at>unixepoch() AND u.deleted_at IS NULL"
     }else{return None;};
     let hash=Sha256::digest(t.as_bytes()).to_vec();
-    let id=sqlx::query_scalar::<_,String>(query).bind(hash).fetch_optional(&app.db).await.ok()??;
-    Some((id,kind.to_owned()))
+    sqlx::query_as::<_,(String,String)>(query).bind(hash).fetch_optional(&app.db).await.ok().flatten()
 }
 pub(crate) async fn http(State(app):State<App>,req:Request,next:Next)->Response{
     let request_id=Uuid::new_v4().to_string();
