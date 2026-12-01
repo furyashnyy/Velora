@@ -118,9 +118,7 @@ function miniContext(){
     if(!init||!Number.isSafeInteger(id)||id<1)return null;
     const namespace=encodeURIComponent(String(id)),key='velora.mini.session.'+namespace;
     if(localStorage.getItem('velora.mini.signed-out.'+namespace)==='1')return null;
-    const stored=JSON.parse(localStorage.getItem(key)||'null');
-    if(!stored||!/^vmini_[a-f0-9]{64}$/.test(stored.token)||!Number.isSafeInteger(stored.deadline)||stored.deadline<=Date.now())return null;
-    return {init,id,namespace,key,mini:stored.token};
+    return {init,id,namespace,key,mini:null};
   }catch{return null;}
 }
 const MINI_CONTEXT=miniContext();
@@ -139,7 +137,7 @@ function miniGate(message,proof=false){
 }
 async function restoreMiniBank(code){
   if(!MINI_CONTEXT){miniGate('Откройте Velora из Telegram.');return false;}
-  let cached='';try{cached=localStorage.getItem(SESSION_KEY)||''}catch{}
+  let cached='';try{const saved=JSON.parse(await window.VeloraMiniStore.read(MINI_CONTEXT.key)||'null');if(!saved||!/^vmini_[a-f0-9]{64}$/.test(saved.token)||!Number.isSafeInteger(saved.deadline)||saved.deadline<=Date.now())throw Error('unauthorized');MINI_CONTEXT.mini=saved.token;cached=await window.VeloraMiniStore.read(SESSION_KEY)||'';}catch{miniGate('Сессия Telegram истекла. Вернитесь в Velora для входа.');return false;}
   try{
     const data=await miniRequest('bank-session',{init_data:MINI_CONTEXT.init,bank_token:cached||null,code:code||null});
     if(!/^[a-f0-9]{64}$/.test(data.token))throw Error('database_error');
@@ -159,8 +157,8 @@ if(MINI_BANK){
   const tg=window.Telegram?.WebApp;try{tg?.ready?.();tg?.expand?.();}catch{}
   $('mini-bank-proof').onsubmit=async e=>{e.preventDefault();const input=$('mini-bank-code'),value=input.value.trim();if(!value)return;input.value='';const submit=e.currentTarget.querySelector('button');submit.disabled=true;try{await restoreMiniBank(value)}finally{submit.disabled=false}};
 }
-function saveSession(value){try{if(MINI_BANK)localStorage.setItem(SESSION_KEY,value);else localStorage.removeItem(SESSION_KEY)}catch{}try{sessionStorage.removeItem(SESSION_KEY)}catch{}}
-function clearSession(){try{localStorage.removeItem(SESSION_KEY)}catch{}try{sessionStorage.removeItem(SESSION_KEY)}catch{}}
+async function saveSession(value){if(MINI_BANK)return window.VeloraMiniStore.put(SESSION_KEY,value);try{localStorage.removeItem(SESSION_KEY)}catch{}try{sessionStorage.removeItem(SESSION_KEY)}catch{}}
+function clearSession(){if(MINI_BANK)return window.VeloraMiniStore.clear(SESSION_KEY);try{localStorage.removeItem(SESSION_KEY)}catch{}try{sessionStorage.removeItem(SESSION_KEY)}catch{}}
 async function authEnter(data){
   token=data.token;
   let me=data.me;
@@ -171,7 +169,7 @@ async function authEnter(data){
   try{me=me||await api('/me');}catch(e){token='';clearSession();if(MINI_BANK)miniGate(err(e));else authError(err(e));return false;}
   configureSecurity(me.telegram_only===true);
   if(!MINI_BANK)logoutPending(false);
-  saveSession(token);epoch++;$('password').value='';$('login-password').value='';$('login-mfa').value='';
+  await saveSession(token);epoch++;$('password').value='';$('login-password').value='';$('login-mfa').value='';
   $('auth').hidden=true;$('dashboard').hidden=false;
   $('recent').setAttribute('aria-busy','true');
   const requested=location.hash.slice(1);show(VIEW_TITLES[requested]?requested:'overview',{replace:true});
@@ -282,7 +280,7 @@ $('logout').onclick=async()=>{
  if(busy)return;
  if(MINI_BANK){
    busy=true;
-   if(MINI_CONTEXT){try{localStorage.setItem('velora.mini.signed-out.'+MINI_CONTEXT.namespace,'1');localStorage.removeItem(MINI_CONTEXT.key);sessionStorage.removeItem('velora.mini.handoff')}catch{}}
+   if(MINI_CONTEXT){try{localStorage.setItem('velora.mini.signed-out.'+MINI_CONTEXT.namespace,'1');sessionStorage.removeItem('velora.mini.handoff')}catch{}await window.VeloraMiniStore.clear(MINI_CONTEXT.key);await clearSession();}
    try{await miniRequest('logout',{});reset();location.replace('/mini?view=read');}
    catch{try{await api('/auth/logout','POST')}catch{}reset();miniGate('Локальный выход выполнен. Серверная сессия может действовать до истечения срока.');}
    return;
