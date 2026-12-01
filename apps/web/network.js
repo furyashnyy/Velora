@@ -13,7 +13,7 @@ async function lookupCheckout(id){const ep=epoch,s=++lookupSeq;reviewedPayment=n
 $('lookup-payment').onsubmit=e=>{e.preventDefault();lookupCheckout($('payment-id').value.trim());};
 $('payment-id').oninput=()=>{lookupSeq++;reviewedPayment=null;$('payment-review').hidden=true;$('payment-feedback').hidden=true;};
 function showPaymentFeedback(p){
- const box=$('payment-feedback');box.hidden=false;box.dataset.state=p.status;$('payment-feedback-refresh').hidden=!p.id;$('payment-feedback-refresh').onclick=()=>lookupCheckout(p.id);
+ const box=$('payment-feedback');box.hidden=false;box.dataset.state=p.status;const back=$('payment-return');back.hidden=true;back.removeAttribute('href');if(p.return_url&&p.is_buyer){try{const u=new URL(p.return_url);if(u.protocol==='https:'&&!u.username&&!u.password){u.searchParams.set('velora_payment_id',p.id);back.href=u.href;back.hidden=false;}}catch{}}$('payment-feedback-refresh').hidden=!p.id;$('payment-feedback-refresh').onclick=()=>lookupCheckout(p.id);
  $('payment-feedback-title').textContent=paymentLabels[p.status]||p.status;
  $('payment-feedback-amount').textContent=p.amount_minor===undefined?'':money(p.amount_minor)+' VLR';
  $('payment-feedback-note').textContent=p.status==='authorized'?'Продавец ещё должен списать резерв.':p.status==='captured'?'Оплата завершена.':'Проверьте состояние операции.';

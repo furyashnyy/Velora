@@ -1367,6 +1367,7 @@ Object.assign(D, {
   Object.assign(D, {'Операции компании':'Company operations','Движение средств':'Cash flow','Поиск товаров':'Search products','Открытые':'Open','Мои':'Mine','Фильтр заданий':'Task filter','Дата расчёта':'Settlement date','Фонд исчерпан':'Fund exhausted','Доступно сегодня':'Available today'});
   Object.assign(D, {'Товары':'Products','Доступный грант':'Available grant','Новая заявка':'New application','Новое распределение':'New distribution','Нет в наличии':'Out of stock'});
   Object.assign(D, {'Управляйте покупками с виртуальными картами':'Take control with virtual cards','Выпустите карту для оплаты внутри Velora. Только виртуальные средства.':'Issue a card to pay within Velora. Virtual funds only.'});
+  Object.assign(D, {'Вернуться к продавцу':'Return to merchant'});
   const ATTRS = ['placeholder', 'aria-label', 'title', 'alt'];
   const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'CODE', 'PRE']);
 

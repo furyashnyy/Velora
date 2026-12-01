@@ -1,6 +1,6 @@
 // Velora Pay server-side SDK. No dependencies; Node.js 18+.
 // Never import this module into browser bundles or expose the vpos key.
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHmac, timingSafeEqual } from 'node:crypto';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export class VeloraPay {
   #base; #key; #test;
@@ -32,4 +32,11 @@ export class VeloraPay {
   cancelPayment(id){if(this.#test)throw new Error('Sandbox sessions expire automatically');return this.#request(this.#path(id)+'/cancel',{});}
   confirmTestPayment(id,testCard='VELORA-TEST-0001'){if(!this.#test)throw new Error('Test cards are sandbox-only');return this.#request(this.#path(id)+'/confirm',{test_card:testCard});}
   static newOrderKey(){return randomUUID();}
+}
+
+// Verify the exact raw HTTP body, before JSON parsing. Persist event IDs for deduplication.
+export function verifyWebhook(rawBody,{timestamp,signature,secret,now=Math.floor(Date.now()/1000),tolerance=300}){
+ if(typeof timestamp!=='string'||!/^\d{1,12}$/.test(timestamp)||Math.abs(now-Number(timestamp))>tolerance||typeof signature!=='string'||!/^v1=[a-f0-9]{64}$/.test(signature)||typeof secret!=='string'||!(/^[a-f0-9]{64}$/i.test(secret)))return false;
+ if(typeof rawBody!=='string'&&!Buffer.isBuffer(rawBody))return false;
+ const expected=createHmac('sha256',secret).update(timestamp+'.').update(rawBody).digest();return timingSafeEqual(expected,Buffer.from(signature.slice(3),'hex'));
 }

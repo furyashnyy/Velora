@@ -28,6 +28,7 @@ mod companies;
 mod products;
 mod network;
 mod pay_test;
+mod pay_hooks;
 use axum::{Router, Json, extract::{State, Request}, http::{HeaderMap, StatusCode, header}, middleware::{self, Next}, response::{IntoResponse, Response, Html}, routing::{get, post}};
 use serde::Deserialize;
 use serde_json::{Value,json};
@@ -208,6 +209,7 @@ async fn main()->Result<(),Box<dyn std::error::Error>>{
     if bank_host.is_some()!=landing_host.is_some() || (bank_host.is_some() && bank_host==landing_host) {return Err("configure two distinct hosts or neither".into());}
 let password_slots=bounded_env("VELORA_PASSWORD_SLOTS",1,1,8)?;
  let app=App{db,hosts:Arc::new(hosts),password_slots:Arc::new(Semaphore::new(password_slots as usize)),bank_host,landing_host,mfa_key:mfa::configured_key()?};
+ let pay_targets=pay_hooks::configure(&app.db).await?;pay_hooks::spawn(app.db.clone(),pay_targets)?;
  telegram::spawn(app.clone());maintenance::spawn(app.db.clone());account::spawn_purge(app.db.clone());
     let router=Router::new()
     .route("/assets/mfa.js",get(mfa::js))
