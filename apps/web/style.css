@@ -1237,3 +1237,53 @@ body.mini-bank #auth{display:none!important}.mini-bank-gate{max-width:440px;marg
 .oidc-login{display:flex;align-items:center;justify-content:center;text-decoration:none;min-height:44px}.oidc-login[hidden]{display:none}
 
 body.mini-bank>#mfa-recovery-screen:not([hidden]){display:grid;max-width:440px;margin:6vh auto;padding:24px;gap:14px;color:var(--text);background:var(--surface);border-radius:16px}.stepup-send{min-height:44px}
+
+
+/* Mobile banking: keep intrinsic widths of scrolling rails out of the page layout.
+   Shared by /bank and /mini/bank; desktop styling remains unchanged. */
+.vx-home{grid-template-columns:minmax(0,1fr)}
+.vx-home>*,
+.vx-sheet,.vx-products,.vx-contacts,.vx-grid,.contact-rail,
+.history-summary,.history-filters,.subnav{min-width:0}
+.vx-grid,.contact-rail,.history-summary,.history-filters{
+  max-width:100%;
+  overscroll-behavior-x:contain;
+}
+@media(max-width:700px){
+  body.bank{max-width:100%;min-width:0;overflow-x:clip}
+  body.bank>main,
+  body.bank #dashboard,
+  body.bank .workspace,
+  body.bank .workspace>section[data-panel]{width:100%;min-width:0;max-width:100%}
+  body.bank #dashboard{padding-inline:max(14px,env(safe-area-inset-left)) max(14px,env(safe-area-inset-right));padding-bottom:calc(108px + env(safe-area-inset-bottom))}
+  body.bank .top{width:100%;min-width:0;gap:8px;padding-inline:max(14px,env(safe-area-inset-left)) max(14px,env(safe-area-inset-right))}
+  body.bank .top .brand{margin-right:auto;min-width:0}
+  body.bank .top .icon-btn{flex:0 0 44px;width:44px;height:44px}
+  body.bank .subnav{width:auto;min-width:0;max-width:calc(100% + 28px);overscroll-behavior-x:contain;mask-image:none;-webkit-mask-image:none}
+  body.bank .vx-home{width:100%;max-width:100%;gap:14px}
+  body.bank .vx-hero{width:100%;min-width:0}
+  body.bank .vx-amount{font-size:clamp(28px,10vw,40px);flex-wrap:wrap;min-width:0}
+  body.bank .vx-amount>span{min-width:0;max-width:100%;overflow-wrap:anywhere}
+  body.bank .vx-actions{grid-template-columns:repeat(4,minmax(0,1fr))}
+  body.bank .vx-action{min-width:0;padding:6px 1px;text-align:center;overflow-wrap:anywhere}
+  body.bank .vx-action-ic{width:44px;height:44px}
+  body.bank .vx-profile-user{min-width:0;text-align:left}
+  body.bank .vx-profile-user strong{min-width:0;overflow-wrap:anywhere}
+  body.bank .vx-avatar,body.bank .vx-profile-link{flex-shrink:0}
+  body.bank .vx-grid{grid-auto-columns:minmax(132px,46%);grid-template-columns:none}
+  body.bank .vx-product{min-width:0;overflow-wrap:anywhere}
+  body.bank .vx-search,body.bank .vx-search input{min-width:0;max-width:100%}
+  body.bank .panel,body.bank .surface,body.bank .vx-cards,body.bank .vx-detail{min-width:0;max-width:100%}
+  body.bank .panel form,body.bank .panel label{min-width:0}
+  body.bank .panel input,body.bank .panel select,body.bank .panel textarea{min-width:0;max-width:100%}
+  body.bank .layout aside nav{left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));width:auto;min-width:0}
+  body.bank .layout aside nav .nav{flex:1 1 0;min-width:0;max-width:100%;min-height:48px}
+  body.bank .layout aside nav .nav span{max-width:100%;overflow-wrap:anywhere;text-align:center}
+  body.mini-bank .mini-bank-gate{width:calc(100% - 28px);min-width:0;margin-inline:auto}
+}
+@media(max-width:360px){
+  body.bank .vx-actions{gap:2px}
+  body.bank .vx-action{font-size:10px}
+  body.bank .vx-action-ic{width:42px;height:42px}
+  body.bank .vx-sheet{padding-inline:12px}
+}
