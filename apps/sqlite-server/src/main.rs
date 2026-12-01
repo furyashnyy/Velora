@@ -221,6 +221,7 @@ let password_slots=bounded_env("VELORA_PASSWORD_SLOTS",1,1,8)?;
     .route("/assets/mini.js",get(mini::js))
     .route("/assets/mini.css",get(mini::css))
     .route("/api/v1/mini/exchange",post(mini::exchange))
+    .route("/api/v1/mini/resume",post(mini::resume))
     .route("/api/v1/mini/view/{view}",get(mini::read))
     .route("/api/v1/mini/admin",get(mini::admin)).route("/api/v1/mini/register",post(mini::register))
     .route("/api/v1/mini/logout",post(mini::logout))
