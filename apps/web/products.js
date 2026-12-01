@@ -8,7 +8,7 @@ const CARD_NETWORKS={
   nova:{label:'Nova Rail',currencies:[['SIM:NVA','NVA · Новара']],note:'Сеть Nova Rail. Нужен счёт в NVA.'},
   elion:{label:'Elion Link',currencies:[['SIM:ELN','ELN · Элион']],note:'Сеть Elion Link. Нужен счёт в ELN.'}
 };
-function resetProducts(){productSeq++;movementSeq++;cardSeq++;bankQuote=null;productCompanies=[];productPending={};activeCardId=null;cardsCache=[];for(const id of ['card-list','card-detail-card','card-detail-meta','card-detail-actions','card-detail-history','bank-list','license-list','bank-tariff','company-movements','move-company']){const n=$(id);if(n)n.replaceChildren();}for(const id of ['card-message','card-new-message','card-detail-message','bank-message','move-message'])msg(id);for(const id of ['card-form','bank-form','company-move-form']){const n=$(id);if(n)n.reset();}if($('company-move-form'))$('company-move-form').hidden=true;if($('bank-review'))$('bank-review').disabled=true;if($('issue-card'))$('issue-card').disabled=false;if($('move-submit'))$('move-submit').disabled=false;if($('card-preview'))$('card-preview').className='card-preview azure';if($('move-recipient-label'))$('move-recipient-label').hidden=true;}
+function resetProducts(){productSeq++;movementSeq++;cardSeq++;bankQuote=null;productCompanies=[];productPending={};activeCardId=null;cardsCache=[];if($('card-pager')){$('card-pager').replaceChildren();$('card-pager').hidden=true;$('card-count').textContent='';}for(const id of ['card-list','card-detail-card','card-detail-meta','card-detail-actions','card-detail-history','bank-list','license-list','bank-tariff','company-movements','move-company']){const n=$(id);if(n)n.replaceChildren();}for(const id of ['card-message','card-new-message','card-detail-message','bank-message','move-message'])msg(id);for(const id of ['card-form','bank-form','company-move-form']){const n=$(id);if(n)n.reset();}if($('company-move-form'))$('company-move-form').hidden=true;if($('bank-review'))$('bank-review').disabled=true;if($('issue-card'))$('issue-card').disabled=false;if($('move-submit'))$('move-submit').disabled=false;if($('card-preview'))$('card-preview').className='card-preview azure';if($('move-recipient-label'))$('move-recipient-label').hidden=true;}
 async function loadProductView(view){if(!token)return;if(view==='cards')await loadCards();if(view==='card-new')initCardNew();if(view==='card-detail')await loadCardDetail();if(view==='bank-applications')await loadBanks();if(view==='business'&&$('move-company').value)await loadMovements();}
 async function mutate(path,body,button,message,withKey=true){if(busy)return false;const e=epoch;let key;const fingerprint=JSON.stringify([path,body]);if(withKey){if(productPending[message]&&productPending[message].fingerprint!==fingerprint){msg(message,'Есть операция с неизвестным результатом. Повторите исходный запрос или проверьте историю после нового входа.',true);return false;}if(!crypto?.randomUUID){msg(message,'Нужен HTTPS или localhost.',true);return false;}productPending[message]??={fingerprint,key:crypto.randomUUID()};key=productPending[message].key;}
  busy=true;button.disabled=true;try{await api(path,'POST',body,key);if(e!==epoch)return false;delete productPending[message];msg(message,'Операция выполнена.');return true;}catch(error){if(e!==epoch)return false;if(error.message==='unauthorized'){reset();msg('auth-error','Сессия истекла. Проверьте историю после входа.',true);return false;}if(!['network_error','database_error','rate_limited','busy'].includes(error.message))delete productPending[message];msg(message,err(error),true);return false;}finally{if(e===epoch){busy=false;button.disabled=false;}}}
@@ -75,7 +75,13 @@ function flipCard(c,onStatus){
     foot.append(actions);
   }
   back.append(bHead,copyRow('Номер карты',pan.grouped,pan.raw),grid,foot);
-  const setOpen=open=>{wrap.classList.toggle('is-flipped',open);inner.setAttribute('aria-expanded',String(open));};
+  const setOpen=open=>{
+    wrap.classList.toggle('is-flipped',open);inner.setAttribute('aria-expanded',String(open));
+    back.inert=!open;front.inert=open;
+    const reveal=$('card-detail-reveal');
+    if(reveal&&wrap.closest('#card-detail-card')){reveal.setAttribute('aria-expanded',String(open));reveal.textContent=open?'Скрыть реквизиты':'Реквизиты карты';}
+  };
+  back.inert=true;
   inner.onclick=e=>{if(e.target.closest('button'))return;setOpen(!wrap.classList.contains('is-flipped'));};
   inner.onkeydown=e=>{if(e.target!==inner)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();setOpen(!wrap.classList.contains('is-flipped'));}};
   bClose.onclick=e=>{e.stopPropagation();setOpen(false);inner.focus();};
@@ -127,30 +133,53 @@ function openCard(id){
   activeCardId=id;
   show('card-detail');
 }
+function updateCardPager(){
+  const list=$('card-list'),pager=$('card-pager'),tiles=[...list.querySelectorAll('.card-tile')];
+  if(!tiles.length){$('card-count').textContent='';return;}
+  const left=list.getBoundingClientRect().left;
+  let index=0;
+  tiles.forEach((tile,i)=>{if(Math.abs(tile.getBoundingClientRect().left-left)<Math.abs(tiles[index].getBoundingClientRect().left-left))index=i;});
+  $('card-count').textContent=(index+1)+' / '+tiles.length;
+  [...pager.children].forEach((b,i)=>b.setAttribute('aria-pressed',String(i===index)));
+}
+function renderCardPager(){
+  const list=$('card-list'),pager=$('card-pager'),tiles=[...list.querySelectorAll('.card-tile')];
+  pager.replaceChildren();pager.hidden=tiles.length<2;
+  for(const [i,tile] of tiles.entries()){
+    const b=element('button',undefined,'vc-dot');b.type='button';b.setAttribute('aria-label','Карта '+(i+1));b.setAttribute('aria-pressed','false');
+    b.onclick=()=>list.scrollTo({left:tile.offsetLeft-tiles[0].offsetLeft,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+    pager.append(b);
+  }
+  updateCardPager();
+}
+$('card-list').addEventListener('scroll',updateCardPager,{passive:true});
 async function loadCards(){
   const e=epoch,s=++productSeq;
   try{
     const r=await api('/cards');if(e!==epoch||s!==productSeq)return;
     cardsCache=r.items||[];
-    const list=$('card-list');list.replaceChildren();
+    const list=$('card-list');const previous=list.scrollLeft;list.replaceChildren();
     if(!cardsCache.length){
       const empty=element('div',undefined,'card-empty');
-      empty.append(element('p','У вас пока нет карт.','muted'),action('Выпустить первую карту',()=>show('card-new')));
+      const art=element('div',undefined,'vc-empty-art');art.setAttribute('aria-hidden','true');art.innerHTML='<svg viewBox="0 0 64 44" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="58" height="38" rx="8"/><path d="M3 15h58M12 29h15"/></svg>';
+      empty.append(art,element('h3','У вас пока нет карт.'),element('p','Выпустите виртуальную карту, чтобы начать.','muted'));
       list.append(empty);
     }else{
       for(const c of cardsCache){
-        const b=element('button',undefined,'card-tile');b.type='button';b.setAttribute('aria-label','Открыть карту ···· '+String(c.id).slice(-4));
+        const b=element('button',undefined,'card-tile');b.type='button';b.setAttribute('aria-label','Открыть карту ···· '+fictiPan17(c.identifier||c.id).raw.slice(-4));
         b.append(cardVisual(c));
         b.onclick=()=>openCard(c.id);
         list.append(b);
       }
     }
+    list.scrollLeft=previous;renderCardPager();
   }catch(error){if(e===epoch&&s===productSeq)msg('card-message',err(error),true);}
 }
 async function loadCardDetail(){
   if(!activeCardId){show('cards');return;}
   const e=epoch,s=++cardSeq;
   $('card-detail-card').replaceChildren(element('p','Загрузка…','muted'));
+  const reveal=$('card-detail-reveal');reveal.disabled=true;reveal.textContent='Реквизиты карты';reveal.setAttribute('aria-expanded','false');
   $('card-detail-meta').replaceChildren();$('card-detail-actions').replaceChildren();$('card-detail-history').replaceChildren();msg('card-detail-message');
   try{
     const r=await api('/cards/'+activeCardId);if(e!==epoch||s!==cardSeq)return;
@@ -160,6 +189,7 @@ async function loadCardDetail(){
       if(status==='closed'&&!confirm('Закрыть карту навсегда?'))return;
       if(await mutate('/cards/'+c.id+'/status',{status,version:c.version},btn,'card-detail-message',false)){await loadCardDetail();await loadCards();}
     }));
+    reveal.disabled=false;reveal.onclick=()=>{const inner=$('card-detail-card').querySelector('.card-flip-inner');if(inner)inner.click();};
     const meta=$('card-detail-meta');
     for(const [label,value] of [['Платёжная система',cardNetwork(c.network).label],['Валюта',cardCurrency(c)+' · '+cardNetwork(c.network).label],['Статус',cardStatus(c)],['Счёт карты',c.account_id],['Действует до',new Date(c.expires_at).toLocaleDateString(window.VeloraI18n?window.VeloraI18n.locale():'ru-RU')]]){
       const row=element('div',undefined,'card-meta-row');row.append(element('span',label),element('strong',value));meta.append(row);
@@ -167,12 +197,12 @@ async function loadCardDetail(){
     const idRow=element('div',undefined,'card-meta-row card-meta-wide');idRow.append(element('span','ID карты'),element('code',c.identifier));
     const copyId=action('Копировать',()=>copyCardField(copyId,c.identifier,'ID карты'));idRow.append(copyId);meta.append(idRow);
     const acts=$('card-detail-actions');
-    acts.append(action('Перевести',()=>show('payments')));
+    const transfer=action('Перевести',()=>show('payments'));transfer.dataset.cardAction='transfer';acts.append(transfer);
     if(c.status!=='closed'){
       const toggle=action(c.status==='active'?'Заморозить':'Разморозить',async()=>{if(await mutate('/cards/'+c.id+'/status',{status:c.status==='active'?'frozen':'active',version:c.version},toggle,'card-detail-message',false)){await loadCardDetail();await loadCards();}});
-      acts.append(toggle);
+      toggle.dataset.cardAction=c.status==='active'?'freeze':'unfreeze';acts.append(toggle);
       const close=action('Закрыть карту',async()=>{if(!confirm('Закрыть карту навсегда?'))return;if(await mutate('/cards/'+c.id+'/status',{status:'closed',version:c.version},close,'card-detail-message',false)){await loadCardDetail();await loadCards();}});
-      acts.append(close);
+      close.dataset.cardAction='close';acts.append(close);
     }
     const hist=$('card-detail-history');
     if(!r.history.length)hist.append(element('p','Операций по счёту карты пока нет.','muted'));
@@ -182,7 +212,7 @@ async function loadCardDetail(){
       const cur=String(x.currency||'SIM:VLR').replace('SIM:','');
       const total=sign+money(x.amount_minor)+' '+cur;
       const label=({transfer:'Перевод',rtgs:'Банковский перевод',grant:'Стартовый грант',daily_grant:'Ежедневный грант',shop_purchase:'Покупка',fx_trade:'Обмен валют',cashback:'Кешбэк',atm_withdraw:'Снятие',atm_deposit:'Возврат'})[x.type]||x.type;
-      row(hist,label,dateLabel(x.created_at),total,n>0n);
+      row(hist,label,dateLabel(x.created_at),total,n>0n);if(typeof homeTransactionIcon==='function')homeTransactionIcon(hist.lastElementChild,x,n);
     }
   }catch(error){if(e===epoch&&s===cardSeq)msg('card-detail-message',err(error),true);}
 }

@@ -1348,6 +1348,14 @@ Object.assign(D, {
     'Управление доступом к Mini App и связанными банковскими сессиями.':'Manage Mini App access and linked bank sessions.',
     'Разрешить доступ':'Allow access'
   });
+  Object.assign(D, {
+    'Мои карты':'My cards','Новая карта':'New card','Настройте карту':'Customize your card',
+    'Виртуальные карты · Только для симуляции':'Virtual cards · Simulation only',
+    'Выпустите виртуальную карту, чтобы начать.':'Issue a virtual card to get started.',
+    'Реквизиты карты':'Card details','Скрыть реквизиты':'Hide details',
+    'Информация о карте':'Card information','Выбор карты':'Choose a card','К картам':'Back to cards',
+    'Добавить карту':'Add card','Сервисы':'Services'
+  });
   const ATTRS = ['placeholder', 'aria-label', 'title', 'alt'];
   const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'CODE', 'PRE']);
 

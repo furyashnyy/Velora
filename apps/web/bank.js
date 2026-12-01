@@ -402,7 +402,7 @@ $('company-send').onclick=async()=>{if(!formation||busy)return;busy=true;formati
 const NAV_GROUPS=[
  {root:'overview',label:'Главная',items:[['overview','Обзор'],['profile','Профиль'],['details','Реквизиты'],['telegram','Telegram'],['sessions','Сессии'],['api-keys','API-ключи'],['account-deletion','Удаление аккаунта']]},
  {root:'payments',label:'Платежи',items:[['payments','Новый перевод'],['templates','Шаблоны'],['requests','Запросы'],['checkout','Оплата счёта'],['atm','Банкоматы'],['settlements','Межбанк'],['network','Платёжная сеть']]},
- {root:'catalog',label:'Продукты',items:[['catalog','Обзор'],['cards','Карты'],['fx','Валюта'],['retail','Вклады и кредиты'],['investments','Инвестиции'],['loyalty','Награды'],['protection','Страхование'],['shop','Магазин'],['jobs','Работа'],['business','Бизнес'],['banks','Банки'],['progression','Развитие'],['management','Управление'],['monetary','Центральные банки'],['regulator','Регулятор'],['distributions','Выплаты'],['bank-applications','Заявки на банк']]},
+ {root:'cards',label:'Карты',items:[['cards','Карты'],['catalog','Сервисы'],['fx','Валюта'],['retail','Вклады и кредиты'],['investments','Инвестиции'],['loyalty','Награды'],['protection','Страхование'],['shop','Магазин'],['jobs','Работа'],['business','Бизнес'],['banks','Банки'],['progression','Развитие'],['management','Управление'],['monetary','Центральные банки'],['regulator','Регулятор'],['distributions','Выплаты'],['bank-applications','Заявки на банк']]},
  {root:'history',label:'История',items:[['history','Операции'],['reports','Аналитика'],['planning','Бюджеты']]},
  {root:'notifications',label:'Чаты',items:[['notifications','Уведомления'],['support','Поддержка']]}
 ];
@@ -414,7 +414,7 @@ const VIEW_TITLES={
   business:'Бизнес',banks:'Банки',progression:'Развитие',management:'Управление',monetary:'Центральные банки',regulator:'Регулятор',distributions:'Выплаты',investments:'Инвестиции',
   profile:'Профиль',telegram:'Telegram',sessions:'Сессии','api-keys':'API-ключи',support:'Поддержка',loyalty:'Награды','account-deletion':'Удаление аккаунта'
 };
-const VIEW_GROUP={'card-new':'catalog','card-detail':'catalog'};
+const VIEW_GROUP={'card-new':'cards','card-detail':'cards'};
 function navGroup(view){const root=VIEW_GROUP[view];if(root)return NAV_GROUPS.find(g=>g.root===root);return NAV_GROUPS.find(g=>g.items.some(x=>x[0]===view))||NAV_GROUPS[0]}
 function syncNav(view){
   if(!$('subnav')||!$('view-title'))return;
