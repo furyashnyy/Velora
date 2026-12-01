@@ -93,6 +93,7 @@ pub(crate) async fn user_change(app:&App,actor:i64,user:&str,action:&str)->Api<V
     throttle(app,&format!("admin:user-change:{actor}"),15).await?;
     let user=Uuid::parse_str(user).map_err(|_|bad("invalid_action"))?.to_string();
     let mut tx=app.db.begin().await?;
+    sqlx::query("UPDATE writer_gate SET marker=0 WHERE id=1").execute(&mut *tx).await?;
     let row:Option<(Option<i64>,)>=sqlx::query_as("SELECT (SELECT telegram_id FROM telegram_links WHERE user_id=users.id) FROM users WHERE id=? AND deleted_at IS NULL").bind(&user).fetch_optional(&mut *tx).await?;
     let (tid,)=row.ok_or(ApiError(StatusCode::NOT_FOUND,"not_found"))?;
     if tid.is_some_and(owner::permitted){return Err(ApiError(StatusCode::FORBIDDEN,"protected_admin"));}
