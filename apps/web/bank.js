@@ -1,6 +1,9 @@
 'use strict';
 const $=id=>document.getElementById(id); let token='',registering=false,account=null,pending=null,busy=false,epoch=0,quote=null,formation=null,historyItems=[];
 let passwordless=false;
+const directPaymentId=location.pathname.match(/^\/pay\/([0-9a-f-]{36})\/?$/i)?.[1]||'';
+if(directPaymentId){try{sessionStorage.setItem('velora.pending_checkout',directPaymentId)}catch{}}
+function pendingCheckoutId(){let saved='';try{saved=sessionStorage.getItem('velora.pending_checkout')||''}catch{}const id=directPaymentId||saved;return uuid().test(id)?id:'';}
 let currentAccountUsername='';
 function setCurrentAccountUsername(value){currentAccountUsername=typeof value==='string'?value.trim():'';if(typeof syncCardHolders==='function')syncCardHolders();const avatar=$('profile-initial');if(avatar)avatar.textContent=[...currentAccountUsername].slice(0,2).join('').toLocaleUpperCase()||'—';}
 function dateLabel(s){const d=new Date(s);return Number.isNaN(d.getTime())?s:new Intl.DateTimeFormat(window.VeloraI18n?window.VeloraI18n.locale():'ru-RU',{dateStyle:'medium',timeStyle:'short'}).format(d)}
@@ -252,8 +255,10 @@ async function authEnter(data){
   await saveSession(token);epoch++;$('password').value='';$('login-password').value='';$('login-mfa').value='';
   $('auth').hidden=true;$('dashboard').hidden=false;
   $('recent').setAttribute('aria-busy','true');
-  const requested=location.pathname==='/atm'?'atm':location.pathname==='/merchant'?'network':location.hash.slice(1);show(VIEW_TITLES[requested]?requested:'overview',{replace:true});
+  const checkoutId=pendingCheckoutId();
+  const requested=checkoutId?'checkout':location.pathname==='/atm'?'atm':location.pathname==='/merchant'?'network':location.hash.slice(1);show(VIEW_TITLES[requested]?requested:'overview',{replace:true});
   await refresh({me});
+  if(checkoutId&&typeof lookupCheckout==='function'){try{sessionStorage.removeItem('velora.pending_checkout')}catch{}$('payment-id').value=checkoutId;await lookupCheckout(checkoutId);}
   if(typeof openRequestFragment==='function')openRequestFragment();
 }
 let oidcPending=false;
@@ -452,7 +457,7 @@ function syncNav(view){
   document.querySelectorAll('.nav[data-view]').forEach(b=>{const on=b.dataset.view===group.root;b.classList.toggle('active',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
 }
 let currentView='overview',navDepth=0;
-function afterLogout(){navDepth=0;currentView='overview';try{history.replaceState(null,'',location.pathname);}catch{}const b=$('back-button');if(b)b.hidden=true;}
+function afterLogout(){try{sessionStorage.removeItem('velora.pending_checkout')}catch{}navDepth=0;currentView='overview';try{history.replaceState(null,'',location.pathname);}catch{}const b=$('back-button');if(b)b.hidden=true;}
 $('back-button').onclick=()=>{
   if(navDepth>0){history.back();return;}
   const group=navGroup(currentView);

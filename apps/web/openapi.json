@@ -919,7 +919,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Success: id, status, replayed and checkout_path (/pay/{id})."
           },
           "400": {
             "description": "Invalid request"
@@ -3652,6 +3652,157 @@
                 ]
               }
             }
+          }
+        }
+      }
+    },
+    "/pay/test/sessions": {
+      "post": {
+        "summary": "Create isolated test checkout",
+        "security": [],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "amount_minor",
+                  "description"
+                ],
+                "properties": {
+                  "amount_minor": {
+                    "type": "string",
+                    "pattern": "^[0-9]{1,13}$"
+                  },
+                  "description": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sandbox session (test_mode=true, no ledger effect)"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "404": {
+            "description": "Unknown session"
+          },
+          "409": {
+            "description": "Idempotency conflict"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
+    },
+    "/pay/test/sessions/{id}": {
+      "get": {
+        "summary": "Read isolated test checkout",
+        "security": [],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sandbox session (test_mode=true, no ledger effect)"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "404": {
+            "description": "Unknown session"
+          },
+          "409": {
+            "description": "Idempotency conflict"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
+    },
+    "/pay/test/sessions/{id}/confirm": {
+      "post": {
+        "summary": "Confirm isolated test checkout using a public test card",
+        "security": [],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "test_card"
+                ],
+                "properties": {
+                  "test_card": {
+                    "type": "string",
+                    "enum": [
+                      "VELORA-TEST-0001",
+                      "VELORA-TEST-0002"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sandbox session (test_mode=true, no ledger effect)"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "404": {
+            "description": "Unknown session"
+          },
+          "409": {
+            "description": "Idempotency conflict"
+          },
+          "429": {
+            "description": "Rate limited"
           }
         }
       }
