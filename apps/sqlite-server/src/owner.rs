@@ -24,6 +24,7 @@ fn menu(app:&App)->Value{let mut rows=vec![
     vec![btn("Статус","a:status"),btn("Пользователи","a:users")],
     vec![btn("Финансы","a:finance"),btn("Очередь","a:jobs")],
     vec![btn("Схема","a:schema"),btn("Действия","a:actions")],
+    vec![btn("Журнал действий","a:audit")],
     vec![btn("Закрыть","a:close")],
 ];if let Some(url)=admin_url(app){rows.insert(0,vec![json!({"text":"Открыть админ-панель в Mini App","web_app":{"url":url}})]);}keyboard(rows)}
 async fn metrics(app:&App)->Api<Value>{
@@ -52,13 +53,17 @@ pub(crate) async fn panel(app:&App,id:i64,section:&str)->Api<(String,Value)>{
     }
     if section=="actions" {
         let rows=vec![
-            vec![btn("Запустить задачи","a:run"),btn("Очистка","a:cleanup")],
-            vec![btn("Просроченные удаления","a:purge")],
+            vec![btn("Запустить задачи","a:ask:run"),btn("Очистка","a:ask:cleanup")],
+            vec![btn("Просроченные удаления","a:ask:purge")],
                     back(),
         ];
         return Ok(("Действия\nФоновые задачи выполняются по одной серии. Очистка удаляет истёкшие сессии и старые служебные записи. Анонимизация удаляет только аккаунты, у которых истёк семидневный срок.".into(),keyboard(rows)));
     }
     if section=="site" {return Ok(("Вход по коду сайта отключён. Откройте Velora в Telegram.".into(),keyboard(vec![back()])));}
+    if let Some(action)=section.strip_prefix("ask:"){
+        let label=match action{"run"=>"Запустить фоновые задачи","cleanup"=>"Очистить истёкшие сессии","purge"=>"Анонимизировать просроченные удаления",_=>return Err(bad("invalid_action"))};
+        return Ok((format!("{label}?"),keyboard(vec![vec![btn("Подтвердить",&format!("a:{action}"))],vec![btn("Отмена","a:actions")]])));
+    }
     if section=="run" {
         let mut ran=0;
         for _ in 0..5 {match core::maintenance::run_due(&app.db).await?{Some(_)=>ran+=1,None=>break}}
@@ -81,7 +86,7 @@ pub(crate) async fn panel(app:&App,id:i64,section:&str)->Api<(String,Value)>{
         let mut rows=Vec::new();
         if let Some(items)=d["items"].as_array(){for u in items{
             if let (Some(uid),Some(name))=(u["id"].as_str(),u["username"].as_str()){
-                let status=if u["deleted"]==true{"Удалён"}else if u["deletion_due_at"].is_string(){"Удаление"}else{"Активен"};
+                let status=if u["deleted"]==true{"Удалён"}else if u["suspended"]==true{"Заблокирован"}else if u["deletion_due_at"].is_string(){"Удаление"}else{"Активен"};
                 rows.push(vec![btn(&format!("@{name} · {status}"),&format!("a:u:{uid}"))]);
             }
         }}
@@ -94,24 +99,40 @@ pub(crate) async fn panel(app:&App,id:i64,section:&str)->Api<(String,Value)>{
         let u=admin::user_detail(app,uid).await?;
         let mut rows=Vec::new();
         if u["deleted"]!=true && !u["telegram"].as_i64().is_some_and(permitted){
+            let (action,label)=if u["suspended"]==true{("unsuspend","Разблокировать")}else{("suspend","Заблокировать")};
+            rows.push(vec![btn(label,&format!("a:confirm:{action}:{uid}"))]);
             for (action,label) in [("revoke_sessions","Завершить все сессии"),("revoke_mini","Завершить Mini App"),("revoke_keys","Отозвать API-ключи"),("revoke_all","Отозвать все доступы")]{
                 rows.push(vec![btn(label,&format!("a:confirm:{action}:{uid}"))]);
             }
         }
         rows.push(vec![btn("‹ Пользователи","a:users"),btn("Меню","a:menu")]);
-        return Ok((format!("@{}\nEmail: {}\nTelegram ID: {}\nБаланс: {} VLR\nСессии: {}\nMini App: {}\nAPI-ключи: {}",
-            u["username"].as_str().unwrap_or("—"),u["email"].as_str().unwrap_or("—"),u["telegram"],u["balance_minor"].as_str().and_then(|s|s.parse().ok()).map(fmt_minor).unwrap_or_else(||"—".into()),u["sessions"],u["mini_sessions"],u["api_keys"]),keyboard(rows)));
+        return Ok((format!("@{}\nСтатус: {}\nEmail: {}\nTelegram ID: {}\nБаланс: {} VLR\nСессии: {}\nMini App: {}\nAPI-ключи: {}",
+            u["username"].as_str().unwrap_or("—"),if u["deleted"]==true{"Удалён"}else if u["suspended"]==true{"Заблокирован"}else if u["deletion_due_at"].is_string(){"Ожидает удаления"}else{"Активен"},u["email"].as_str().unwrap_or("—"),u["telegram"],u["balance_minor"].as_str().and_then(|s|s.parse().ok()).map(fmt_minor).unwrap_or_else(||"—".into()),u["sessions"],u["mini_sessions"],u["api_keys"]),keyboard(rows)));
     }
     if let Some(rest)=section.strip_prefix("confirm:"){
         let (action,uid)=rest.split_once(':').ok_or_else(||bad("invalid_action"))?;
-        if !matches!(action,"revoke_sessions"|"revoke_mini"|"revoke_keys"|"revoke_all"){return Err(bad("invalid_action"));}
+        if !matches!(action,"revoke_sessions"|"revoke_mini"|"revoke_keys"|"revoke_all"|"suspend"|"unsuspend"){return Err(bad("invalid_action"));}
         let u=admin::user_detail(app,uid).await?;
-        return Ok((format!("Подтвердите отзыв доступа для @{}.",u["username"].as_str().unwrap_or("—")),keyboard(vec![vec![btn("Подтвердить",&format!("a:do:{action}:{uid}"))],vec![btn("Отмена",&format!("a:u:{uid}"))]])));
+        let label=match action{"suspend"=>"Заблокировать аккаунт и отозвать доступы","unsuspend"=>"Разблокировать аккаунт","revoke_sessions"=>"Завершить сессии","revoke_mini"=>"Завершить Mini App","revoke_keys"=>"Отозвать API-ключи",_=>"Отозвать все доступы"};
+        return Ok((format!("{label} для @{}?",u["username"].as_str().unwrap_or("—")),keyboard(vec![vec![btn("Подтвердить",&format!("a:do:{action}:{uid}"))],vec![btn("Отмена",&format!("a:u:{uid}"))]])));
     }
     if let Some(rest)=section.strip_prefix("do:"){
         let (action,uid)=rest.split_once(':').ok_or_else(||bad("invalid_action"))?;
         let v=admin::user_change(app,id,uid,action).await?;
         return Ok((format!("Выполнено.\nСессии: {}\nMini App: {}\nAPI-ключи: {}",v["sessions"],v["mini_sessions"],v["api_keys"]),keyboard(vec![vec![btn("К пользователю",&format!("a:u:{uid}"))],back()])));
+    }
+    if section=="audit"||section.starts_with("audit:"){
+        let page=if section=="audit"{0}else{section[6..].parse::<u32>().map_err(|_|bad("invalid_action"))?};
+        let d=admin::audit_list(app,page,6).await?;
+        let mut lines=vec![format!("Журнал действий · {} записей",d["total"])];
+        if let Some(items)=d["items"].as_array(){for e in items{
+            lines.push(format!("{} · @{}\n{} · админ {}",e["action"].as_str().unwrap_or("—"),e["username"].as_str().unwrap_or("—"),e["created_at"].as_str().unwrap_or("—"),e["actor"]));
+        }}
+        let mut rows=Vec::new();let mut nav=Vec::new();
+        if page>0{nav.push(btn("‹ Назад",&format!("a:audit:{}",page-1)));}
+        if (i64::from(page)+1)*6<d["total"].as_i64().unwrap_or(0){nav.push(btn("Далее ›",&format!("a:audit:{}",page+1)));}
+        if !nav.is_empty(){rows.push(nav);}rows.push(back());
+        return Ok((lines.join("\n\n"),keyboard(rows)));
     }
     if section=="finance" {
         let v=metrics(app).await?;
