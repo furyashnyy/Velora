@@ -83,7 +83,9 @@ fn with_protection(mut v:Value)->Value{
 pub(crate) async fn user_detail(app:&App,user:&str)->Api<Value>{
     let user=Uuid::parse_str(user).map_err(|_|bad("invalid_action"))?.to_string();
     let raw:Option<String>=sqlx::query_scalar(&format!("SELECT {USER_JSON} FROM users x WHERE x.id=?")).bind(&user).fetch_optional(&app.db).await?;
-    Ok(with_protection(json_text(&raw.ok_or(ApiError(StatusCode::NOT_FOUND,"not_found"))?)?.0))
+    let mut v=with_protection(json_text(&raw.ok_or(ApiError(StatusCode::NOT_FOUND,"not_found"))?)?.0);
+    let raw:String=sqlx::query_scalar("SELECT json_object('accounts',json(COALESCE((SELECT json_group_array(json_object('id',a.id,'bank',i.name,'currency',a.currency,'balance_minor',CAST(a.balance AS TEXT))) FROM account_balances a JOIN institutions i ON i.id=a.book WHERE a.owner_id=?1 AND a.kind='deposit'),'[]')))").bind(&user).fetch_one(&app.db).await?;
+    merge(&mut v,json_text(&raw)?.0)?;Ok(v)
 }
 pub(crate) async fn user_change(app:&App,actor:i64,user:&str,action:&str)->Api<Value>{
     if !owner::permitted(actor){return Err(ApiError(StatusCode::FORBIDDEN,"forbidden"));}
@@ -251,30 +253,57 @@ pub(crate) async fn edit_bank(State(app):State<App>,h:HeaderMap,Path(id):Path<St
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct StaffEdit {user_id:String,version:i64,role:String,status:String,confirm:bool}
+pub(crate) struct StaffEdit {user_id:Option<String>,username:Option<String>,version:i64,role:String,status:String,confirm:bool}
 pub(crate) async fn edit_staff(State(app):State<App>,h:HeaderMap,Path(id):Path<String>,Json(b):Json<StaffEdit>)->Api<Json<Value>>{
     let actor=owner_id(&app,owner_token(&h)?).await?;
     throttle(&app,&format!("admin:edit:{actor}"),15).await?;
     if !b.confirm{return Err(bad("confirmation_required"));}
-    if !matches!(b.role.as_str(),"analyst"|"product_manager")||!matches!(b.status.as_str(),"active"|"revoked")||!(1..1_000_000_000).contains(&b.version){return Err(bad("invalid_action"));}
+    if !matches!(b.role.as_str(),"analyst"|"product_manager")||!matches!(b.status.as_str(),"active"|"revoked"|"invited")||!(0..1_000_000_000).contains(&b.version){return Err(bad("invalid_action"));}
     let mut tx=app.db.begin().await?;
-    let n=sqlx::query("UPDATE bank_staff SET role=?,status=?,version=version+1,updated_at=unixepoch() WHERE bank=? AND user_id=? AND version=? AND status IN ('active','invited') AND EXISTS(SELECT 1 FROM institutions WHERE id=? AND kind='commercial_bank')").bind(&b.role).bind(&b.status).bind(&id).bind(&b.user_id).bind(b.version).bind(&id).execute(&mut *tx).await?.rows_affected();
-    if n!=1{return Err(conflict("state_changed"));}
-    edit_event(&mut tx,actor,"bank",&id,&id,"edit_staff",json!({"user_id":b.user_id,"role":b.role,"status":b.status})).await?;
+    sqlx::query("UPDATE writer_gate SET marker=0 WHERE id=1").execute(&mut *tx).await?;
+    let bank:i64=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM institutions WHERE id=? AND kind='commercial_bank')").bind(&id).fetch_one(&mut *tx).await?;
+    if bank==0{return Err(bad("invalid_action"));}
+    let target:Option<String>=match (&b.user_id,&b.username){
+       (Some(uid),None)=>sqlx::query_scalar("SELECT id FROM users WHERE id=? AND deleted_at IS NULL").bind(uid).fetch_optional(&mut *tx).await?,
+       (None,Some(name))=>sqlx::query_scalar("SELECT id FROM users WHERE username=? AND deleted_at IS NULL AND deletion_due_at IS NULL").bind(name.trim()).fetch_optional(&mut *tx).await?,
+       _=>return Err(bad("invalid_action"))
+    };
+    let target=target.ok_or(ApiError(StatusCode::NOT_FOUND,"not_found"))?;
+    if sqlx::query_scalar::<_,i64>("SELECT EXISTS(SELECT 1 FROM bank_applications WHERE institution_id=? AND founder=? AND status='active')").bind(&id).bind(&target).fetch_one(&mut *tx).await?!=0{return Err(bad("invalid_action"));}
+    let old:Option<(String,i64)>=sqlx::query_as("SELECT status,version FROM bank_staff WHERE bank=? AND user_id=?").bind(&id).bind(&target).fetch_optional(&mut *tx).await?;
+    if old.as_ref().map_or(0,|v|v.1)!=b.version{return Err(conflict("state_changed"));}
+    if old.is_none(){
+        if b.status!="invited"{return Err(bad("invalid_action"));}
+        let full:i64=sqlx::query_scalar("SELECT (SELECT count(*) FROM bank_staff WHERE bank=?) >= (SELECT value FROM settings WHERE key='bank_staff_limit')").bind(&id).fetch_one(&mut *tx).await?;
+        if full!=0{return Err(conflict("limit"));}
+    }else if old.as_ref().is_some_and(|v|matches!(v.0.as_str(),"revoked"|"declined"))&&b.status!="invited"{return Err(bad("invalid_action"));}
+    sqlx::query("INSERT INTO bank_staff(bank,user_id,role,status,version) VALUES(?,?,?,?,?) ON CONFLICT(bank,user_id) DO UPDATE SET role=excluded.role,status=excluded.status,version=excluded.version,updated_at=unixepoch()").bind(&id).bind(&target).bind(&b.role).bind(&b.status).bind(b.version+1).execute(&mut *tx).await?;
+    edit_event(&mut tx,actor,"bank",&id,&id,"edit_staff",json!({"user_id":target,"role":b.role,"status":b.status})).await?;
     tx.commit().await?;Ok(Json(json!({"ok":true})))
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct ProductEdit {id:String,version:i64,name:String,rate_bps:i64,days:i64,min_minor:String,max_minor:String,archived:bool,confirm:bool}
+pub(crate) struct ProductEdit {id:String,version:i64,kind:Option<String>,name:String,rate_bps:i64,days:i64,min_minor:String,max_minor:String,archived:bool,confirm:bool}
 pub(crate) async fn edit_product(State(app):State<App>,h:HeaderMap,Path(id):Path<String>,Json(b):Json<ProductEdit>)->Api<Json<Value>>{
     let actor=owner_id(&app,owner_token(&h)?).await?;
     throttle(&app,&format!("admin:edit:{actor}"),15).await?;
     if !b.confirm{return Err(bad("confirmation_required"));}
     let name=b.name.trim();let min=amount(&b.min_minor)?;let max=amount(&b.max_minor)?;
-    if !(3..=80).contains(&name.chars().count())||name.chars().any(char::is_control)||!(0..=10000).contains(&b.rate_bps)||!(1..=365).contains(&b.days)||min<=0||max<min||max>1_000_000_000||!(1..1_000_000_000).contains(&b.version){return Err(bad("invalid_action"));}
+    if !(3..=80).contains(&name.chars().count())||name.chars().any(char::is_control)||!(0..=10000).contains(&b.rate_bps)||!(1..=365).contains(&b.days)||min<=0||max<min||max>1_000_000_000||!(0..1_000_000_000).contains(&b.version){return Err(bad("invalid_action"));}
+    let product=Uuid::parse_str(&b.id).map_err(|_|bad("invalid_action"))?.to_string();
     let mut tx=app.db.begin().await?;
-    let n=sqlx::query("UPDATE bank_product_drafts SET name=?,rate_bps=?,days=?,min_minor=?,max_minor=?,archived=?,version=version+1 WHERE bank=? AND id=? AND version=? AND archived=0").bind(name).bind(b.rate_bps).bind(b.days).bind(min).bind(max).bind(b.archived).bind(&id).bind(&b.id).bind(b.version).execute(&mut *tx).await?.rows_affected();
-    if n!=1{return Err(conflict("state_changed"));}
+    sqlx::query("UPDATE writer_gate SET marker=0 WHERE id=1").execute(&mut *tx).await?;
+    if sqlx::query_scalar::<_,i64>("SELECT EXISTS(SELECT 1 FROM institutions WHERE id=? AND kind='commercial_bank')").bind(&id).fetch_one(&mut *tx).await?==0{return Err(bad("invalid_action"));}
+    let old:Option<(i64,String,i64)>=sqlx::query_as("SELECT version,kind,archived FROM bank_product_drafts WHERE bank=? AND id=?").bind(&id).bind(&product).fetch_optional(&mut *tx).await?;
+    if old.as_ref().map_or(0,|v|v.0)!=b.version||old.as_ref().is_some_and(|v|v.2!=0){return Err(conflict("state_changed"));}
+    let kind=b.kind.as_deref().or_else(||old.as_ref().map(|v|v.1.as_str())).ok_or_else(||bad("invalid_action"))?;
+    if !matches!(kind,"saving"|"loan"){return Err(bad("invalid_action"));}
+    if old.is_none(){
+        if b.archived{return Err(bad("invalid_action"));}
+        let full:i64=sqlx::query_scalar("SELECT (SELECT count(*) FROM bank_product_drafts WHERE bank=?) >= (SELECT value FROM settings WHERE key='bank_draft_limit')").bind(&id).fetch_one(&mut *tx).await?;
+        if full!=0{return Err(conflict("limit"));}
+    }
+    sqlx::query("INSERT INTO bank_product_drafts(bank,id,version,kind,name,rate_bps,days,min_minor,max_minor,archived) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(bank,id) DO UPDATE SET version=excluded.version,kind=excluded.kind,name=excluded.name,rate_bps=excluded.rate_bps,days=excluded.days,min_minor=excluded.min_minor,max_minor=excluded.max_minor,archived=excluded.archived").bind(&id).bind(&product).bind(b.version+1).bind(kind).bind(name).bind(b.rate_bps).bind(b.days).bind(min).bind(max).bind(b.archived).execute(&mut *tx).await?;
     edit_event(&mut tx,actor,"bank",&id,&id,"edit_product",json!({"product_id":b.id,"archived":b.archived})).await?;
     tx.commit().await?;Ok(Json(json!({"ok":true})))
 }
@@ -317,8 +346,9 @@ pub(crate) async fn audit_list(app:&App,page:u32,size:u32)->Api<Value>{
     let rows:Vec<String>=sqlx::query_scalar("SELECT payload FROM (
  SELECT e.created_at AS time,e.seq AS seq,0 AS source,json_object('actor',e.telegram_admin_id,'user_id',e.user_id,'username',u.username,'action',e.action,'sessions',e.sessions,'mini_sessions',e.mini_sessions,'api_keys',e.api_keys,'created_at',strftime('%Y-%m-%dT%H:%M:%SZ',e.created_at,'unixepoch')) AS payload FROM admin_user_events e JOIN users u ON u.id=e.user_id
  UNION ALL SELECT e.created_at,e.seq,1,json_object('actor',e.telegram_admin_id,'username',e.target_label,'target_kind',e.target_kind,'target_id',e.target_id,'action',e.action,'fields',json(e.fields),'created_at',strftime('%Y-%m-%dT%H:%M:%SZ',e.created_at,'unixepoch')) FROM admin_edit_events e
+ UNION ALL SELECT e.created_at,e.seq,2,json_object('actor',e.telegram_admin_id,'username',e.target_label,'target_kind',e.target_kind,'target_id',e.target_id,'action',e.action,'fields',json(e.fields),'created_at',strftime('%Y-%m-%dT%H:%M:%SZ',e.created_at,'unixepoch')) FROM admin_operations e
  ) ORDER BY time DESC,source DESC,seq DESC LIMIT ? OFFSET ?").bind(i64::from(size)).bind(i64::from(page)*i64::from(size)).fetch_all(&app.db).await?;
-    let total:i64=sqlx::query_scalar("SELECT (SELECT count(*) FROM admin_user_events)+(SELECT count(*) FROM admin_edit_events)").fetch_one(&app.db).await?;
+    let total:i64=sqlx::query_scalar("SELECT (SELECT count(*) FROM admin_user_events)+(SELECT count(*) FROM admin_edit_events)+(SELECT count(*) FROM admin_operations)").fetch_one(&app.db).await?;
     let items=rows.iter().map(|s|json_text(s).map(|v|v.0)).collect::<Api<Vec<_>>>()?;
     Ok(json!({"items":items,"total":total,"page":page,"size":size}))
 }
