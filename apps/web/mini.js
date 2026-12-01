@@ -9,8 +9,8 @@
  const STORE='velora.mini.session.'+namespace, SIGNED_OUT='velora.mini.signed-out.'+namespace;
  const requestedView=new URLSearchParams(location.search).get('view');
  const adminMode=requestedView==='admin';
- let userPage=0,userQuery='',selectedUser=null;
- const adminLabels={revoke_sessions:'Завершить все сессии',revoke_mini:'Завершить сессии Mini App',revoke_keys:'Отозвать API-ключи',revoke_all:'Отозвать все доступы'};
+ let userPage=0,userQuery='',selectedUser=null,auditPage=0;
+ const adminLabels={revoke_sessions:'Завершить все сессии',revoke_mini:'Завершить сессии Mini App',revoke_keys:'Отозвать API-ключи',revoke_all:'Отозвать все доступы',suspend:'Заблокировать аккаунт',unsuspend:'Разблокировать аккаунт'};
  const fullBank=document.body.dataset.fullBank==='true';
  function scheduleExpiry(){clearTimeout(expiry);const remain=deadline-Date.now();if(remain<=0){end(messages.unauthorized);return;}expiry=setTimeout(scheduleExpiry,Math.min(remain,2147483647));}
  function signedOut(){try{return localStorage.getItem(SIGNED_OUT)==='1'}catch{return false}}
@@ -21,7 +21,7 @@
  const titles={home:'Счета',history:'История операций',notifications:'Уведомления',cards:'Виртуальные карты',admin:'Админ-панель'};
  const names={transfer:'Перевод',grant:'Стартовый грант',daily_grant:'Ежедневный грант',rtgs:'Межбанковский перевод',payment_hold:'Резерв оплаты',payment_capture:'Оплата',payment_refund:'Возврат',shop_purchase:'Покупка',cashback:'Кешбэк',fx_trade:'Валютная сделка',support_reply:'Ответ поддержки',money_requested:'Запрос денег',money_request_paid:'Запрос оплачен'};
  const messages={smtp_unavailable:'Сервис отправки почты временно недоступен. Повторите позже.',email_verification_required:'Подтвердите адрес электронной почты.',unauthorized:'Сессия или данные входа истекли. Закройте Mini App и откройте снова.',mini_not_enabled:'Доступ не включён. В веб-банке откройте профиль → Telegram и разрешите Mini App.',mini_not_linked:'Этот Telegram не привязан к аккаунту Velora. Привяжите его в веб-банке: Профиль → Telegram.',mini_disabled:'Mini App не настроен сервером.',mini_replay:'Этот запуск уже использован. Закройте Mini App и откройте снова.',rate_limited:'Слишком много попыток. Попробуйте позже.',duplicate:'Этот Telegram уже привязан к аккаунту Velora. Войдите в него.',username_unavailable:'Это имя уже занято. Выберите другое.',invalid_action:'Имя: 3–32 латинских строчных символа, цифры или _.',database_error:'Сервис временно недоступен.'};
- Object.assign(messages,{forbidden:'Ваш Telegram ID не имеет административного доступа.',protected_admin:'Нельзя отзывать доступ другого администратора.',not_found:'Аккаунт не найден.',confirmation_required:'Подтвердите действие.',email_unavailable:'Этот адрес уже привязан к другому аккаунту.',request_timeout:'Сервер не ответил вовремя. Повторите запрос.',network_error:'Не удалось связаться с сервером.',invalid_response:'Сервер вернул некорректный ответ.',state_changed:'Состояние изменилось. Повторите запрос.',server_error:'Ошибка сервера.',invalid_email:'Введите корректный email.'});
+ Object.assign(messages,{account_suspended:'Аккаунт заблокирован администратором.',forbidden:'Ваш Telegram ID не имеет административного доступа.',protected_admin:'Нельзя отзывать доступ другого администратора.',not_found:'Аккаунт не найден.',confirmation_required:'Подтвердите действие.',email_unavailable:'Этот адрес уже привязан к другому аккаунту.',request_timeout:'Сервер не ответил вовремя. Повторите запрос.',network_error:'Не удалось связаться с сервером.',invalid_response:'Сервер вернул некорректный ответ.',state_changed:'Состояние изменилось. Повторите запрос.',server_error:'Ошибка сервера.',invalid_email:'Введите корректный email.'});
  const say=e=>(messages[e.message]||'Ошибка запроса.')+(typeof e.requestId==='string'&&/^[a-f0-9-]{36}$/i.test(e.requestId)?' · ID: '+e.requestId:'');
  const pageEvent=page=>{if(token)request('page-event',{page}).catch(()=>{});};
  const node=(tag,text,cls)=>{const x=document.createElement(tag);if(text!=null)x.textContent=String(text);if(cls)x.className=cls;return x;};
@@ -29,7 +29,7 @@
  const date=s=>{const d=new Date(s);return Number.isNaN(d.getTime())?'Дата недоступна':d.toLocaleString(locale());};
  const code=s=>String(s||'').replace(/^SIM:/,'');
  const amount=(n,c)=>{if(typeof n!=='string'||! /^-?\d{1,40}$/.test(n))throw Error('invalid_amount');const v=BigInt(n),a=v<0n?-v:v;const en=locale()==='en-US';return (v<0n?'−':'')+(a/100n).toLocaleString(locale())+(en?'.':',')+String(a%100n).padStart(2,'0')+' '+code(c);};
- function lock(v){busy=v;for(const b of document.querySelectorAll('button:not(#theme):not(#close)')){if(v){if(b.disabled)b.dataset.wasDisabled='1';b.disabled=true;}else{if(!b.dataset.wasDisabled)b.disabled=false;delete b.dataset.wasDisabled;}}}
+ function lock(v){busy=v;for(const b of document.querySelectorAll('button:not(#theme):not(#close)'))b.disabled=v||b.dataset.permanentDisabled==='1';}
  async function request(path,body,credential=token){
   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),path==="email"&&body!==undefined?35000:15000);
   const options={cache:'no-store',credentials:'omit',headers:{'Accept':'application/json'},redirect:'error',signal:controller.signal};
@@ -72,13 +72,13 @@
  function renderAdmin(d){
   const box=$('content');box.replaceChildren();
   const tabs=node('div',null,'admin-tabs');
-  for(const [id,label] of [['overview','Обзор'],['users','Пользователи'],['finance','Финансы'],['jobs','Очередь'],['schema','Схема']]){
+  for(const [id,label] of [['overview','Обзор'],['users','Пользователи'],['finance','Финансы'],['jobs','Очередь'],['audit','Журнал'],['schema','Схема']]){
    const b=node('button',label,'secondary');b.type='button';b.setAttribute('aria-pressed',String(adminSection===id));b.onclick=()=>{adminSection=id;selectedUser=null;load('admin')};tabs.append(b);
   }
   box.append(tabs);
   const metrics=(items)=>{for(const [label,value] of items)box.append(row(label,'',String(value??'—')));};
   const actionButton=(label,fn,cls='secondary')=>{const b=node('button',label,cls);b.type='button';b.onclick=fn;return b;};
-  const userStatus=u=>u.deleted?'Удалён':u.deletion_due_at?'Ожидает удаления':u.email_verified?'Активен':'Email не подтверждён';
+  const userStatus=u=>u.deleted?'Удалён':u.suspended?'Заблокирован':u.deletion_due_at?'Ожидает удаления':u.email_verified?'Активен':'Email не подтверждён';
   if(adminSection==='overview'){
    const hero=node('div',null,'admin-hero');
    hero.append(node('span','Депозиты · симуляция','admin-eyebrow'),node('strong',amount(d.deposits_minor,'SIM:VLR'),'admin-total'),node('span','Версия '+d.version,'admin-version'));
@@ -92,7 +92,7 @@
     box.append(actionButton('‹ Все пользователи',()=>{selectedUser=null;load('admin')}));
     const hero=node('div',null,'admin-hero');hero.append(node('span',userStatus(d),'admin-eyebrow'),node('strong','@'+d.username,'admin-user-title'),node('span',amount(d.balance_minor,'SIM:VLR'),'admin-version'));box.append(hero);
     metrics([['ID',d.id],['Email',d.email],['Telegram ID',d.telegram],['Создан',date(d.created_at)],['Сессии банка',d.sessions],['Сессии Mini App',d.mini_sessions],['Активные API-ключи',d.api_keys]]);
-    if(!d.deleted){box.append(node('h2','Управление доступом'));const actions=node('div',null,'admin-actions');for(const [action,label] of Object.entries(adminLabels))actions.append(actionButton(label,()=>adminUserAction(d.id,action),action==='revoke_all'?'admin-danger':'secondary'));box.append(actions);}
+    if(!d.deleted&&!d.protected){box.append(node('h2','Управление доступом'));const actions=node('div',null,'admin-actions');for(const [action,label] of Object.entries(adminLabels)){if(action==='suspend'&&d.suspended||action==='unsuspend'&&!d.suspended)continue;actions.append(actionButton(label,()=>adminUserAction(d.id,action),['suspend','revoke_all'].includes(action)?'admin-danger':'secondary'));}box.append(actions);}else if(d.protected)box.append(node('p','Защищённый административный аккаунт.','muted'));
    }else{
     const form=node('form',null,'admin-search');const input=node('input');input.type='search';input.placeholder='Имя, email или ID';input.setAttribute('aria-label','Поиск пользователей');input.maxLength=128;input.value=userQuery;
     const search=node('button','Найти','primary');search.type='submit';form.append(input,search);
@@ -100,7 +100,7 @@
     box.append(node('p','Найдено: '+String(d.total??0),'muted'));
     for(const u of d.items||[]){const item=actionButton('',()=>{selectedUser=u.id;load('admin')},'admin-user-row');const avatar=node('span',(u.username||'?').slice(0,2).toUpperCase(),'admin-avatar');const identity=node('span',null,'admin-identity');identity.append(node('strong','@'+u.username),node('small',userStatus(u)+' · '+(u.email||'Без email')));item.append(avatar,identity,node('span','›','admin-chevron'));box.append(item);}
     if(!d.items?.length)box.append(node('p','Нет пользователей.','muted'));
-    const pager=node('div',null,'admin-pagination');const prev=actionButton('‹',()=>{userPage--;load('admin')});prev.disabled=userPage===0;const next=actionButton('›',()=>{userPage++;load('admin')});next.disabled=(userPage+1)*(d.size||20)>=(d.total||0);pager.append(prev,node('span','Страница '+(userPage+1),'muted'),next);box.append(pager);
+    const pager=node('div',null,'admin-pagination');const prev=actionButton('‹',()=>{userPage--;load('admin')});prev.dataset.permanentDisabled=userPage===0?'1':'0';const next=actionButton('›',()=>{userPage++;load('admin')});next.dataset.permanentDisabled=(userPage+1)*(d.size||20)>=(d.total||0)?'1':'0';pager.append(prev,node('span','Страница '+(userPage+1),'muted'),next);box.append(pager);
    }
   }else if(adminSection==='finance'){
    metrics([['Переводы',d.transfers],['Межбанковские переводы',d.rtgs],['Платежи',d.payments],['Карты',d.cards],['Компании',d.companies],['События',d.outbox]]);
@@ -109,6 +109,11 @@
   }else if(adminSection==='jobs'){
    for(const j of d.items||[])box.append(row(j.name,'Следующий запуск: '+date(j.next_run_at),String(j.failures??0)+' ошибок'));
    metrics([['Dead-letter за 24 часа',d.dead_letters_24h],['События',d.stored_outbox_events]]);
+  }else if(adminSection==='audit'){
+   box.append(node('p','Записей: '+String(d.total??0),'muted'));
+   for(const e of d.items||[])box.append(row(adminLabels[e.action]||e.action,'@'+e.username+' · '+date(e.created_at)+' · ID администратора '+e.actor));
+   if(!d.items?.length)box.append(node('p','Журнал пуст.','muted'));
+   const pager=node('div',null,'admin-pagination');const prev=actionButton('‹',()=>{auditPage--;load('admin')});prev.dataset.permanentDisabled=auditPage===0?'1':'0';const next=actionButton('›',()=>{auditPage++;load('admin')});next.dataset.permanentDisabled=(auditPage+1)*(d.size||20)>=(d.total||0)?'1':'0';pager.append(prev,node('span','Страница '+(auditPage+1),'muted'),next);box.append(pager);
   }else if(adminSection==='schema'){
    metrics([['Версия схемы',d.version],['Применено миграций',d.applied],['Ошибки',d.failed]]);
   }
@@ -124,11 +129,11 @@
  }
  async function adminUserAction(id,action){
   if(busy||view!=='admin'||!token||!adminLabels[action])return;
-  const question=adminLabels[action]+'? Пользователь сможет войти заново, если его учётные данные действительны.';
+  const question=adminLabels[action]+'? '+(action==='suspend'?'Сессии и ключи будут отозваны. Вход запрещён до разблокировки.':action==='unsuspend'?'Вход снова будет разрешён. Старые сессии не восстановятся.':'Пользователь сможет войти заново, если его учётные данные действительны.');
   const accepted=await new Promise(resolve=>{if(typeof tg?.showConfirm==='function'){try{tg.showConfirm(question,resolve);return}catch{}}resolve(window.confirm(question));});
   if(!accepted||busy||view!=='admin'||selectedUser!==id||!token)return;
   lock(true);
-  try{const d=await request('admin/users/'+encodeURIComponent(id)+'/'+action,{confirm:true});await load('admin');$('message').textContent='Отозвано: сессии '+d.sessions+', Mini App '+d.mini_sessions+', ключи '+d.api_keys+'.';}
+  try{const d=await request('admin/users/'+encodeURIComponent(id)+'/'+action,{confirm:true});await load('admin');$('message').textContent='Действие выполнено. Отозвано: сессии '+d.sessions+', Mini App '+d.mini_sessions+', ключи '+d.api_keys+'.';}
   catch(e){$('message').textContent=say(e);}
   finally{lock(false);}
  }
@@ -151,7 +156,7 @@
   $('title').textContent=titles[view];const sk=node('div',null,'mini-skeleton');sk.append(node('i'),node('i'),node('i'));$('content').replaceChildren(sk);$('content').setAttribute('aria-busy','true');$('freshness').textContent='';$('message').textContent='';
   for(const b of document.querySelectorAll('[data-view]')){if(b.dataset.view===view)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}
   try{
-   const path=adminSection==='users'?(selectedUser?'users/'+encodeURIComponent(selectedUser):'users?page='+userPage+'&q='+encodeURIComponent(userQuery)):adminSection;
+   const path=adminSection==='users'?(selectedUser?'users/'+encodeURIComponent(selectedUser):'users?page='+userPage+'&q='+encodeURIComponent(userQuery)):adminSection==='audit'?'audit?page='+auditPage:adminSection;
    const d=view==='admin'?await request('admin/'+path):await request('view/'+view);
    if(seq!==generation||!token)return;
    if(view==='admin')renderAdmin(d);else render(d);const c=$('content');c.classList.remove('panel-enter');void c.offsetWidth;c.classList.add('panel-enter');
