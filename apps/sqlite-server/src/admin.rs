@@ -38,6 +38,7 @@ pub(crate) async fn overview(State(app): State<App>, h: HeaderMap) -> Api<Json<V
     let raw: String = sqlx::query_scalar("SELECT json_object(
         'users',(SELECT count(*) FROM users WHERE deleted_at IS NULL),
         'deleted',(SELECT count(*) FROM users WHERE deleted_at IS NOT NULL),
+        'suspended',(SELECT count(*) FROM admin_suspensions a JOIN users u ON u.id=a.user_id WHERE u.deleted_at IS NULL),
         'pending_deletion',(SELECT count(*) FROM users WHERE deletion_due_at IS NOT NULL AND deleted_at IS NULL),
         'sessions',(SELECT count(*) FROM sessions WHERE expires_at>unixepoch()),
         'accounts',(SELECT count(*) FROM accounts),
