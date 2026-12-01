@@ -84,7 +84,8 @@ pub(crate) async fn user_detail(app:&App,user:&str)->Api<Value>{
     let user=Uuid::parse_str(user).map_err(|_|bad("invalid_action"))?.to_string();
     let raw:Option<String>=sqlx::query_scalar(&format!("SELECT {USER_JSON} FROM users x WHERE x.id=?")).bind(&user).fetch_optional(&app.db).await?;
     let mut v=with_protection(json_text(&raw.ok_or(ApiError(StatusCode::NOT_FOUND,"not_found"))?)?.0);
-    let raw:String=sqlx::query_scalar("SELECT json_object('accounts',json(COALESCE((SELECT json_group_array(json_object('id',a.id,'bank',i.name,'currency',a.currency,'balance_minor',CAST(a.balance AS TEXT))) FROM account_balances a JOIN institutions i ON i.id=a.book WHERE a.owner_id=?1 AND a.kind='deposit'),'[]')))").bind(&user).fetch_one(&app.db).await?;
+    let raw:String=sqlx::query_scalar("SELECT json_object('accounts',json(COALESCE((SELECT json_group_array(json_object('id',a.id,'bank',i.name,'currency',a.currency,'balance_minor',CAST(a.balance AS TEXT))) FROM account_balances a JOIN institutions i ON i.id=a.book WHERE a.owner_id=?1 AND a.kind='deposit'),'[]')),
+    'cards',json(COALESCE((SELECT json_group_array(json_object('id',c.id,'currency',c.currency,'design',c.design,'status',c.status,'version',c.version,'expires_at',strftime('%Y-%m-%dT%H:%M:%SZ',c.expires_at,'unixepoch'),'admin_locked',json(CASE WHEN EXISTS(SELECT 1 FROM admin_card_locks l WHERE l.card_id=c.id) THEN 'true' ELSE 'false' END))) FROM virtual_cards c WHERE c.owner_id=?1),'[]')))").bind(&user).fetch_one(&app.db).await?;
     merge(&mut v,json_text(&raw)?.0)?;Ok(v)
 }
 pub(crate) async fn user_change(app:&App,actor:i64,user:&str,action:&str)->Api<Value>{
