@@ -1235,3 +1235,5 @@ body.mini-bank #auth{display:none!important}.mini-bank-gate{max-width:440px;marg
 @media(prefers-reduced-motion:reduce){.rev-aurora i,.rev-card3d,.rev-card3d-sheen{animation:none!important}.contact-rail,.vx-grid{scroll-behavior:auto}}
 
 .oidc-login{display:flex;align-items:center;justify-content:center;text-decoration:none;min-height:44px}.oidc-login[hidden]{display:none}
+
+body.mini-bank>#mfa-recovery-screen:not([hidden]){display:grid;max-width:440px;margin:6vh auto;padding:24px;gap:14px;color:var(--text);background:var(--surface);border-radius:16px}.stepup-send{min-height:44px}
