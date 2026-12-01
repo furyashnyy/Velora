@@ -1,7 +1,7 @@
 use super::*;
 use axum::extract::{Path, Query};
 
-fn owner_token(h: &HeaderMap) -> Api<&str> {
+pub(crate) fn owner_token(h: &HeaderMap) -> Api<&str> {
     let t=h.get(header::AUTHORIZATION).and_then(|v|v.to_str().ok()).and_then(|s|s.strip_prefix("Bearer ")).ok_or_else(unauthorized)?;
     if t.len()!=69||!t.starts_with("vown_")||!t[5..].bytes().all(|b|b.is_ascii_hexdigit()){return Err(unauthorized());}
     Ok(t)
@@ -63,6 +63,7 @@ const USER_JSON:&str="json_object('id',x.id,'username',x.username,'email',x.emai
     'deleted',json(CASE WHEN x.deleted_at IS NOT NULL THEN 'true' ELSE 'false' END),
     'balance_minor',(SELECT CAST(COALESCE(sum(balance),0) AS TEXT) FROM account_balances WHERE owner_id=x.id AND kind='deposit' AND currency='SIM:VLR'),
     'telegram',(SELECT telegram_id FROM telegram_links WHERE user_id=x.id),
+    'telegram_only',json(CASE WHEN x.telegram_only=1 THEN 'true' ELSE 'false' END),
     'suspended',json(CASE WHEN EXISTS(SELECT 1 FROM admin_suspensions WHERE user_id=x.id) THEN 'true' ELSE 'false' END),
     'sessions',(SELECT count(*) FROM sessions WHERE user_id=x.id AND expires_at>unixepoch()),
     'mini_sessions',(SELECT count(*) FROM mini_sessions WHERE user_id=x.id AND expires_at>unixepoch()),
@@ -134,10 +135,153 @@ pub(crate) async fn change_user(State(app):State<App>,h:HeaderMap,Path((id,actio
     if !b.confirm{return Err(bad("confirmation_required"));}
     Ok(Json(user_change(&app,actor,&id,&action).await?))
 }
+async fn edit_event(tx:&mut Transaction<'_,Sqlite>,actor:i64,kind:&str,id:&str,label:&str,action:&str,fields:Value)->Api<()>{
+    sqlx::query("INSERT INTO admin_edit_events(telegram_admin_id,target_kind,target_id,target_label,action,fields) VALUES(?,?,?,?,?,?)")
+      .bind(actor).bind(kind).bind(id).bind(label).bind(action).bind(fields.to_string()).execute(&mut **tx).await?;
+    Ok(())
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct UserEdit { username:String, email:Option<String>, expected_username:String, expected_email:Option<String>, confirm:bool }
+pub(crate) async fn edit_user(State(app):State<App>,h:HeaderMap,Path(id):Path<String>,Json(b):Json<UserEdit>)->Api<Json<Value>>{
+    let actor=owner_id(&app,owner_token(&h)?).await?;
+    throttle(&app,&format!("admin:edit:{actor}"),15).await?;
+    if !b.confirm{return Err(bad("confirmation_required"));}
+    let id=Uuid::parse_str(&id).map_err(|_|bad("invalid_action"))?.to_string();
+    let name=b.username.trim();
+    if !(3..=32).contains(&name.len())||!name.bytes().all(|c|c.is_ascii_lowercase()||c.is_ascii_digit()||c==b'_')||name.starts_with("deleted_"){return Err(bad("invalid_username"));}
+    let email=match b.email.as_deref(){Some(s)=>Some(core::email_auth::normalize_email(s).ok_or_else(||bad("invalid_email"))?),None=>None};
+    let mut tx=app.db.begin().await?;
+    // Obtain SQLite write lock before reading versions and permission-sensitive fields.
+    sqlx::query("UPDATE writer_gate SET marker=0 WHERE id=1").execute(&mut *tx).await?;
+    let old:Option<(String,Option<String>,i64,Option<i64>)>=sqlx::query_as("SELECT username,email,telegram_only,(SELECT telegram_id FROM telegram_links WHERE user_id=users.id) FROM users WHERE id=? AND deleted_at IS NULL").bind(&id).fetch_optional(&mut *tx).await?;
+    let (old_name,old_email,telegram_only,tid)=old.ok_or(ApiError(StatusCode::NOT_FOUND,"not_found"))?;
+    if tid.is_some_and(owner::permitted){return Err(ApiError(StatusCode::FORBIDDEN,"protected_admin"));}
+    if old_name!=b.expected_username||old_email!=b.expected_email{return Err(conflict("state_changed"));}
+    let changed_email=old_email!=email;
+    let changed_name=old_name!=name;
+    if !changed_name&&!changed_email{return Ok(Json(json!({"ok":true,"changed":false})));}
+    // E-mail is an authentication identity: do not permit removal or automatic verification.
+    if changed_email&&email.is_none(){return Err(bad("email_required"));}
+    if changed_name && sqlx::query_scalar::<_,i64>("SELECT EXISTS(SELECT 1 FROM users WHERE username=? AND id<>?)").bind(name).bind(&id).fetch_one(&mut *tx).await?!=0{return Err(conflict("username_unavailable"));}
+    if changed_email && sqlx::query_scalar::<_,i64>("SELECT EXISTS(SELECT 1 FROM users WHERE email=? AND id<>?)").bind(email.as_deref()).bind(&id).fetch_one(&mut *tx).await?!=0{return Err(conflict("email_unavailable"));}
+    sqlx::query("UPDATE users SET username=?,email=?,email_verified=CASE WHEN ? THEN 0 ELSE email_verified END WHERE id=?").bind(name).bind(email.as_deref()).bind(changed_email).bind(&id).execute(&mut *tx).await?;
+    if changed_email{
+        sqlx::query("DELETE FROM email_codes WHERE email=? OR email=?").bind(old_email.as_deref()).bind(email.as_deref()).execute(&mut *tx).await?;
+        sqlx::query("DELETE FROM mini_email_challenges WHERE user_id=?").bind(&id).execute(&mut *tx).await?;
+        sqlx::query("DELETE FROM sessions WHERE user_id=?").bind(&id).execute(&mut *tx).await?;
+        sqlx::query("DELETE FROM mini_sessions WHERE user_id=?").bind(&id).execute(&mut *tx).await?;
+        sqlx::query("UPDATE developer_keys SET revoked_at=unixepoch() WHERE user_id=? AND revoked_at IS NULL").bind(&id).execute(&mut *tx).await?;
+        sqlx::query("DELETE FROM telegram_oidc_grants WHERE telegram_id IN (SELECT telegram_id FROM telegram_links WHERE user_id=?)").bind(&id).execute(&mut *tx).await?;
+    }
+    edit_event(&mut tx,actor,"user",&id,name,"edit_user",json!({"username":changed_name,"email":changed_email})).await?;
+    tx.commit().await?;
+    // Telegram-only accounts use their existing Mini App e-mail verification screen.
+    // Password accounts receive a verification code through the normal verification path.
+    let mut sent=false;
+    if changed_email&&telegram_only==0{
+        if let Some(address)=email.as_deref(){
+            if let Ok(code)=core::email_auth::admin_verification_code(&app.db,address).await{
+                sent=mail::send_code(address,"verify",&code).await.is_ok();
+            }
+        }
+    }
+    Ok(Json(json!({"ok":true,"changed":true,"email_changed":changed_email,"email_sent":sent,"telegram_only":telegram_only==1})))
+}
+const BANK_FIELDS:&str="json_object('id',i.id,'name',i.name,'kind',i.kind,'currency',i.currency,
+ 'deposit_license',(SELECT status FROM institution_licenses WHERE institution_id=i.id AND kind='deposit'),
+ 'reserve_minor',(SELECT CAST(reserve_minor AS TEXT) FROM bank_reserve_report WHERE id=i.id),
+ 'equity_minor',(SELECT CAST(equity_minor AS TEXT) FROM bank_reserve_report WHERE id=i.id),
+ 'deposit_minor',(SELECT CAST(COALESCE(sum(balance),0) AS TEXT) FROM account_balances WHERE book=i.id AND kind='deposit'),
+ 'customers',(SELECT count(*) FROM accounts WHERE book=i.id AND kind='deposit'),
+ 'founder',(SELECT u.username FROM bank_applications a JOIN users u ON u.id=a.founder WHERE a.institution_id=i.id))";
+pub(crate) async fn banks(State(app):State<App>,h:HeaderMap,Query(q):Query<UserQuery>)->Api<Json<Value>>{
+    let actor=owner_id(&app,owner_token(&h)?).await?;
+    throttle(&app,&format!("admin:banks:{actor}"),60).await?;
+    let page=q.page.unwrap_or(0);let q=q.q.as_deref().unwrap_or("").trim();
+    if page>100000||q.chars().count()>128{return Err(bad("invalid_action"));}
+    let filter="i.kind IN ('commercial_bank','central_bank') AND (instr(lower(i.name),lower(?1))>0 OR instr(lower(i.id),lower(?1))>0 OR instr(i.currency,upper(?1))>0)";
+    let rows:Vec<String>=sqlx::query_scalar(&format!("SELECT {BANK_FIELDS} FROM institutions i WHERE {filter} ORDER BY i.kind,i.name,i.id LIMIT 20 OFFSET ?2")).bind(q).bind(i64::from(page)*20).fetch_all(&app.db).await?;
+    let total:i64=sqlx::query_scalar(&format!("SELECT count(*) FROM institutions i WHERE {filter}")).bind(q).fetch_one(&app.db).await?;
+    let items=rows.iter().map(|r|json_text(r).map(|v|v.0)).collect::<Api<Vec<_>>>()?;
+    Ok(Json(json!({"items":items,"page":page,"size":20,"total":total})))
+}
+async fn bank_value(app:&App,id:&str)->Api<Value>{
+    let raw:Option<String>=sqlx::query_scalar(&format!("SELECT {BANK_FIELDS} FROM institutions i WHERE i.id=? AND i.kind IN ('commercial_bank','central_bank')")).bind(id).fetch_optional(&app.db).await?;
+    let mut v=json_text(&raw.ok_or(ApiError(StatusCode::NOT_FOUND,"not_found"))?)?.0;
+    let raw:String=sqlx::query_scalar("SELECT json_object(
+      'licenses',json(COALESCE((SELECT json_group_array(json_object('kind',kind,'status',status)) FROM institution_licenses WHERE institution_id=?1),'[]')),
+      'staff',json(COALESCE((SELECT json_group_array(json_object('user_id',s.user_id,'username',u.username,'role',s.role,'status',s.status,'version',s.version)) FROM bank_staff s JOIN users u ON u.id=s.user_id WHERE s.bank=?1),'[]')),
+      'products',json(COALESCE((SELECT json_group_array(json_object('id',id,'name',name,'kind',kind,'version',version,'rate_bps',rate_bps,'days',days,'min_minor',CAST(min_minor AS TEXT),'max_minor',CAST(max_minor AS TEXT),'archived',archived)) FROM bank_product_drafts WHERE bank=?1),'[]')),
+      'policy',json((SELECT json_object('key_bps',key_bps,'deposit_bps',deposit_bps,'lending_bps',lending_bps,'reserve_bps',reserve_bps,'version',version) FROM cb_policy WHERE cb=?1)))").bind(id).fetch_one(&app.db).await?;
+    merge(&mut v,json_text(&raw)?.0)?;
+    Ok(v)
+}
+pub(crate) async fn bank(State(app):State<App>,h:HeaderMap,Path(id):Path<String>)->Api<Json<Value>>{
+    let actor=owner_id(&app,owner_token(&h)?).await?;
+    throttle(&app,&format!("admin:bank:{actor}"),60).await?;
+    Ok(Json(bank_value(&app,&id).await?))
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct BankEdit {name:String,expected_name:String,deposit_license:Option<String>,expected_license:Option<String>,confirm:bool}
+pub(crate) async fn edit_bank(State(app):State<App>,h:HeaderMap,Path(id):Path<String>,Json(b):Json<BankEdit>)->Api<Json<Value>>{
+    let actor=owner_id(&app,owner_token(&h)?).await?;
+    throttle(&app,&format!("admin:edit:{actor}"),15).await?;
+    if !b.confirm{return Err(bad("confirmation_required"));}
+    let name=b.name.trim();
+    if !(3..=64).contains(&name.chars().count())||name.chars().any(char::is_control){return Err(bad("invalid_bank_name"));}
+    let mut tx=app.db.begin().await?;
+    sqlx::query("UPDATE writer_gate SET marker=0 WHERE id=1").execute(&mut *tx).await?;
+    let old:Option<(String,String,Option<String>)>=sqlx::query_as("SELECT name,kind,(SELECT status FROM institution_licenses WHERE institution_id=institutions.id AND kind='deposit') FROM institutions WHERE id=? AND kind IN ('commercial_bank','central_bank')").bind(&id).fetch_optional(&mut *tx).await?;
+    let (old_name,kind,old_license)=old.ok_or(ApiError(StatusCode::NOT_FOUND,"not_found"))?;
+    if old_name!=b.expected_name||old_license!=b.expected_license{return Err(conflict("state_changed"));}
+    if name!=old_name && sqlx::query_scalar::<_,i64>("SELECT EXISTS(SELECT 1 FROM institutions WHERE lower(name)=lower(?) AND id<>?) OR EXISTS(SELECT 1 FROM bank_applications WHERE lower(name)=lower(?) AND status='under_review')").bind(name).bind(&id).bind(name).fetch_one(&mut *tx).await?!=0{return Err(conflict("bank_name_unavailable"));}
+    if b.deposit_license!=old_license{
+        if kind!="commercial_bank"||!matches!(old_license.as_deref(),Some("active"|"suspended"))||!matches!(b.deposit_license.as_deref(),Some("active"|"suspended")){return Err(bad("invalid_license"));}
+        sqlx::query("UPDATE institution_licenses SET status=? WHERE institution_id=? AND kind='deposit'").bind(b.deposit_license.as_deref()).bind(&id).execute(&mut *tx).await?;
+    }
+    if name!=old_name{sqlx::query("UPDATE institutions SET name=? WHERE id=?").bind(name).bind(&id).execute(&mut *tx).await?;}
+    if name!=old_name||b.deposit_license!=old_license{edit_event(&mut tx,actor,"bank",&id,name,"edit_bank",json!({"name":name!=old_name,"license":b.deposit_license!=old_license})).await?;}
+    tx.commit().await?;
+    Ok(Json(json!({"ok":true})))
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct StaffEdit {user_id:String,version:i64,role:String,status:String,confirm:bool}
+pub(crate) async fn edit_staff(State(app):State<App>,h:HeaderMap,Path(id):Path<String>,Json(b):Json<StaffEdit>)->Api<Json<Value>>{
+    let actor=owner_id(&app,owner_token(&h)?).await?;
+    throttle(&app,&format!("admin:edit:{actor}"),15).await?;
+    if !b.confirm{return Err(bad("confirmation_required"));}
+    if !matches!(b.role.as_str(),"analyst"|"product_manager")||!matches!(b.status.as_str(),"active"|"revoked")||!(1..1_000_000_000).contains(&b.version){return Err(bad("invalid_action"));}
+    let mut tx=app.db.begin().await?;
+    let n=sqlx::query("UPDATE bank_staff SET role=?,status=?,version=version+1,updated_at=unixepoch() WHERE bank=? AND user_id=? AND version=? AND status IN ('active','invited') AND EXISTS(SELECT 1 FROM institutions WHERE id=? AND kind='commercial_bank')").bind(&b.role).bind(&b.status).bind(&id).bind(&b.user_id).bind(b.version).bind(&id).execute(&mut *tx).await?.rows_affected();
+    if n!=1{return Err(conflict("state_changed"));}
+    edit_event(&mut tx,actor,"bank",&id,&id,"edit_staff",json!({"user_id":b.user_id,"role":b.role,"status":b.status})).await?;
+    tx.commit().await?;Ok(Json(json!({"ok":true})))
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ProductEdit {id:String,version:i64,name:String,rate_bps:i64,days:i64,min_minor:String,max_minor:String,archived:bool,confirm:bool}
+pub(crate) async fn edit_product(State(app):State<App>,h:HeaderMap,Path(id):Path<String>,Json(b):Json<ProductEdit>)->Api<Json<Value>>{
+    let actor=owner_id(&app,owner_token(&h)?).await?;
+    throttle(&app,&format!("admin:edit:{actor}"),15).await?;
+    if !b.confirm{return Err(bad("confirmation_required"));}
+    let name=b.name.trim();let min=amount(&b.min_minor)?;let max=amount(&b.max_minor)?;
+    if !(3..=80).contains(&name.chars().count())||name.chars().any(char::is_control)||!(0..=10000).contains(&b.rate_bps)||!(1..=365).contains(&b.days)||min<=0||max<min||max>1_000_000_000||!(1..1_000_000_000).contains(&b.version){return Err(bad("invalid_action"));}
+    let mut tx=app.db.begin().await?;
+    let n=sqlx::query("UPDATE bank_product_drafts SET name=?,rate_bps=?,days=?,min_minor=?,max_minor=?,archived=?,version=version+1 WHERE bank=? AND id=? AND version=? AND archived=0").bind(name).bind(b.rate_bps).bind(b.days).bind(min).bind(max).bind(b.archived).bind(&id).bind(&b.id).bind(b.version).execute(&mut *tx).await?.rows_affected();
+    if n!=1{return Err(conflict("state_changed"));}
+    edit_event(&mut tx,actor,"bank",&id,&id,"edit_product",json!({"product_id":b.id,"archived":b.archived})).await?;
+    tx.commit().await?;Ok(Json(json!({"ok":true})))
+}
 pub(crate) async fn audit_list(app:&App,page:u32,size:u32)->Api<Value>{
     if page>100000 || !(1..=50).contains(&size){return Err(bad("invalid_action"));}
-    let rows:Vec<String>=sqlx::query_scalar("SELECT json_object('actor',e.telegram_admin_id,'user_id',e.user_id,'username',u.username,'action',e.action,'sessions',e.sessions,'mini_sessions',e.mini_sessions,'api_keys',e.api_keys,'created_at',strftime('%Y-%m-%dT%H:%M:%SZ',e.created_at,'unixepoch')) FROM admin_user_events e JOIN users u ON u.id=e.user_id ORDER BY e.seq DESC LIMIT ? OFFSET ?").bind(i64::from(size)).bind(i64::from(page)*i64::from(size)).fetch_all(&app.db).await?;
-    let total:i64=sqlx::query_scalar("SELECT count(*) FROM admin_user_events").fetch_one(&app.db).await?;
+    let rows:Vec<String>=sqlx::query_scalar("SELECT payload FROM (
+ SELECT e.created_at AS time,e.seq AS seq,0 AS source,json_object('actor',e.telegram_admin_id,'user_id',e.user_id,'username',u.username,'action',e.action,'sessions',e.sessions,'mini_sessions',e.mini_sessions,'api_keys',e.api_keys,'created_at',strftime('%Y-%m-%dT%H:%M:%SZ',e.created_at,'unixepoch')) AS payload FROM admin_user_events e JOIN users u ON u.id=e.user_id
+ UNION ALL SELECT e.created_at,e.seq,1,json_object('actor',e.telegram_admin_id,'username',e.target_label,'target_kind',e.target_kind,'target_id',e.target_id,'action',e.action,'fields',json(e.fields),'created_at',strftime('%Y-%m-%dT%H:%M:%SZ',e.created_at,'unixepoch')) FROM admin_edit_events e
+ ) ORDER BY time DESC,source DESC,seq DESC LIMIT ? OFFSET ?").bind(i64::from(size)).bind(i64::from(page)*i64::from(size)).fetch_all(&app.db).await?;
+    let total:i64=sqlx::query_scalar("SELECT (SELECT count(*) FROM admin_user_events)+(SELECT count(*) FROM admin_edit_events)").fetch_one(&app.db).await?;
     let items=rows.iter().map(|s|json_text(s).map(|v|v.0)).collect::<Api<Vec<_>>>()?;
     Ok(json!({"items":items,"total":total,"page":page,"size":size}))
 }
