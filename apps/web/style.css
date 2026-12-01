@@ -2217,3 +2217,6 @@ body.app-background *{animation-play-state:paused!important}
  #auth[data-screen="welcome"] .rev-pill{min-height:44px;padding-block:10px}
  #auth[data-screen="welcome"] .rev-foot{margin-top:8px}
 }
+
+#home-account-list .row-info small{overflow-wrap:anywhere;white-space:normal}
+#home-account-list .row-info{min-width:0}

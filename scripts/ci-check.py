@@ -40,6 +40,7 @@ def gates(args):
     clean=run('source safety',[sys.executable,'scripts/source-guard.py','scan'])
     static=run('static',[sys.executable,'scripts/static-check.py'])
     unit=run('QA tools',[sys.executable,'-m','unittest','discover','-s','tests','-p','*_test.py'])
+    reference_ui=run('Reference UI logic',['node','tests/reference_ui_test.js'],60)
     cargo=run('cargo version',['cargo','--version']);rust=run('rustc version',['rustc','--version'])
     lock=False
     if cargo and rust and clean:
@@ -52,7 +53,7 @@ def gates(args):
         # Do not publish a binary if any pre-build gate failed.
         unchanged=before==source_digest(ROOT)
         results.append({'name':'source unchanged during build','status':'PASS' if unchanged else 'FAIL','detail':'workspace identity check','seconds':0})
-        if tested and built and static and unit and clean and unchanged:
+        if tested and built and static and unit and reference_ui and clean and unchanged:
             binaries=['velora-server','velora-terminal'];target=Path(env.get('CARGO_TARGET_DIR',str(ROOT/'target')))
             if not target.is_absolute():target=ROOT/target
             ok=run('server version',[str(target/'debug'/binaries[0]),'--version'],30)

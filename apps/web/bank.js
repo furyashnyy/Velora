@@ -107,49 +107,64 @@ new MutationObserver(filterInbox).observe($('inbox-items'),{childList:true});
 const homeRail=$('home-balance-rail'),homeDots=$('home-balance-dots');
 let homeWallets=[],homeSelected=null,homeSignature='';
 function homeCurrency(a){return (a.currency||'SIM:VLR').replace(/^SIM:/,'');}
+// Aggregate only like currencies; the actual payment source remains account.
+function groupHomeAccounts(accounts,primary){
+  const groups=new Map();
+  for(const a of accounts||[]){
+    const currency=a.currency||'SIM:VLR';
+    if(!groups.has(currency))groups.set(currency,{currency,balance:0n,reserved:0n,accounts:[]});
+    const group=groups.get(currency);group.balance+=BigInt(a.balance_minor);
+    group.reserved+=BigInt(a.reserved_minor||'0')+BigInt(a.fx_reserved_minor||'0');group.accounts.push(a);
+  }
+  const first=primary?.currency||'SIM:VLR';
+  return [...groups.values()].sort((a,b)=>a.currency===b.currency?0:a.currency===first?-1:b.currency===first?1:a.currency.localeCompare(b.currency));
+}
 function updateHomeDots(){
-  const slides=[...homeRail.children];
-  if(!slides.length)return;
+  const slides=[...homeRail.children];if(!slides.length||!homeWallets.length||!homeRail.clientWidth)return;
   const left=homeRail.getBoundingClientRect().left;
   const nearest=slides.reduce((best,s)=>Math.abs(s.getBoundingClientRect().left-left)<Math.abs(best.getBoundingClientRect().left-left)?s:best,slides[0]);
-  homeSelected=nearest.dataset.accountId||null;
+  homeSelected=nearest.dataset.currency||null;
   [...homeDots.children].forEach((b,i)=>{const on=slides[i]===nearest;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
 }
+function goHomeCurrency(index){
+  if(!homeWallets.length)return;index=Math.max(0,Math.min(index,homeWallets.length-1));
+  homeSelected=homeWallets[index].currency;
+  homeRail.scrollTo({left:homeRail.children[index].offsetLeft-homeRail.children[0].offsetLeft,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+}
 homeRail.addEventListener('scroll',updateHomeDots,{passive:true});
+homeRail.addEventListener('keydown',e=>{if(e.target!==homeRail||!homeWallets.length)return;const index=Math.max(0,homeWallets.findIndex(g=>g.currency===homeSelected));const next=({ArrowLeft:index-1,ArrowRight:index+1,Home:0,End:homeWallets.length-1})[e.key];if(next===undefined)return;e.preventDefault();goHomeCurrency(next);});
 function renderHomeWallets(accounts,primary){
-  const next=primary?[primary,...accounts.filter(a=>a.id!==primary.id&&a.bank==='velora')]:[];
-  const sig=JSON.stringify(next.map(a=>[a.id,a.currency,String(a.balance_minor),String(a.reserved_minor||0),String(a.fx_reserved_minor||0)]))+'|'+(window.VeloraI18n?.lang()||'');
-  $('home-primary-currency').textContent=primary?homeCurrency(primary):'';
-  $('home-primary-balance').dataset.accountId=primary?.id||'';
-  if(sig===homeSignature)return;
-  const previous=homeSelected;
-  homeSignature=sig;homeWallets=next;
-  [...homeRail.children].slice(1).forEach(n=>n.remove());
-  homeDots.replaceChildren();
-  for(const a of next.slice(1)){
-    const slide=document.createElement('div');slide.className='vx-balance-slide';slide.dataset.accountId=a.id;
-    const label=document.createElement('p');label.className='vx-eyebrow';label.textContent='Личный счёт';
-    const amount=document.createElement('div');amount.className='vx-amount';
-    const value=document.createElement('span');value.textContent=money(a.balance_minor);
-    const currency=document.createElement('i');currency.textContent=homeCurrency(a);amount.append(value,currency);
-    const reserve=document.createElement('p');reserve.className='vx-reserved';
-    const reserved=BigInt(a.reserved_minor||'0')+BigInt(a.fx_reserved_minor||'0');
-    reserve.hidden=reserved===0n;reserve.textContent='В резерве '+money(reserved)+' '+homeCurrency(a);
-    const action=document.createElement('button');action.type='button';action.className='vx-pill';action.textContent='Счета';action.addEventListener('click',()=>show('fx'));
-    slide.append(label,amount,reserve,action);homeRail.append(slide);
+  const next=groupHomeAccounts(accounts,primary),key=next.map(g=>g.currency).join('|'),previous=homeSelected,rebuilt=key!==homeSignature;
+  homeWallets=next;homeSignature=key;
+  const first=homeRail.children[0],details=$('home-account-list');details.replaceChildren();
+  if(rebuilt){
+    [...homeRail.children].slice(1).forEach(n=>n.remove());homeDots.replaceChildren();
+    for(const g of next.slice(1)){
+      const slide=document.createElement('div');slide.className='vx-balance-slide';
+      const label=document.createElement('p');label.className='vx-eyebrow';
+      const amount=document.createElement('div');amount.className='vx-amount';
+      amount.append(document.createElement('span'),document.createElement('i'));
+      const reserve=document.createElement('p');reserve.className='vx-reserved';
+      const action=document.createElement('button');action.type='button';action.className='vx-pill';action.textContent='Счета';action.addEventListener('click',()=>show('details'));
+      slide.append(label,amount,reserve,action);homeRail.append(slide);
+    }
+    for(const [index,g] of next.entries()){
+      const btn=document.createElement('button');btn.type='button';btn.setAttribute('aria-label',homeCurrency(g));btn.setAttribute('aria-pressed','false');btn.addEventListener('click',()=>goHomeCurrency(index));homeDots.append(btn);
+    }
   }
-  for(const [index,a] of next.entries()){
-    const b=document.createElement('button');b.type='button';b.setAttribute('aria-label',homeCurrency(a));b.setAttribute('aria-pressed','false');
-    b.addEventListener('click',()=>{homeRail.scrollTo({left:homeRail.children[index].offsetLeft-homeRail.children[0].offsetLeft,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});});
-    homeDots.append(b);
+  const amount=$('balance'),anim=balanceTweens.get(amount);if(anim)cancelAnimationFrame(anim);balanceTweens.delete(amount);
+  if(!next.length){first.dataset.currency='';first.querySelector('.vx-eyebrow').textContent='Личный счёт';amount.textContent='—';delete amount.dataset.minor;$('home-primary-currency').textContent='';$('reserved-balance').hidden=true;$('reserved-balance').textContent='';homeDots.hidden=true;homeSelected=null;homeRail.scrollLeft=0;return;}
+  for(const [index,g] of next.entries()){
+    const slide=homeRail.children[index],value=slide.querySelector('.vx-amount span'),reserve=slide.querySelector('.vx-reserved');
+    slide.dataset.currency=g.currency;slide.querySelector('.vx-eyebrow').textContent=g.accounts.length>1?'Все счета в валюте':'Личный счёт';
+    value.textContent=money(g.balance);slide.querySelector('.vx-amount i').textContent=homeCurrency(g);reserve.hidden=g.reserved===0n;reserve.textContent=g.reserved===0n?'':'В резерве '+money(g.reserved)+' '+homeCurrency(g);
+    for(const a of g.accounts)row(details,homeCurrency(g)+' · '+a.bank,a.id,money(a.balance_minor)+' '+homeCurrency(g));
   }
   homeDots.hidden=next.length<2;
-  const target=next.findIndex(a=>a.id===previous);
-  homeSelected=next[Math.max(0,target)]?.id||null;
-  homeRail.scrollLeft=homeRail.children[Math.max(0,target)]?.offsetLeft-homeRail.children[0].offsetLeft||0;
+  if(rebuilt){const index=Math.max(0,next.findIndex(g=>g.currency===previous));homeSelected=next[index].currency;homeRail.scrollLeft=homeRail.children[index].offsetLeft-first.offsetLeft;[...homeDots.children].forEach((btn,i)=>{btn.classList.toggle('on',i===index);btn.setAttribute('aria-pressed',String(i===index));});}
   updateHomeDots();
 }
-function resetHomeWallets(){homeSignature='';homeSelected=null;homeWallets=[];renderHomeWallets([],null);}
+function resetHomeWallets(){renderHomeWallets([],null);}
 
 async function refresh(opts={}){
   const current=epoch, sk=$('home-loading'), er=$('home-error');
@@ -164,7 +179,7 @@ async function refresh(opts={}){
     msg('status',err(e),true);
   }
   const task=(request,render,primary=false)=>Promise.resolve(request).then(value=>{if(active())render(value)}).catch(e=>failed(e,primary));
-  const balance=task(opts.me||api('/me'),m=>{if(typeof syncPlanningAccounts==='function')syncPlanningAccounts(m.accounts);if(typeof syncReportAccounts==='function')syncReportAccounts(m.accounts);account=m.accounts.find(a=>a.bank==='velora'&&(!a.currency||a.currency==='SIM:VLR'))||m.accounts[0];renderHomeWallets(m.accounts,account);$('payment-balance').textContent=account?money(account.balance_minor)+' '+homeCurrency(account):'—';setCurrentAccountUsername(m.username);$('who').textContent=m.username;if($('home-who'))$('home-who').textContent=m.username;syncHomeAvatar(m.username);$('account-id').textContent=account?.id||'—';const balEl=$('balance');if(!account){balEl.textContent='—';delete balEl.dataset.minor;$('reserved-balance').hidden=true;return;}const nextMinor=BigInt(account.balance_minor);if(balEl.dataset.minor!==String(nextMinor)){animateBalance(balEl,balEl.dataset.minor?BigInt(balEl.dataset.minor):nextMinor,nextMinor);balEl.dataset.minor=String(nextMinor);}const reserved=BigInt(account.reserved_minor||'0')+BigInt(account.fx_reserved_minor||'0');$('reserved-balance').hidden=reserved===0n;$('reserved-balance').textContent='В резерве '+money(reserved)+' '+homeCurrency(account);},true);
+  const balance=task(opts.me||api('/me'),m=>{if(typeof syncPlanningAccounts==='function')syncPlanningAccounts(m.accounts);if(typeof syncReportAccounts==='function')syncReportAccounts(m.accounts);account=m.accounts.find(a=>a.bank==='velora'&&(!a.currency||a.currency==='SIM:VLR'))||m.accounts[0];renderHomeWallets(m.accounts,account);$('payment-balance').textContent=account?money(account.balance_minor)+' '+homeCurrency(account):'—';setCurrentAccountUsername(m.username);$('who').textContent=m.username;if($('home-who'))$('home-who').textContent=m.username;syncHomeAvatar(m.username);$('account-id').textContent=account?.id||'—';},true);
   const recent=task(api('/history'),h=>{historyItems=h.items;filterHistory();renderFullHistory();},true).finally(()=>{if(active()){if(sk)sk.hidden=true;$('recent').setAttribute('aria-busy','false')}});
   const catalog=task(api('/catalog'),c=>{$('currencies').replaceChildren();c.currencies.forEach(x=>row($('currencies'),x.name,'Виртуальная валюта',x.code));$('institutions').replaceChildren();c.institutions.forEach(x=>row($('institutions'),x.name,({central_bank:'Центральный банк',commercial_bank:'Коммерческий банк',treasury:'Казначейство'})[x.kind],x.currency));});
   const companies=task(Promise.all([api('/companies'),api('/companies/quote')]),([co,q])=>{renderCompanies(co.items,q);if(typeof syncCompanies==='function')syncCompanies(co.items);});
@@ -185,11 +200,20 @@ function authApplyLang(){
   document.querySelectorAll('#auth [data-i18n]').forEach(el=>{el.textContent=authT(el.dataset.i18n)});
 }
 function authError(text){msg('auth-error',text||'',!!text)}
-let authWorking=false;
-function syncAuthControls(){const screen=document.querySelector('#auth .rev-screen.is-active');if(!screen)return;const b=screen.querySelector('[data-auth-action="register-email"],[data-auth-action="login-email"]');if(b){const value=screen.querySelector('input[type=email]').value.trim();b.disabled=authWorking||!(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value));}}
+let authWorking=false,registerPassword='',verifyResendAt=0,resetResendAt=0;
+Object.assign(AUTH_I18N.en,{resend:'Resend code',sent_again:'A new code has been requested.'});
+Object.assign(AUTH_I18N.ru,{resend:'Отправить код повторно',sent_again:'Запрошен новый код.'});
+function clearAuthSecrets(){registerPassword='';authPassword='';verifyResendAt=0;resetResendAt=0;for(const id of ['password','login-password','login-mfa','email-code','reset-code','reset-password'])$(id).value='';}
+function syncResend(){for(const [id,deadline] of [['verify-resend',verifyResendAt],['reset-resend',resetResendAt]]){const btn=$(id),left=Math.max(0,Math.ceil((deadline-Date.now())/1000));btn.disabled=authWorking||left>0||(id==='verify-resend'&&!registerPassword);const label=authT('resend')+(left?' · '+left+' s':'');if(btn.textContent!==label)btn.textContent=label;}}
+setInterval(()=>{if(!$('auth').hidden&&['verify','reset'].includes(authScreen))syncResend();},1000);
+function syncAuthControls(){syncResend();const screen=document.querySelector('#auth .rev-screen.is-active');if(!screen)return;const b=screen.querySelector('[data-auth-action="register-email"],[data-auth-action="login-email"]');if(b){const value=screen.querySelector('input[type=email]').value.trim();b.disabled=authWorking||!(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value));}}
 function authBusy(v){authWorking=v;document.querySelectorAll('#auth button:not(#auth-lang)').forEach(b=>b.disabled=v);syncAuthControls();}
 const AUTH_ORDER={welcome:0,login:1,'login-password':2,mfa:3,forgot:1,reset:2,'reset-password':3,register:1,'register-password':2,verify:3};
 function authOpen(screen){
+  if(screen!=='verify'){registerPassword='';verifyResendAt=0;$('email-code').value='';}
+  if(!['reset','reset-password'].includes(screen))resetResendAt=0;
+  if(screen==='welcome')clearAuthSecrets();
+  if(!['login-password','mfa'].includes(screen))authPassword='';
   if(screen==='reset-password'&&!/^\d{6}$/.test($('reset-code').value))screen='reset';
   if(!['reset','reset-password'].includes(screen))$('reset-code').value='';
   if(screen!=='reset-password')$('reset-password').value='';
@@ -263,7 +287,7 @@ async function authEnter(data){
   setCurrentAccountUsername(me.username);
   configureSecurity(me.telegram_only===true);
   if(!MINI_BANK)logoutPending(false);
-  await saveSession(token);epoch++;$('password').value='';$('login-password').value='';$('login-mfa').value='';
+  await saveSession(token);epoch++;clearAuthSecrets();
   $('auth').hidden=true;$('dashboard').hidden=false;
   $('recent').setAttribute('aria-busy','true');
   const checkoutId=pendingCheckoutId();
@@ -298,6 +322,10 @@ function authShowDev(id){const p=$(id);if(p){p.hidden=true;p.textContent='';}}
 document.querySelectorAll('#auth [data-auth-go]').forEach(b=>b.onclick=()=>authOpen(b.dataset.authGo));
 document.querySelectorAll('#auth [data-auth-action]').forEach(b=>b.onclick=async()=>{
   if(authWorking)return;const action=b.dataset.authAction;authError('');
+  if(action==='resend'||action==='resend-reset'){
+    const verify=action==='resend';if((verify&&(!registerPassword||Date.now()<verifyResendAt))||(!verify&&Date.now()<resetResendAt))return;
+    authBusy(true);try{if(verify){await api('/auth/email/register','POST',{email:authEmail,password:registerPassword});verifyResendAt=Date.now()+60000;$('email-code').value='';}else{await api('/auth/email/forgot','POST',{email:authEmail});resetResendAt=Date.now()+60000;$('reset-code').value='';}authError(authT('sent_again'));$('auth-error').classList.remove('error');}catch(e){authError(e.message==='rate_limited'?authT('rate'):err(e));}finally{authBusy(false);}return;
+  }
   if(action==='register-email'){
     const email=$('email').value.trim().toLowerCase();
     if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){authError(authT('invalid_email'));return;}
@@ -312,13 +340,13 @@ document.querySelectorAll('#auth [data-auth-action]').forEach(b=>b.onclick=async
     const email=$('forgot-email').value.trim().toLowerCase();
     if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){authError(authT('invalid_email'));return;}
     authBusy(true);
-    try{const d=await api('/auth/email/forgot','POST',{email});authEmail=email;authShowDev('reset-dev');$('reset-code').value='';authOpen('reset');authError(authT('sent'));}
+    try{const d=await api('/auth/email/forgot','POST',{email});authEmail=email;resetResendAt=Date.now()+60000;authShowDev('reset-dev');$('reset-code').value='';authOpen('reset');authError(authT('sent'));}
     catch(e){authError(e.message==='rate_limited'?authT('rate'):err(e));}
     finally{authBusy(false);}
   }
 });
 $('home-retry').onclick=()=>refresh();
-$('auth-lang').onclick=()=>{if(window.VeloraI18n){window.VeloraI18n.toggle();authLang=window.VeloraI18n.lang();}else{authLang=authLang==='en'?'ru':'en';localStorage.setItem('velora-lang',authLang);}authApplyLang();};
+$('auth-lang').onclick=()=>{if(window.VeloraI18n){window.VeloraI18n.toggle();authLang=window.VeloraI18n.lang();}else{authLang=authLang==='en'?'ru':'en';localStorage.setItem('velora-lang',authLang);}authApplyLang();syncAuthControls();};
 $('auth-form').addEventListener('input',syncAuthControls);
 $('auth-form').onsubmit=async e=>{
   e.preventDefault();if(authWorking)return;authError('');
@@ -330,7 +358,7 @@ $('auth-form').onsubmit=async e=>{
       if(p.length<12){authError(authT('password_short'));return;}
       authBusy(true);
       const d=await api('/auth/email/register','POST',{email:authEmail,password:p});
-      authShowDev('verify-dev');$('email-code').value='';authOpen('verify');return;
+      registerPassword=p;verifyResendAt=Date.now()+60000;$('password').value='';authShowDev('verify-dev');$('email-code').value='';authOpen('verify');return;
     }
     if(screen==='verify'){
       const code=$('email-code').value.trim();
@@ -375,6 +403,7 @@ $('auth-form').onsubmit=async e=>{
     else if(err0.message==='mfa_invalid'){authOpen('mfa');authError(errors.mfa_invalid);}
     else if(err0.message==='email_unavailable'){authOpen('register');authError(authT('email_taken'));}
     else if(err0.message==='rate_limited'){authError(authT('rate'));}
+    else if(screen==='verify'&&['invalid_action','unauthorized','password_incorrect'].includes(err0.message)){authError(authT('code_invalid'));}
     else if(screen==='reset-password'&&['invalid_action','unauthorized','password_incorrect'].includes(err0.message)){$('reset-code').value='';authOpen('reset');authError(authT('code_invalid'));}
     else if(['invalid_action','unauthorized','password_incorrect'].includes(err0.message)){authError(authT('bad_login'));}
     else authError(err(err0));
