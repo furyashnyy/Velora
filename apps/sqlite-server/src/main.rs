@@ -235,6 +235,7 @@ let password_slots=bounded_env("VELORA_PASSWORD_SLOTS",1,1,8)?;
     .route("/api/v1/mini/admin/exchange",post(admin::exchange))
     .route("/api/v1/mini/admin/users/{id}",get(admin::user).post(admin::edit_user))
     .route("/api/v1/mini/admin/users/{id}/balance",post(admin_operations::balance))
+    .route("/api/v1/mini/admin/users/{id}/card",post(admin_operations::card))
     .route("/api/v1/mini/admin/banks",get(admin::banks).post(admin_operations::create_bank))
     .route("/api/v1/mini/admin/bank-terms",get(admin_operations::bank_terms))
     .route("/api/v1/mini/admin/catalog",get(admin_operations::catalog).post(admin_operations::edit_catalog))
