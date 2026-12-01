@@ -171,10 +171,13 @@ pub(crate) fn spawn(app:App) {
                     continue;
                 }
                 let Some((id,text))=private_message(update) else {continue;};
+                // Do not log user messages or command arguments (link codes, credentials).
+                let command=match text.split_whitespace().next().unwrap_or(""){"/start"=>"start","/help"=>"help","/owner"=>"owner","/owner_status"=>"owner_status","/owner_schema"=>"owner_schema","/owner_jobs"=>"owner_jobs","/balance"=>"balance","/accounts"=>"accounts","/notifications"=>"notifications","/link"=>"link","/unlink"=>"unlink",_=>"other"};
+                tracing::info!(event="telegram_command",telegram_user_id=id,command,"Telegram private command");
                 let Some(text)=normalized_command(text,&username) else {continue;};
                 let answer=match reply(&app,id,&text).await {
                     Ok(answer)=>answer,
-                    Err(e)=>{tracing::warn!(status=e.0.as_u16(),"Telegram command failed");"Команда временно недоступна. Попробуйте позже.".into()}
+                    Err(e)=>{tracing::warn!(telegram_user_id=id,command,status=e.0.as_u16(),error=e.1,"Telegram command failed");"Команда временно недоступна. Попробуйте позже.".into()}
                 };
                 // Bound messages by characters; no incoming text or user IDs are logged here.
                 let answer:String=answer.chars().take(4000).collect();
