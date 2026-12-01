@@ -45,6 +45,11 @@ pub(crate) async fn css()->impl IntoResponse{([(header::CONTENT_TYPE,"text/css; 
 pub(crate) async fn exchange(State(app):State<App>,Json(b):Json<Init>)->Api<Json<Value>> {
  enabled(&app)?;let bot=telegram::bot_token().ok_or_else(unauthorized)?;Ok(Json(core::telegram::exchange(&app.db,&b.init_data,&bot).await?))
 }
+pub(crate) async fn resume(State(app):State<App>,h:HeaderMap,Json(b):Json<Init>)->Api<Json<Value>>{
+ enabled(&app)?;
+ let bot=telegram::bot_token().ok_or_else(unauthorized)?;
+ Ok(Json(core::telegram::resume(&app.db,bearer(&h)?,&b.init_data,&bot).await?))
+}
 pub(crate) async fn register(State(app):State<App>,Json(b):Json<Register>)->Api<Json<Value>> {
  enabled(&app)?;let bot=telegram::bot_token().ok_or_else(unauthorized)?;Ok(Json(core::telegram::register_telegram(&app.db,&b.init_data,&bot,&b.username).await?))
 }
