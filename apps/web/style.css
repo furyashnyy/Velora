@@ -1855,3 +1855,49 @@ body:is([data-view="history"],[data-view="reports"],[data-view="planning"]) :is(
  body.bank:is([data-view="history"],[data-view="reports"],[data-view="planning"]) .layout aside nav .nav .icon{width:24px;height:24px}
 }
 @media(max-width:360px){.vh-screen .history-filters button{font-size:12px;padding-inline:9px}.vh-day-line{grid-template-columns:68px minmax(0,1fr) minmax(65px,auto);gap:5px}}
+
+/* Profile and account settings. Reuse the established compact subpage shell. */
+.vp-screen .vp-heading{justify-content:flex-start}
+.vp-identity{text-align:center;display:grid;justify-items:center;gap:6px;padding:8px 0 14px;min-width:0}
+.vp-avatar{display:grid;place-items:center;width:78px;height:78px;border-radius:50%;background:#dce7ff;color:#172447;font-size:27px;font-weight:650;letter-spacing:-.04em;margin-bottom:8px}
+.vp-identity #who{font-family:inherit;font-weight:720;font-size:24px;letter-spacing:-.035em;overflow-wrap:anywhere;max-width:100%;color:var(--text);background:transparent;padding:0}
+.vp-identity .muted{font-size:13px}
+.vp-group{display:grid;gap:9px;min-width:0}
+.vp-group h3{font-size:14px;font-weight:650;color:var(--muted);padding:0 4px;letter-spacing:0}
+.vp-list{background:var(--surface);border-radius:22px;padding:0 14px;min-width:0}
+.vp-row{width:100%;min-width:0;min-height:66px;display:flex;align-items:center;gap:12px;padding:10px 0;text-align:left;background:transparent;color:var(--text);border:0;border-bottom:1px solid var(--line);border-radius:0}
+.vp-row[hidden]{display:none!important}
+.vp-row:last-child,.vp-row:has(+.vp-row[hidden]:last-child){border-bottom:0}
+.vp-icon{display:grid;place-items:center;flex:0 0 42px;width:42px;height:42px;border-radius:50%;background:var(--field);color:var(--text)}
+.vp-icon svg{width:21px;height:21px}
+.vp-row-text{min-width:0;flex:1;display:grid;gap:3px}
+.vp-row-text strong{font-weight:650;font-size:14px;line-height:1.3}
+.vp-row-text small{color:var(--muted);font-size:12px;line-height:1.35;overflow-wrap:anywhere}
+.vp-row>svg{width:17px;height:17px;flex:none;color:var(--muted)}
+.vp-row.vp-danger,.vp-row.vp-danger .vp-icon{color:#b43e46}
+body.dark .vp-row.vp-danger,body.dark .vp-row.vp-danger .vp-icon{color:#f18a90}
+.vp-account-id{display:flex;align-items:center;gap:8px;margin:14px 0 0;padding:12px;background:var(--field);border-radius:14px;min-width:0}
+.vp-account-id code{flex:1;min-width:0;overflow-wrap:anywhere;font-size:13px;user-select:all;color:var(--text)}
+.vp-copy{display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;border-radius:12px;background:var(--surface);color:var(--text);padding:0}
+.vp-copy svg,.vp-screen .section-head .text-btn svg{width:20px;height:20px}
+.vp-screen .section-head .text-btn:has(svg){display:grid;place-items:center;width:44px;height:44px;padding:0;background:var(--field);border-radius:50%;flex:none;color:var(--text)}
+.vp-screen .vpay-sub-panel>button:not([hidden]){margin-top:12px;min-height:44px;border-radius:99px}
+.vp-screen .vpay-sub-panel>button.primary:not([hidden]){width:100%;background:var(--text);color:var(--surface);box-shadow:none}
+.vp-screen .vpay-sub-panel form[hidden],.vp-screen .vpay-sub-panel [hidden]{display:none!important}
+.vp-screen .vpay-sub-panel #mini-settings>button:not([hidden]){margin-top:10px;min-height:44px;max-width:100%;white-space:normal}
+.vp-screen .vpay-sub-panel hr{border:0;border-top:1px solid var(--line);margin:20px 0}
+.vp-screen .vpay-sub-panel .access-secret,.vp-screen .vpay-sub-panel .mfa-secret,.vp-screen .vpay-sub-panel .link-command{max-width:100%;overflow-wrap:anywhere;word-break:break-word}
+.vp-screen .vp-deletion h2{color:#b43e46}
+.vp-screen .vp-deletion #deletion-submit{background:#b43e46;color:#fff}
+body.dark .vp-screen .vp-deletion h2{color:#f18a90}
+body:is([data-view="profile"],[data-view="details"],[data-view="telegram"],[data-view="sessions"],[data-view="api-keys"],[data-view="account-deletion"]) :is(.page-head,#subnav){display:none}
+@media(max-width:700px){
+ body.bank:is([data-view="profile"],[data-view="details"],[data-view="telegram"],[data-view="sessions"],[data-view="api-keys"],[data-view="account-deletion"]):has(#dashboard:not([hidden]))>.top{display:none}
+ body.bank:is([data-view="profile"],[data-view="details"],[data-view="telegram"],[data-view="sessions"],[data-view="api-keys"],[data-view="account-deletion"]) #dashboard{padding-top:max(12px,env(safe-area-inset-top));padding-bottom:calc(94px + env(safe-area-inset-bottom))}
+ body.bank:is([data-view="profile"],[data-view="details"],[data-view="telegram"],[data-view="sessions"],[data-view="api-keys"],[data-view="account-deletion"]) .layout aside nav{left:0;right:0;bottom:0;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;padding:8px max(8px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));background:var(--surface)}
+ body.bank:is([data-view="profile"],[data-view="details"],[data-view="telegram"],[data-view="sessions"],[data-view="api-keys"],[data-view="account-deletion"]) .layout aside nav .nav{background:transparent;color:var(--muted);font-size:10px;gap:4px;border-radius:0;min-height:52px;padding:10px 1px 6px;position:relative}
+ body.bank:is([data-view="profile"],[data-view="details"],[data-view="telegram"],[data-view="sessions"],[data-view="api-keys"],[data-view="account-deletion"]) .layout aside nav .nav.active{color:var(--text);font-weight:700}
+ body.bank:is([data-view="profile"],[data-view="details"],[data-view="telegram"],[data-view="sessions"],[data-view="api-keys"],[data-view="account-deletion"]) .layout aside nav .nav.active::before{content:"";position:absolute;top:0;width:18px;height:3px;border-radius:0 0 3px 3px;background:currentColor}
+ body.bank:is([data-view="profile"],[data-view="details"],[data-view="telegram"],[data-view="sessions"],[data-view="api-keys"],[data-view="account-deletion"]) .layout aside nav .nav .icon{width:24px;height:24px}
+}
+@media(max-width:360px){.vp-list{padding:0 11px}.vp-row{gap:9px}.vp-icon{width:38px;height:38px;flex-basis:38px}.vp-identity #who{font-size:22px}}
