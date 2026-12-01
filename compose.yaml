@@ -5,12 +5,17 @@ services:
       context: .
       args:
         RUST_IMAGE: ${VELORA_RUST_IMAGE:-rust:bookworm}
+        VELORA_BUILD_JOBS: ${VELORA_BUILD_JOBS:-2}
+        VELORA_BUILD_LTO: ${VELORA_BUILD_LTO:-false}
     image: ${VELORA_IMAGE:-velora-finance:0.22.0-sqlite-candidate}
     environment:
       APP_ENV: ${APP_ENV:?development required until live QA}
       SQLITE_PATH: ${SQLITE_PATH:-/var/lib/velora/velora.sqlite3}
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:?required}
       APP_BIND: 0.0.0.0:8080
+      VELORA_LOG_LEVEL: ${VELORA_LOG_LEVEL:-info}
+      VELORA_LOG_HTTP: ${VELORA_LOG_HTTP:-true}
+      VELORA_LOG_NAVIGATION: ${VELORA_LOG_NAVIGATION:-true}
       VELORA_PASSWORD_SLOTS: ${VELORA_PASSWORD_SLOTS:-1}
       VELORA_MFA_KEY: ${VELORA_MFA_KEY:-}
       VELORA_PAY_TARGETS: "${VELORA_PAY_TARGETS:-[]}"

@@ -47,4 +47,15 @@ class MiniBank(unittest.TestCase):
         self.assertEqual(self.db.execute('SELECT email FROM users WHERE id=?',(self.b,)).fetchone(),(None,))
         self.db.execute("UPDATE users SET email='pending@example.test',email_verified=1 WHERE id=?",(self.b,))
         self.assertEqual(self.db.execute('SELECT count(*) FROM mini_email_challenges WHERE user_id=?',(self.b,)).fetchone(),(0,))
+    def test_delivery_required_for_restore_and_confirm(self):
+        params=(self.b,'pending@example.test',b'c'*32)
+        self.db.execute("INSERT INTO mini_email_challenges(user_id,email,code_hash,expires_at) VALUES(?,?,?,unixepoch()+900)",params)
+        def pending():
+            return self.db.execute("SELECT code_hash FROM mini_email_challenges WHERE user_id=? AND email=? AND delivered_at IS NOT NULL AND expires_at>unixepoch()",params[:2]).fetchone()
+        self.assertIsNone(pending())
+        self.assertEqual(self.db.execute("UPDATE mini_email_challenges SET delivered_at=unixepoch() WHERE user_id=? AND email=? AND code_hash=? AND delivered_at IS NULL",(self.b,params[1],b'z'*32)).rowcount,0)
+        self.assertIsNone(pending())
+        self.assertEqual(self.db.execute("UPDATE mini_email_challenges SET delivered_at=unixepoch() WHERE user_id=? AND email=? AND code_hash=? AND delivered_at IS NULL",params).rowcount,1)
+        self.assertEqual(pending(),(params[2],))
+        self.assertEqual(self.db.execute("DELETE FROM mini_email_challenges WHERE user_id=? AND email=? AND code_hash=? AND delivered_at IS NULL",params).rowcount,0)
 if __name__=='__main__':unittest.main()
