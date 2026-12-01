@@ -2131,3 +2131,68 @@ body:is([data-view="business"],[data-view="banks"],[data-view="management"],[dat
 
 .ve-screen .ve-product-total{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .ve-screen .ve-product:has(.ve-product-controls button:disabled) .ve-product-total{color:var(--muted);font-size:15px}
+
+/* Reference-led onboarding: a physical-looking card stack, then clean full-page forms. */
+#auth.rev-auth{border:0;border-radius:0;box-shadow:none;background:#050505;color:#fff}
+#auth.rev-auth::before{display:none}
+#auth[data-screen="welcome"] .rev-bg{background:linear-gradient(155deg,#888 0%,#565758 42%,#1b1b1c 78%,#080808 100%)}
+#auth[data-screen="welcome"] .rev-aurora{display:none}
+#auth[data-screen="welcome"] .rev-deck{width:min(112vw,560px);top:49%}
+#auth[data-screen="welcome"] .rev-deck-card{animation:none;filter:none;border-radius:17px;background:linear-gradient(150deg,#aeb0b1,#626466 45%,#353638);box-shadow:0 12px 20px #0005,inset 0 1px 1px #ffffff38}
+#auth[data-screen="welcome"] .rev-deck-card.g1{transform:translate(-50%,-50%) rotate(-31deg) translate(0,-38%);opacity:.7}
+#auth[data-screen="welcome"] .rev-deck-card.g2{transform:translate(-50%,-50%) rotate(-31deg) translate(0,-22%);opacity:.8}
+#auth[data-screen="welcome"] .rev-deck-card.g3{transform:translate(-50%,-50%) rotate(-31deg) translate(0,-6%);opacity:.9}
+#auth[data-screen="welcome"] .rev-deck-card.g4{transform:translate(-50%,-50%) rotate(-31deg) translate(0,10%)}
+#auth[data-screen="welcome"] .rev-card3d{width:77%;animation:none;transform:translate(-50%,-32%) rotate(-31deg)}
+#auth[data-screen="welcome"] .rev-card3d-inner{transform:none;background:linear-gradient(155deg,#2145bd 5%,#3458ca 42%,#922db9 73%,#d534a0 100%);box-shadow:0 18px 26px #0005,inset 0 0 0 1px #ffffff30;border-radius:15px}
+#auth[data-screen="welcome"] .rev-card3d-face{border-radius:15px}
+#auth[data-screen="welcome"] .rev-card3d-inner::after,#auth[data-screen="welcome"] .rev-card3d::after,#auth .rev-card3d-sheen{display:none}
+#auth[data-screen="welcome"] .rev-card3d .rev-brand-card-logo{top:12%;bottom:auto;left:8%;font-size:clamp(23px,7vw,34px);text-shadow:none}
+#auth[data-screen="welcome"] .rev-card3d .rev-brand-chip{top:40%;right:12%}
+#auth[data-screen="welcome"] .rev-bg-vignette{background:linear-gradient(180deg,#0002 0%,transparent 35%,transparent 62%,#000c 100%)}
+#auth[data-screen="welcome"] .rev-wordmark{margin:clamp(40px,11vh,100px) auto 0;font-size:clamp(52px,13vw,78px);font-weight:760;text-shadow:none}
+#auth[data-screen="welcome"] .rev-actions{gap:12px}
+#auth .rev-pill{min-height:52px;height:auto;padding:14px 18px;font-size:16px;box-shadow:none}
+#auth .rev-pill.dark{background:#303030;border:0}
+#auth .rev-pill:disabled{background:#4b4b4b;color:#151515;opacity:1;cursor:default}
+#auth:not([data-screen="welcome"]) .rev-bg{opacity:1;background:radial-gradient(ellipse at 10% 0%,#304775 0%,#192e60 32%,#0b132b 55%,#050505 80%)}
+#auth:not([data-screen="welcome"]) :is(.rev-aurora,.rev-deck,.rev-bg-vignette){display:none}
+#auth:not([data-screen="welcome"]) .rev-shell{width:min(480px,100%);padding:max(26px,env(safe-area-inset-top)) 18px 20px;overflow:auto;min-height:0}
+#auth:not([data-screen="welcome"]) .rev-panel{margin:0;padding:0 0 20px;background:none;border:0;border-radius:0;box-shadow:none;backdrop-filter:none;max-height:none;overflow:visible}
+#auth .rev-panel form{margin:0}
+#auth:not([data-screen="welcome"]) .rev-screen{min-height:0;gap:12px}
+#auth .rev-screen h1{font-size:clamp(29px,8.2vw,40px);font-weight:740;line-height:1.13;letter-spacing:-.04em;max-width:100%;margin:5px 0 0}
+#auth .rev-sub{font-size:15px;line-height:1.42;max-width:none;color:#b8c0d0;overflow-wrap:anywhere}
+#auth .rev-back,#auth .rev-lang{background:#101724;border:0;box-shadow:none;backdrop-filter:none}
+#auth .rev-back svg{width:23px;height:23px}
+#auth .rev-field{margin:10px 0 0;gap:5px}
+#auth .rev-field span{font-size:12px;text-transform:none;letter-spacing:0}
+#auth .rev-field input{height:56px;border:0;border-radius:23px;background:#ffffff20;font-size:16px;padding:0 16px}
+#auth .rev-field input::placeholder{color:#c4c9d4}
+#auth .rev-field input:focus{background:#ffffff30;outline:2px solid #91adfa;outline-offset:1px}
+#auth .rev-link{align-self:stretch;text-align:left;color:#93b5ff;margin:3px 0 6px;font-size:14px}
+#auth .rev-link button{color:#93b5ff;min-height:32px}
+#auth :is(#email-code,#reset-code){font-size:24px;letter-spacing:.28em;font-variant-numeric:tabular-nums}
+#auth .rev-error{overflow-wrap:anywhere}
+@media(max-height:500px){#auth:not([data-screen="welcome"]) .rev-shell{padding-top:12px}#auth .rev-screen h1{font-size:26px}}
+@media(prefers-reduced-motion:reduce){#auth .rev-screen.is-active{animation:none!important}}
+/* Cards onboarding: only the confirmed empty state uses the warm editorial composition. */
+.vc-screen:has(.vc-empty-deck) .vc-card-section{background:transparent;padding:0;border:0}
+.vc-screen:has(.vc-empty-deck) .vc-section-head{display:none}
+.vc-screen:has(.vc-empty-deck) #card-list{overflow:visible}
+.vc-screen .card-empty:has(.vc-empty-deck){border:0;background:transparent;padding:0 8px 8px;gap:12px;min-height:0}
+.vc-empty-deck{width:100%;height:clamp(210px,70vw,310px);position:relative;isolation:isolate;margin:4px 0 12px}
+.vc-empty-deck::before{content:"";position:absolute;inset:30% 0 0;background:radial-gradient(ellipse at 50% 70%,#af8c3940,transparent 65%);pointer-events:none}
+.vc-empty-gold{position:absolute;width:72%;aspect-ratio:1.586;border-radius:12px;display:grid;align-content:space-between;text-align:left;padding:13px;background:linear-gradient(120deg,#887349,#d3bb80 48%,#e0cda0 100%);color:#322a1b;box-shadow:0 10px 20px #0004,inset 0 0 0 1px #f7e8ba70;transform:rotate(-7deg);overflow:hidden}
+.vc-empty-gold[data-layer="0"]{left:10%;top:3%;opacity:.65}
+.vc-empty-gold[data-layer="1"]{left:3%;top:15%;opacity:.78}
+.vc-empty-gold[data-layer="2"]{left:13%;top:27%;opacity:.9}
+.vc-empty-gold[data-layer="3"]{left:23%;top:39%}
+.vc-empty-gold b{font-size:20px;letter-spacing:-.055em;font-weight:750}
+.vc-empty-gold .card-hardware{--chip-metal:#c8b990;--card-ink:#443a28}
+.vc-empty-gold small{font-size:8px;letter-spacing:.07em}
+.vc-screen .card-empty:has(.vc-empty-deck) h3{font-size:clamp(23px,6.6vw,32px);font-weight:650;line-height:1.16;letter-spacing:-.035em;max-width:22ch}
+.vc-screen .card-empty:has(.vc-empty-deck) p{font-size:14px;line-height:1.5;max-width:34ch}
+body.dark[data-view="cards"]:has(.vc-empty-deck){--bg:#14120f;--surface:#201d18;--field:#312c22;--line:#39342b;--text:#f2e9d8;--muted:#b7ad9c}
+.vc-screen:has(.vc-empty-deck) .vc-add{background:#e8dfc7;color:#241e14;min-height:52px;margin-top:12px}
+@media(max-width:360px){.vc-empty-gold{padding:10px}.vc-empty-gold b{font-size:17px}}

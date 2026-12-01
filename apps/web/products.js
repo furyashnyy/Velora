@@ -169,8 +169,12 @@ async function loadCards(){
     const previous=list.scrollLeft;list.replaceChildren();
     if(!cardsCache.length){
       const empty=element('div',undefined,'card-empty');
-      const art=element('div',undefined,'vc-empty-art');art.setAttribute('aria-hidden','true');art.innerHTML='<svg viewBox="0 0 64 44" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="58" height="38" rx="8"/><path d="M3 15h58M12 29h15"/></svg>';
-      empty.append(art,element('h3','У вас пока нет карт.'),element('p','Выпустите виртуальную карту, чтобы начать.','muted'));
+      const art=element('div',undefined,'vc-empty-deck');art.setAttribute('aria-hidden','true');
+      for(let index=0;index<4;index++){
+        const card=element('div',undefined,'vc-empty-gold');card.dataset.layer=String(index);
+        const hardware=cardHardware();card.append(element('b','velora.'),hardware,element('small','VIRTUAL · SIMULATION'));art.append(card);
+      }
+      empty.append(art,element('h3','Управляйте покупками с виртуальными картами'),element('p','Выпустите карту для оплаты внутри Velora. Только виртуальные средства.','muted'));
       list.append(empty);
     }else{
       for(const c of cardsCache){

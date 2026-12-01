@@ -13,9 +13,9 @@
             <span class="rev-card3d-sheen"></span>
             <span class="rev-brand-card-logo">velora.</span>
             <i class="rev-brand-chip"><b></b><b></b><b></b></i>
-            <span class="rev-card3d-pan">• • • •&nbsp;&nbsp;4 8 2 1</span>
+            <span class="rev-card3d-pan" hidden>• • • •&nbsp;&nbsp;4 8 2 1</span>
             <span class="rev-card3d-holder">VELORA PAY</span>
-            <span class="rev-card3d-net">VelCard</span>
+            <span class="rev-card3d-net">SIMULATION</span>
           </div>
         </div>
       </div>
@@ -37,16 +37,17 @@
         </div>
 
         <div class="rev-screen" data-screen="register">
-          <button class="rev-back" type="button" data-auth-go="welcome" aria-label="Back">←</button>
+          <button class="rev-back" type="button" data-auth-go="welcome" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg></button>
           <h1 data-i18n="create_title">Create your Velora account</h1>
           <p class="rev-sub" data-i18n="create_sub">Enter your email. We'll send you a confirmation code there.</p>
           <label class="rev-field"><span data-i18n="email">Email</span><input id="email" type="email" autocomplete="email" inputmode="email" maxlength="254" placeholder="you@example.com" required></label>
-          <button type="button" class="rev-pill light" data-auth-action="register-email" data-i18n="continue">Continue</button>
+          
           <p class="rev-link"><span data-i18n="have_account">Already have a Velora account?</span> <button type="button" data-auth-go="login" data-i18n="log_in">Log in</button></p>
+          <button type="button" class="rev-pill light" data-auth-action="register-email" data-i18n="continue">Continue</button>
         </div>
 
         <div class="rev-screen" data-screen="register-password">
-          <button class="rev-back" type="button" data-auth-go="register" aria-label="Back">←</button>
+          <button class="rev-back" type="button" data-auth-go="register" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg></button>
           <h1 data-i18n="password_title">Create a password</h1>
           <p class="rev-sub" data-i18n="password_sub">At least 12 characters. This password protects your web account.</p>
           <label class="rev-field"><span data-i18n="password">Password</span><div class="rev-input"><input id="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></div></label>
@@ -54,7 +55,7 @@
         </div>
 
         <div class="rev-screen" data-screen="verify">
-          <button class="rev-back" type="button" data-auth-go="register-password" aria-label="Back">←</button>
+          <button class="rev-back" type="button" data-auth-go="register-password" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg></button>
           <h1 data-i18n="verify_title">Check your email</h1>
           <p class="rev-sub" data-i18n="verify_sub">We sent a 6-digit code. Enter it to finish creating your account.</p>
           <label class="rev-field"><span data-i18n="code">Confirmation code</span><input id="email-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" required></label>
@@ -63,16 +64,17 @@
         </div>
 
         <div class="rev-screen" data-screen="login">
-          <button class="rev-back" type="button" data-auth-go="welcome" aria-label="Back">←</button>
+          <button class="rev-back" type="button" data-auth-go="welcome" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg></button>
           <h1 data-i18n="login_title">Log in to Velora</h1>
           <p class="rev-sub" data-i18n="login_sub">Enter the email linked to your account.</p>
           <label class="rev-field"><span data-i18n="email">Email</span><input id="login-email" type="email" autocomplete="email" inputmode="email" maxlength="254" placeholder="you@example.com" required></label>
-          <button type="button" class="rev-pill light" data-auth-action="login-email" data-i18n="continue">Continue</button>
+          
           <p class="rev-link"><button type="button" data-auth-go="register" data-i18n="create_account">Create account</button></p>
+          <button type="button" class="rev-pill light" data-auth-action="login-email" data-i18n="continue">Continue</button>
         </div>
 
         <div class="rev-screen" data-screen="login-password">
-          <button class="rev-back" type="button" data-auth-go="login" aria-label="Back">←</button>
+          <button class="rev-back" type="button" data-auth-go="login" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg></button>
           <h1 data-i18n="login_title">Log in to Velora</h1>
           <p class="rev-sub" id="login-user-label"></p>
           <label class="rev-field"><span data-i18n="password">Password</span><div class="rev-input"><input id="login-password" type="password" autocomplete="current-password" maxlength="128" required></div></label>
@@ -81,7 +83,7 @@
         </div>
 
         <div class="rev-screen" data-screen="mfa">
-          <button class="rev-back" type="button" data-auth-go="login-password" aria-label="Back">←</button>
+          <button class="rev-back" type="button" data-auth-go="login-password" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg></button>
           <h1 data-i18n="mfa_title">Two-factor check</h1>
           <p class="rev-sub" data-i18n="mfa_sub">Enter the code from your authenticator app or a recovery code.</p>
           <label class="rev-field"><span data-i18n="code">Code</span><input id="login-mfa" autocomplete="one-time-code" maxlength="32" spellcheck="false" placeholder="000000" required></label>
@@ -89,7 +91,7 @@
         </div>
 
         <div class="rev-screen" data-screen="forgot">
-          <button class="rev-back" type="button" data-auth-go="login-password" aria-label="Back">←</button>
+          <button class="rev-back" type="button" data-auth-go="login-password" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg></button>
           <h1 data-i18n="forgot_title">Reset your password</h1>
           <p class="rev-sub" data-i18n="forgot_sub">We'll email you a code to set a new password.</p>
           <label class="rev-field"><span data-i18n="email">Email</span><input id="forgot-email" type="email" autocomplete="email" maxlength="254" placeholder="you@example.com" required></label>
@@ -97,7 +99,7 @@
         </div>
 
         <div class="rev-screen" data-screen="reset">
-          <button class="rev-back" type="button" data-auth-go="forgot" aria-label="Back">←</button>
+          <button class="rev-back" type="button" data-auth-go="forgot" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg></button>
           <h1 data-i18n="reset_title">Choose a new password</h1>
           <p class="rev-sub" data-i18n="reset_sub">Enter the code from the email and a new password.</p>
           <label class="rev-field"><span data-i18n="code">Confirmation code</span><input id="reset-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" required></label>

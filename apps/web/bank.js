@@ -185,14 +185,17 @@ function authApplyLang(){
   document.querySelectorAll('#auth [data-i18n]').forEach(el=>{el.textContent=authT(el.dataset.i18n)});
 }
 function authError(text){msg('auth-error',text||'',!!text)}
-function authBusy(v){document.querySelectorAll('#auth button:not(#auth-lang)').forEach(b=>b.disabled=v);}
+let authWorking=false;
+function syncAuthControls(){const screen=document.querySelector('#auth .rev-screen.is-active');if(!screen)return;const b=screen.querySelector('[data-auth-action="register-email"],[data-auth-action="login-email"]');if(b){const value=screen.querySelector('input[type=email]').value.trim();b.disabled=authWorking||!(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value));}}
+function authBusy(v){authWorking=v;document.querySelectorAll('#auth button:not(#auth-lang)').forEach(b=>b.disabled=v);syncAuthControls();}
 const AUTH_ORDER={welcome:0,login:1,'login-password':2,mfa:3,forgot:1,reset:2,register:1,'register-password':2,verify:3};
 function authOpen(screen){
   $('auth').dataset.dir=(AUTH_ORDER[screen]||0)<(AUTH_ORDER[authScreen]||0)?'back':'forward';
   authScreen=screen;$('auth').dataset.screen=screen;
   document.querySelectorAll('#auth .rev-screen').forEach(x=>x.classList.toggle('is-active',x.dataset.screen===screen));
   authError('');
-  setTimeout(()=>{const el=document.querySelector('#auth .rev-screen.is-active input');if(el)try{el.focus({preventScroll:true})}catch{el.focus()}},80);
+  if(document.activeElement?.closest('#auth'))document.activeElement.blur();
+  $('auth').querySelector('.rev-shell').scrollTop=0;syncAuthControls();
 }
 const MINI_BANK=document.body.classList.contains('mini-bank');
 function miniContext(){
@@ -291,7 +294,7 @@ window.addEventListener('load',async()=>{
 function authShowDev(id){const p=$(id);if(p){p.hidden=true;p.textContent='';}}
 document.querySelectorAll('#auth [data-auth-go]').forEach(b=>b.onclick=()=>authOpen(b.dataset.authGo));
 document.querySelectorAll('#auth [data-auth-action]').forEach(b=>b.onclick=async()=>{
-  const action=b.dataset.authAction;authError('');
+  if(authWorking)return;const action=b.dataset.authAction;authError('');
   if(action==='register-email'){
     const email=$('email').value.trim().toLowerCase();
     if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){authError(authT('invalid_email'));return;}
@@ -313,8 +316,10 @@ document.querySelectorAll('#auth [data-auth-action]').forEach(b=>b.onclick=async
 });
 $('home-retry').onclick=()=>refresh();
 $('auth-lang').onclick=()=>{if(window.VeloraI18n){window.VeloraI18n.toggle();authLang=window.VeloraI18n.lang();}else{authLang=authLang==='en'?'ru':'en';localStorage.setItem('velora-lang',authLang);}authApplyLang();};
+$('auth-form').addEventListener('input',syncAuthControls);
 $('auth-form').onsubmit=async e=>{
-  e.preventDefault();authError('');
+  e.preventDefault();if(authWorking)return;authError('');
+  if(['register','login','forgot'].includes(authScreen)){document.querySelector('#auth .rev-screen.is-active [data-auth-action]')?.click();return;}
   const screen=authScreen;
   try{
     if(screen==='register-password'){
