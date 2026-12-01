@@ -281,7 +281,11 @@ pub(crate) async fn edit_staff(State(app):State<App>,h:HeaderMap,Path(id):Path<S
         if b.status!="invited"{return Err(bad("invalid_action"));}
         let full:i64=sqlx::query_scalar("SELECT (SELECT count(*) FROM bank_staff WHERE bank=?) >= (SELECT value FROM settings WHERE key='bank_staff_limit')").bind(&id).fetch_one(&mut *tx).await?;
         if full!=0{return Err(conflict("limit"));}
-    }else if old.as_ref().is_some_and(|v|matches!(v.0.as_str(),"revoked"|"declined"))&&b.status!="invited"{return Err(bad("invalid_action"));}
+    }else if let Some((status,_))=&old{
+        // The customer must accept their own invitation, even when it was
+        // created by a global administrator. Keep the existing role lifecycle.
+        if !matches!((status.as_str(),b.status.as_str()),("invited","invited"|"revoked")|("active","active"|"revoked")|("declined"|"revoked","invited")){return Err(bad("invalid_action"));}
+    }
     sqlx::query("INSERT INTO bank_staff(bank,user_id,role,status,version) VALUES(?,?,?,?,?) ON CONFLICT(bank,user_id) DO UPDATE SET role=excluded.role,status=excluded.status,version=excluded.version,updated_at=unixepoch()").bind(&id).bind(&target).bind(&b.role).bind(&b.status).bind(b.version+1).execute(&mut *tx).await?;
     edit_event(&mut tx,actor,"bank",&id,&id,"edit_staff",json!({"user_id":target,"role":b.role,"status":b.status})).await?;
     tx.commit().await?;Ok(Json(json!({"ok":true})))
