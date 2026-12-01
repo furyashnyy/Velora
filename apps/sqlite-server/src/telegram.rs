@@ -23,6 +23,7 @@ fn private_message(update:&Value) -> Option<(i64,&str)> {
 async fn reply(app:&App,id:i64,text:&str) -> Api<String> {
     let mut words=text.split_whitespace(); let cmd=words.next().unwrap_or("");
     if matches!(cmd,"/owner"|"/owner_status"|"/owner_schema"|"/owner_jobs") { return owner::console(app,id,cmd).await; }
+    if cmd=="/id"{return Ok(format!("Ваш Telegram ID: {id}\nАдминистративный доступ: {}",if owner::permitted(id){"разрешён"}else{"не разрешён"}));}
     if cmd=="/start" || cmd=="/help" {
         return Ok("Velora — симуляция банка.\n\nОстатки, уведомления и Mini App — кнопками ниже.\nТолько вымышленные деньги, никаких реальных счетов.\n\nНикогда не отправляйте пароли и настоящие реквизиты.".into());
     }
@@ -76,6 +77,10 @@ fn callback_update(update:&Value)->Option<(i64,String,String,i64)> {
     if date>now.saturating_add(60) {return None;}
     let data=cb.get("data")?.as_str()?;
     if data.is_empty() || data.len()>64 {return None;}
+    if data.starts_with("a:do:")||matches!(data,"a:run"|"a:cleanup"|"a:purge"){
+        let changed=msg.get("edit_date").and_then(Value::as_u64).unwrap_or(date);
+        if changed>now.saturating_add(60)||now.saturating_sub(changed)>600{return None;}
+    }
     let cid=cb.get("id")?.as_str()?;
     if cid.is_empty() || cid.len()>128 {return None;}
     let mid=msg.get("message_id")?.as_i64()?;
@@ -185,7 +190,7 @@ pub(crate) fn spawn(app:App) {
                 let answer:String=answer.chars().take(4000).collect();
                 let mut payload=json!({"chat_id":id,"text":answer,"protect_content":std::env::var("TELEGRAM_PROTECT_CONTENT").is_ok_and(|v|v.eq_ignore_ascii_case("true")||v=="1")});
                 let key=text.split_whitespace().next().unwrap_or("");
-                let markup=if matches!(key,"/start"|"/help"){Some(menu_markup(&app,id))}else if key=="/app"{Some(if owner::permitted(id){menu_markup(&app,id)}else{app_markup(&app)})}else if key.starts_with("/owner"){Some(menu_markup(&app,id))}else{None};
+                let markup=if matches!(key,"/start"|"/help"|"/id"){Some(menu_markup(&app,id))}else if key=="/app"{Some(if owner::permitted(id){menu_markup(&app,id)}else{app_markup(&app)})}else if key.starts_with("/owner"){Some(menu_markup(&app,id))}else{None};
                 if let Some(markup)=markup{payload["reply_markup"]=markup;}
                 match bot_call(&client,&base,"sendMessage",payload).await {
                     Ok(_)=>tracing::info!("Telegram reply delivered"),
