@@ -30,18 +30,31 @@ function cardExpiry(iso){const dt=new Date(iso);if(Number.isNaN(dt.getTime()))re
 function cardNetwork(id){return CARD_NETWORKS[id]||CARD_NETWORKS.velora;}
 function cardStatus(c){return ({active:'Активна',frozen:'Заморожена',closed:'Закрыта'})[c.status]||c.status;}
 function cardCurrency(c){return String(c.currency||'SIM:VLR').replace('SIM:','');}
+function renderCopyIcon(btn,copied=false){
+  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.8');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');svg.setAttribute('aria-hidden','true');
+  if(copied){const check=document.createElementNS(ns,'path');check.setAttribute('d','m5 12 4 4L19 6');svg.append(check);}
+  else{const rect=document.createElementNS(ns,'rect'),path=document.createElementNS(ns,'path');for(const [k,v] of Object.entries({x:'8',y:'8',width:'12',height:'12',rx:'2'}))rect.setAttribute(k,v);path.setAttribute('d','M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2');svg.append(rect,path);}
+  btn.replaceChildren(svg);
+}
+const cardCopyTimers=new WeakMap();
 async function copyCardField(btn,val,label){
   try{await navigator.clipboard.writeText(val);msg('card-detail-message',label+' скопирован.');}
   catch{msg('card-detail-message','Скопируйте '+label.toLowerCase()+' вручную.',true);return;}
-  const prev=btn.textContent;btn.textContent='Готово ✓';btn.classList.add('is-copied');
-  setTimeout(()=>{btn.textContent=prev;btn.classList.remove('is-copied');},1400);
+  clearTimeout(cardCopyTimers.get(btn));
+  renderCopyIcon(btn,true);btn.classList.add('is-copied');
+  cardCopyTimers.set(btn,setTimeout(()=>{renderCopyIcon(btn);btn.classList.remove('is-copied');cardCopyTimers.delete(btn);},1400));
+}
+function cardCopyButton(label,val){
+  const btn=element('button',undefined,'card-copy-btn');btn.type='button';
+  btn.setAttribute('aria-label','Копировать: '+label);btn.title='Копировать: '+label;
+  renderCopyIcon(btn);
+  btn.onclick=e=>{e.stopPropagation();copyCardField(btn,val,label);};
+  return btn;
 }
 function copyRow(label,displayVal,copyVal){
   const row=element('div',undefined,'card-copy-row'),info=element('div'),sm=element('small',label),cd=element('code',displayVal);
-  info.append(sm,cd);
-  const btn=element('button','Копировать','card-copy-btn');btn.type='button';
-  btn.onclick=e=>{e.stopPropagation();copyCardField(btn,copyVal,label);};
-  row.append(info,btn);return row;
+  info.append(sm,cd);row.append(info,cardCopyButton(label,copyVal));return row;
 }
 function flipCard(c){
   const theme=['azure','midnight','lilac'].includes(c.design)?c.design:'azure';
@@ -59,23 +72,21 @@ function flipCard(c){
   front.append(fTop,element('div',pan.masked,'card-pan'),fBot);
   const back=element('div',undefined,'card-preview card-face-back '+theme);
   const bHead=element('div',undefined,'card-back-head');
-  const bClose=element('button','Свернуть ✕','card-back-close');bClose.type='button';
-  bHead.append(element('small','FictiPAN-17 · НЕ НАСТОЯЩАЯ КАРТА'),bClose);
+  bHead.append(element('small','FictiPAN-17 · НЕ НАСТОЯЩАЯ КАРТА'));
   const grid=element('div',undefined,'card-copy-grid');
   grid.append(copyRow('Срок',exp,exp),copyRow('CVV (5)',pan.cvv,pan.cvv));
-  const foot=element('div',undefined,'card-back-foot');
-  foot.append(element('small',cardStatus(c),'card-back-status'));
-  back.append(bHead,copyRow('Номер карты',pan.grouped,pan.raw),grid,foot);
+  back.append(bHead,copyRow('Номер карты',pan.grouped,pan.raw),grid);
   const setOpen=open=>{
     wrap.classList.toggle('is-flipped',open);inner.setAttribute('aria-expanded',String(open));
+    if(!open&&back.contains(document.activeElement))inner.focus();
     back.inert=!open;front.inert=open;
     const reveal=$('card-detail-reveal');
-    if(reveal&&wrap.closest('#card-detail-card')){reveal.setAttribute('aria-expanded',String(open));reveal.textContent=open?'Скрыть реквизиты':'Реквизиты карты';}
+    inner.setAttribute('aria-label',open?'Перевернуть карту':'Открыть данные карты');
+    if(reveal&&wrap.closest('#card-detail-card')){reveal.setAttribute('aria-expanded',String(open));if(open&&document.activeElement===reveal)inner.focus();reveal.hidden=open;}
   };
   back.inert=true;
   inner.onclick=e=>{if(e.target.closest('button'))return;setOpen(!wrap.classList.contains('is-flipped'));};
   inner.onkeydown=e=>{if(e.target!==inner)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();setOpen(!wrap.classList.contains('is-flipped'));}};
-  bClose.onclick=e=>{e.stopPropagation();setOpen(false);inner.focus();};
   inner.append(front,back);wrap.append(inner);return wrap;
 }
 function holderName(){
@@ -179,7 +190,7 @@ async function loadCardDetail(){
   if(!activeCardId){show('cards');return;}
   const e=epoch,s=++cardSeq;
   $('card-detail-card').replaceChildren(element('p','Загрузка…','muted'));
-  const reveal=$('card-detail-reveal');reveal.disabled=true;reveal.textContent='Реквизиты карты';reveal.setAttribute('aria-expanded','false');
+  const reveal=$('card-detail-reveal');reveal.hidden=false;reveal.disabled=true;reveal.textContent='Реквизиты карты';reveal.setAttribute('aria-expanded','false');
   $('card-detail-meta').replaceChildren();$('card-detail-actions').replaceChildren();$('card-detail-history').replaceChildren();msg('card-detail-message');
   try{
     const r=await api('/cards/'+activeCardId);if(e!==epoch||s!==cardSeq)return;
@@ -192,7 +203,7 @@ async function loadCardDetail(){
       const row=element('div',undefined,'card-meta-row');row.append(element('span',label),element('strong',value));meta.append(row);
     }
     const idRow=element('div',undefined,'card-meta-row card-meta-wide');idRow.append(element('span','ID карты'),element('code',c.identifier));
-    const copyId=action('Копировать',()=>copyCardField(copyId,c.identifier,'ID карты'));idRow.append(copyId);meta.append(idRow);
+    const copyId=cardCopyButton('ID карты',c.identifier);idRow.append(copyId);meta.append(idRow);
     const acts=$('card-detail-actions');
     const transfer=action('Перевести',()=>show('payments'));acts.append(styleCardAction(transfer,'transfer'));
     if(c.status!=='closed'){
