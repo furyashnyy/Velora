@@ -1365,6 +1365,7 @@ Object.assign(D, {
   Object.assign(D, {'Сервисы':'Services','Финансы':'Finance','Экономика':'Economy','Банковская система':'Banking system','Валюты и учреждения':'Currencies and institutions','Ничего не найдено.':'No results.','Последняя совершённая сделка':'Last executed trade','Только исполненные сделки. Пропущенные часы не заполняются.':'Executed trades only. Missing hours are not filled.','Данные свечей · 1 час':'Candle data · 1 hour','Рост':'Up','Снижение':'Down','Портфель':'Portfolio','Открыть вклад или кредит':'Open savings or loan','Кешбэк за покупки':'Purchase cashback'});
   Object.assign(D, {'Сразу (IOC)':'Immediate (IOC)','До отмены (GTC)':'Until cancelled (GTC)','IOC — сразу в пределах цены, остаток отменяется. GTC — лимитная заявка до отмены или исполнения.':'IOC executes within the price limit and cancels the rest. GTC remains until filled or cancelled.'});
   Object.assign(D, {'Операции компании':'Company operations','Движение средств':'Cash flow','Поиск товаров':'Search products','Открытые':'Open','Мои':'Mine','Фильтр заданий':'Task filter','Дата расчёта':'Settlement date','Фонд исчерпан':'Fund exhausted','Доступно сегодня':'Available today'});
+  Object.assign(D, {'Товары':'Products','Доступный грант':'Available grant','Новая заявка':'New application','Новое распределение':'New distribution','Нет в наличии':'Out of stock'});
   const ATTRS = ['placeholder', 'aria-label', 'title', 'alt'];
   const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'CODE', 'PRE']);
 
