@@ -94,14 +94,24 @@ pub(crate) async fn email_attach(State(app):State<App>,h:HeaderMap,Json(b):Json<
     if !mail::configured(){return Err(ApiError(StatusCode::SERVICE_UNAVAILABLE,"smtp_unavailable"));}
     let (mut v,code)=core::telegram::attach_email(&app.db,&token,&b.email).await?;
     let email=v["email"].as_str().unwrap_or_default().to_owned();
-    mail::send_code(&email,"verify",&code).await.map_err(|_|ApiError(StatusCode::SERVICE_UNAVAILABLE,"smtp_unavailable"))?;
+    tracing::info!(event="mini_email_challenge_created","Awaiting SMTP acceptance");
+    let accepted=mail::send_code(&email,"verify",&code).await.is_ok();
+    let recorded=core::telegram::finish_email_delivery(&app.db,token,&email,&code,accepted).await?;
+    if !accepted {
+        tracing::warn!(event="mini_email_delivery_failed",challenge_removed=recorded,"Unsent challenge discarded");
+        return Err(ApiError(StatusCode::SERVICE_UNAVAILABLE,"smtp_unavailable"));
+    }
+    if !recorded{return Err(conflict("state_changed"));}
+    tracing::info!(event="mini_email_delivery_recorded","SMTP accepted confirmation message");
     v["email_sent"]=json!(true);
     Ok(Json(v))
 }
 pub(crate) async fn email_confirm(State(app):State<App>,h:HeaderMap,Json(b):Json<ConfirmEmail>)->Api<Json<Value>> {
     let token=bearer(&h)?;
     enabled(&app)?;
-    Ok(Json(core::telegram::confirm_email(&app.db,&token,&b.email,&b.code).await?))
+    let v=core::telegram::confirm_email(&app.db,&token,&b.email,&b.code).await?;
+    tracing::info!(event="mini_email_verified","Email ownership confirmed");
+    Ok(Json(v))
 }
 pub(crate) async fn logout(State(app):State<App>,h:HeaderMap)->Api<Json<Value>> {
  let token=bearer(&h)?;
