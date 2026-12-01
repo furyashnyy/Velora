@@ -2,7 +2,10 @@
 (() => {
  const $=id=>document.getElementById(id), tg=window.Telegram?.WebApp;
  let token=null,deadline=0,expiry=null,view='home',generation=0,busy=false,recovering=false,adminSection='overview';
- const STORE='velora.mini.session', SIGNED_OUT='velora.mini.signed-out';
+ const telegramId=String(tg?.initDataUnsafe?.user?.id||new URLSearchParams(tg?.initData||'').get('user')||'');
+ const namespace=encodeURIComponent(telegramId);
+ const STORE='velora.mini.session.'+namespace, SIGNED_OUT='velora.mini.signed-out.'+namespace;
+ function scheduleExpiry(){clearTimeout(expiry);const remain=deadline-Date.now();if(remain<=0){end(messages.unauthorized);return;}expiry=setTimeout(scheduleExpiry,Math.min(remain,2147483647));}
  function signedOut(){try{return localStorage.getItem(SIGNED_OUT)==='1'}catch{return false}}
  function setSignedOut(value){try{if(value)localStorage.setItem(SIGNED_OUT,'1');else localStorage.removeItem(SIGNED_OUT)}catch{}}
  function persist(){if(!token)return;try{localStorage.setItem(STORE,JSON.stringify({token,deadline,view}))}catch{}}
@@ -120,11 +123,11 @@
   try{const a=await request('admin');if(a?.admin===true&&token&&!$('signed').hidden){$('admin-nav').hidden=false;$('navigation').classList.add('has-admin');}}catch{}
  }
  function showApp(){
-  $('entry').hidden=true;$('signed').hidden=false;$('navigation').hidden=false;document.body.classList.remove('entry-mode');
+  $('email-gate').hidden=true;$('entry').hidden=true;$('signed').hidden=false;$('navigation').hidden=false;document.body.classList.remove('entry-mode');
  }
  function beginSession(d){
   if(!/^vmini_[a-f0-9]{64}$/.test(d.token)||d.scope!=='mini:read'||!Number.isSafeInteger(d.expires_in)||d.expires_in<1||d.expires_in>2592000)throw Error('invalid_response');
-  token=d.token;deadline=Date.now()+d.expires_in*1000;clearTimeout(expiry);expiry=setTimeout(()=>end(messages.unauthorized),d.expires_in*1000);
+  token=d.token;deadline=Date.now()+d.expires_in*1000;scheduleExpiry();
   document.querySelectorAll('#navigation [data-view]').forEach(b=>{b.hidden=b.id==='admin-nav';});
   persist();lock(false);
  }
@@ -166,7 +169,7 @@
   const email=$('gate-email').value.trim().toLowerCase();
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){$('gate-status').textContent='Введите корректный email.';return;}
   const b=$('gate-send');b.disabled=true;$('gate-status').textContent='Отправляем код…';
-  try{const d=await request('email',{email});gateEmail=d.email||email;$('gate-email').value=gateEmail;$('gate-code-step').hidden=false;if(d.email_sent!==true)throw Error('smtp_unavailable');$('gate-status').textContent='Код отправлен на '+gateEmail;$('gate-code').focus();}
+  try{const d=await request('email',{email});gateEmail=d.email||email;$('gate-email').value=gateEmail;$('gate-code-step').hidden=false;if(d.email_sent!==true){$('gate-code-step').hidden=true;throw Error('smtp_unavailable');}$('gate-status').textContent='Код отправлен на '+gateEmail;$('gate-code').focus();}
   catch(e){$('gate-status').textContent=say(e);}
   finally{b.disabled=false;}
  };
@@ -207,7 +210,7 @@
   forget();$('connect').hidden=false;$('entry-status').textContent='Вы вышли из аккаунта. Для входа нажмите кнопку ниже.';hidePre();
  }else if(saved){
   token=saved.token;deadline=saved.deadline;view='home';
-  clearTimeout(expiry);expiry=setTimeout(()=>end(messages.unauthorized),Math.max(1,deadline-Date.now()));
+  scheduleExpiry();
   enterHome().catch(async e=>{if(e.message==='unauthorized'){forget();token=null;clearTimeout(expiry);await exchangeSilently();}else{$('entry-status').textContent=say(e);$('connect').hidden=false;}}).finally(hidePre);
  }else if(tg?.initData){
   exchangeSilently().finally(hidePre);
