@@ -1357,6 +1357,7 @@ Object.assign(D, {
     'Добавить карту':'Add card','Сервисы':'Services'
   });
   Object.assign(D, {'Получатели':'Recipients','Запросить деньги':'Request money','Сумма перевода':'Transfer amount','Счёт получателя':'Recipient account','Счёт Velora':'Velora account','Проверен счёт, не личность владельца.':'Account verified, not the identity of its owner.','Внутренние покупки Velora':'Velora purchases','Кассы и эквайринг':'Checkouts and acquiring','Шаблоны':'Templates'});
+  Object.assign(D, {'Мои шаблоны':'My templates','Запросы денег':'Money requests','Новый запрос':'New request','Найти счёт':'Find invoice','Новый перевод VLR':'New VLR transfer','Торговые точки':'Merchants','Новый терминал':'New terminal','К платежам':'Back to payments','Плательщик сам подтверждает перевод. Счета VLR Velora, срок запроса — 7 дней.':'The payer confirms the transfer. Velora VLR accounts only; requests expire in 7 days.','Введите внутренний ID счёта от продавца.':'Enter the invoice ID provided by the merchant.','Виртуальные единицы можно вернуть на счёт. Физической выдачи нет.':'Virtual units can be returned to the account. No physical cash is dispensed.'});
   const ATTRS = ['placeholder', 'aria-label', 'title', 'alt'];
   const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'CODE', 'PRE']);
 
