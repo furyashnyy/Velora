@@ -95,7 +95,7 @@ pub async fn register(pool: &SqlitePool, email: &str, password: String) -> Resul
 pub async fn verify(pool: &SqlitePool, email: &str, code: &str) -> Result<Value> {
     let email = normalize_email(email).ok_or(Error::Invalid)?;
     auth::rate(pool, &format!("email:verify:{email}"), 10).await?;
-    let uid: String = sqlx::query_scalar("SELECT id FROM users WHERE email=? AND deleted_at IS NULL").bind(&email).fetch_optional(pool).await?.ok_or(Error::Invalid)?;
+    let uid: String = sqlx::query_scalar("SELECT id FROM users WHERE email=? AND deleted_at IS NULL AND telegram_only=0").bind(&email).fetch_optional(pool).await?.ok_or(Error::Invalid)?;
     consume_code(pool, &email, "verify", code).await?;
     let token = auth::hex(&auth::random::<32>());
     let mut tx = writer(pool).await?;
@@ -110,14 +110,14 @@ pub async fn verify(pool: &SqlitePool, email: &str, code: &str) -> Result<Value>
 pub async fn issue_attachment_code(pool: &SqlitePool, email: &str) -> Result<String> {
     let email = normalize_email(email).ok_or(Error::Invalid)?;
     auth::rate(pool, &format!("email:attach:{email}"), 5).await?;
-    issue_code(pool, &email, "verify").await
+    issue_code(pool, &email, "attach").await
 }
 
 /// Mark an existing account's address as verified after checking the code.
 pub async fn confirm_attachment(pool: &SqlitePool, email: &str, code: &str) -> Result<()> {
     let email = normalize_email(email).ok_or(Error::Invalid)?;
     auth::rate(pool, &format!("email:confirm:{email}"), 10).await?;
-    consume_code(pool, &email, "verify", code).await?;
+    consume_code(pool, &email, "attach", code).await?;
     let mut tx = writer(pool).await?;
     let n = sqlx::query("UPDATE users SET email_verified=1 WHERE email=? AND deleted_at IS NULL").bind(&email).execute(&mut *tx).await?.rows_affected();
     tx.commit().await?;
@@ -129,7 +129,7 @@ pub async fn login(pool: &SqlitePool, key: Option<&[u8; 32]>, email: &str, passw
     let email = normalize_email(email).ok_or(Error::Unauthorized)?;
     auth::rate(pool, "login-global", 120).await?;
     auth::rate(pool, &format!("email:login:{email}"), 8).await?;
-    let row: Option<(String, String)> = sqlx::query_as("SELECT id,password_hash FROM users WHERE email=? AND deleted_at IS NULL").bind(&email).fetch_optional(pool).await?;
+    let row: Option<(String, String)> = sqlx::query_as("SELECT id,password_hash FROM users WHERE email=? AND deleted_at IS NULL AND telegram_only=0").bind(&email).fetch_optional(pool).await?;
     let (uid, _) = row.ok_or(Error::Unauthorized)?;
     let hash = auth::password_for(pool, &uid, password).await?;
     let token = auth::hex(&auth::random::<32>());
@@ -146,7 +146,7 @@ pub async fn login(pool: &SqlitePool, key: Option<&[u8; 32]>, email: &str, passw
 pub async fn forgot(pool: &SqlitePool, email: &str) -> Result<Option<String>> {
     let email = normalize_email(email).ok_or(Error::Invalid)?;
     auth::rate(pool, &format!("email:forgot:{email}"), 5).await?;
-    let exists: i64 = sqlx::query_scalar("SELECT count(*) FROM users WHERE email=? AND deleted_at IS NULL").bind(&email).fetch_one(pool).await?;
+    let exists: i64 = sqlx::query_scalar("SELECT count(*) FROM users WHERE email=? AND deleted_at IS NULL AND telegram_only=0").bind(&email).fetch_one(pool).await?;
     if exists == 0 { return Ok(None); }
     Ok(Some(issue_code(pool, &email, "reset").await?))
 }
@@ -155,11 +155,11 @@ pub async fn reset(pool: &SqlitePool, email: &str, code: &str, password: String)
     let email = normalize_email(email).ok_or(Error::Invalid)?;
     if password.len() < 12 || password.len() > 128 { return Err(Error::Invalid); }
     auth::rate(pool, &format!("email:reset:{email}"), 5).await?;
-    let uid: String = sqlx::query_scalar("SELECT id FROM users WHERE email=? AND deleted_at IS NULL").bind(&email).fetch_optional(pool).await?.ok_or(Error::Invalid)?;
+    let uid: String = sqlx::query_scalar("SELECT id FROM users WHERE email=? AND deleted_at IS NULL AND telegram_only=0").bind(&email).fetch_optional(pool).await?.ok_or(Error::Invalid)?;
     consume_code(pool, &email, "reset", code).await?;
     let hash = auth::hash_password(password).await?;
     let mut tx = writer(pool).await?;
-    sqlx::query("UPDATE users SET password_hash=?,email_verified=1 WHERE id=?").bind(hash).bind(&uid).execute(&mut *tx).await?;
+    if sqlx::query("UPDATE users SET password_hash=?,email_verified=1 WHERE id=? AND telegram_only=0 AND deleted_at IS NULL").bind(hash).bind(&uid).execute(&mut *tx).await?.rows_affected()!=1{return Err(Error::Unauthorized);}
     sqlx::query("DELETE FROM email_codes WHERE email=?").bind(&email).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(())
