@@ -39,7 +39,7 @@ async function refresh(opts={}){
   await Promise.all([balance,recent,catalog,companies]);
   if(active()){if(er)er.hidden=!homeFailed;if(typeof refreshInboxBadge==='function')refreshInboxBadge();}
 }
-function reset(){clearSession();delete $('balance').dataset.minor;$('balance').textContent='—';$('who').textContent='';if($('home-who'))$('home-who').textContent='';$('account-id').textContent='';$('reserved-balance').hidden=true;for(const id of ['recent','history','currencies','institutions'])$(id).replaceChildren();if(typeof resetMfa==='function')resetMfa();if(typeof resetDeletion==='function')resetDeletion();if(typeof resetWorkspace==='function')resetWorkspace();if(typeof resetPlanning==='function')resetPlanning();if(typeof resetReports==='function')resetReports();if(typeof resetExtensions==='function')resetExtensions();if(typeof resetAtm==='function')resetAtm();if(typeof resetAccess==='function')resetAccess();if(typeof resetEngagement==='function')resetEngagement();if(typeof resetInvestments==='function')resetInvestments();if(typeof resetSupport==='function')resetSupport();if(typeof resetManagement==='function')resetManagement();if(typeof resetMonetary==='function')resetMonetary();if(typeof resetEconomy==='function')resetEconomy();if(typeof resetFx==='function')resetFx();if(typeof resetRegulation==='function')resetRegulation();if(typeof resetNetwork==='function')resetNetwork();if(typeof resetProducts==='function')resetProducts();epoch++;token='';account=null;pending=null;busy=false;quote=null;formation=null;historyItems=[];$('search').value='';$('company-form').reset();$('company-form').hidden=false;$('company-confirm').hidden=true;$('company-review').disabled=true;$('company-send').disabled=false;$('company-cancel').disabled=false;msg('company-message');$('dashboard').hidden=true;$('auth').hidden=false;$('password').value='';$('login-mfa').value='';$('transfer-form').reset();$('review').disabled=false;$('confirm-box').hidden=true;$('transfer-form').hidden=false;$('cancel').disabled=false;$('send').disabled=false;msg('transfer-message');msg('status');registering=false;if(typeof authOpen==='function'){authOpen('welcome');authApplyLang();}if(typeof afterLogout==='function')afterLogout();}
+function reset(){clearSession();delete $('balance').dataset.minor;$('balance').textContent='—';$('who').textContent='';if($('home-who'))$('home-who').textContent='';$('account-id').textContent='';$('reserved-balance').hidden=true;for(const id of ['recent','history','currencies','institutions'])$(id).replaceChildren();if(typeof resetMfa==='function')resetMfa();if(typeof resetDeletion==='function')resetDeletion();if(typeof resetWorkspace==='function')resetWorkspace();if(typeof resetPlanning==='function')resetPlanning();if(typeof resetReports==='function')resetReports();if(typeof resetExtensions==='function')resetExtensions();if(typeof resetAtm==='function')resetAtm();if(typeof resetAccess==='function')resetAccess();if(typeof resetEngagement==='function')resetEngagement();if(typeof resetInvestments==='function')resetInvestments();if(typeof resetSupport==='function')resetSupport();if(typeof resetManagement==='function')resetManagement();if(typeof resetMonetary==='function')resetMonetary();if(typeof resetEconomy==='function')resetEconomy();if(typeof resetFx==='function')resetFx();if(typeof resetRegulation==='function')resetRegulation();if(typeof resetNetwork==='function')resetNetwork();if(typeof resetProducts==='function')resetProducts();epoch++;token='';account=null;pending=null;busy=false;quote=null;formation=null;historyItems=[];$('search').value='';$('company-form').reset();$('company-form').hidden=false;$('company-confirm').hidden=true;$('company-review').disabled=true;$('company-send').disabled=false;$('company-cancel').disabled=false;msg('company-message');$('dashboard').hidden=true;$('auth').hidden=MINI_BANK;$('password').value='';$('login-mfa').value='';$('transfer-form').reset();$('review').disabled=false;$('confirm-box').hidden=true;$('transfer-form').hidden=false;$('cancel').disabled=false;$('send').disabled=false;msg('transfer-message');msg('status');registering=false;if(typeof authOpen==='function'){authOpen('welcome');authApplyLang();}if(typeof afterLogout==='function')afterLogout();if(MINI_BANK)miniGate('Сессия банка завершена. Вернитесь в Velora для входа.');}
 let authScreen='welcome',authEmail='',authPassword='',authLang=localStorage.getItem('velora-lang')||'en';
 if(!['en','ru'].includes(authLang))authLang='en';
 const AUTH_I18N={
@@ -62,7 +62,57 @@ function authOpen(screen){
   authError('');
   setTimeout(()=>{const el=document.querySelector('#auth .rev-screen.is-active input');if(el)try{el.focus({preventScroll:true})}catch{el.focus()}},80);
 }
-const SESSION_KEY='velora.web.session';
+const MINI_BANK=document.body.classList.contains('mini-bank');
+function miniContext(){
+  if(!MINI_BANK)return null;
+  try{
+    const tg=window.Telegram?.WebApp;
+    const handoff=JSON.parse(sessionStorage.getItem('velora.mini.handoff')||'null');
+    const init=tg?.initData||handoff?.init_data;
+    const id=JSON.parse(new URLSearchParams(init||'').get('user')||'null')?.id;
+    if(!init||!Number.isSafeInteger(id)||id<1)return null;
+    const namespace=encodeURIComponent(String(id)),key='velora.mini.session.'+namespace;
+    if(localStorage.getItem('velora.mini.signed-out.'+namespace)==='1')return null;
+    const stored=JSON.parse(localStorage.getItem(key)||'null');
+    if(!stored||!/^vmini_[a-f0-9]{64}$/.test(stored.token)||!Number.isSafeInteger(stored.deadline)||stored.deadline<=Date.now())return null;
+    return {init,id,namespace,key,mini:stored.token};
+  }catch{return null;}
+}
+const MINI_CONTEXT=miniContext();
+const SESSION_KEY=MINI_BANK?'velora.mini.bank.'+(MINI_CONTEXT?.namespace||'invalid'):'velora.web.session';
+async function miniRequest(path,body,method='POST'){
+  if(!MINI_CONTEXT)throw Error('unauthorized');
+  let r;try{r=await fetch('/api/v1/mini/'+path,{method,headers:{'Authorization':'Bearer '+MINI_CONTEXT.mini,...(method==='POST'?{'Content-Type':'application/json'}:{})},...(method==='POST'?{body:JSON.stringify(body||{})}:{}),credentials:'omit',cache:'no-store',redirect:'error'});}catch{throw Error('network_error');}
+  const data=await r.json();if(!r.ok)throw Error(data.error||'database_error');return data;
+}
+function miniGate(message,proof=false){
+  if(!MINI_BANK)return;
+  $('auth').hidden=true;$('dashboard').hidden=true;
+  $('mini-bank-gate').hidden=false;$('mini-bank-proof').hidden=!proof;
+  $('mini-bank-message').textContent=message;
+  if(proof)$('mini-bank-code').focus();
+}
+async function restoreMiniBank(code){
+  if(!MINI_CONTEXT){miniGate('Откройте Velora из Telegram.');return false;}
+  let cached='';try{cached=localStorage.getItem(SESSION_KEY)||''}catch{}
+  try{
+    const data=await miniRequest('bank-session',{init_data:MINI_CONTEXT.init,bank_token:cached||null,code:code||null});
+    if(!/^[a-f0-9]{64}$/.test(data.token))throw Error('database_error');
+    await authEnter(data);
+    $('mini-bank-gate').hidden=true;
+    miniRequest('admin',null,'GET').then(v=>{if(v.admin===true&&token)$('mini-admin-link').hidden=false;}).catch(()=>{});
+    return true;
+  }catch(e){
+    if(e.message==='mfa_required'||e.message==='mfa_invalid'){miniGate(e.message==='mfa_invalid'?'Неверный код двухфакторной защиты.':'Подтвердите вход кодом двухфакторной защиты.',true);return false;}
+    if(e.message==='unauthorized'||e.message==='forbidden')clearSession();
+    miniGate(e.message==='network_error'?'Нет соединения с сервером. Вернитесь в Velora и повторите вход.':err(e));
+    return false;
+  }
+}
+if(MINI_BANK){
+  const tg=window.Telegram?.WebApp;try{tg?.ready?.();tg?.expand?.();}catch{}
+  $('mini-bank-proof').onsubmit=async e=>{e.preventDefault();const input=$('mini-bank-code'),value=input.value.trim();if(!value)return;input.value='';const submit=e.currentTarget.querySelector('button');submit.disabled=true;try{await restoreMiniBank(value)}finally{submit.disabled=false}};
+}
 function saveSession(value){try{localStorage.setItem(SESSION_KEY,value)}catch{}try{sessionStorage.removeItem(SESSION_KEY)}catch{}}
 function clearSession(){try{localStorage.removeItem(SESSION_KEY)}catch{}try{sessionStorage.removeItem(SESSION_KEY)}catch{}}
 async function authEnter(data){
@@ -74,6 +124,7 @@ async function authEnter(data){
   if(typeof openRequestFragment==='function')openRequestFragment();
 }
 async function restoreSession(){
+  if(MINI_BANK)return restoreMiniBank();
   let saved='';try{saved=localStorage.getItem(SESSION_KEY)||sessionStorage.getItem(SESSION_KEY)||''}catch{}
   if(!saved)return false;
   token=saved;
@@ -161,7 +212,17 @@ $('auth-form').onsubmit=async e=>{
 };
 if($('auth')){authApplyLang();authOpen('welcome');}
 
-$('logout').onclick=async()=>{if(busy)return;try{await api('/auth/logout','POST')}catch{reset();msg('auth-error','Локальный выход. Серверная сессия может оставаться активной до истечения срока.',true);return}reset()};
+$('logout').onclick=async()=>{
+ if(busy)return;
+ if(MINI_BANK){
+   busy=true;
+   if(MINI_CONTEXT){try{localStorage.setItem('velora.mini.signed-out.'+MINI_CONTEXT.namespace,'1');localStorage.removeItem(MINI_CONTEXT.key);sessionStorage.removeItem('velora.mini.handoff')}catch{}}
+   try{await miniRequest('logout',{});reset();location.replace('/mini?view=read');}
+   catch{try{await api('/auth/logout','POST')}catch{}reset();miniGate('Локальный выход выполнен. Серверная сессия может действовать до истечения срока.');}
+   return;
+ }
+ try{await api('/auth/logout','POST')}catch{reset();msg('auth-error','Локальный выход. Серверная сессия может оставаться активной до истечения срока.',true);return}reset()
+};
 $('refresh').onclick=async()=>{const btn=$('refresh');btn.classList.remove('is-spinning');void btn.offsetWidth;btn.classList.add('is-spinning');setTimeout(()=>btn.classList.remove('is-spinning'),650);await refresh();const active=document.querySelector('[data-panel]:not([hidden])');if(active&&typeof loadNetworkView==='function')await loadNetworkView(active.dataset.panel);};document.querySelectorAll('[data-view],[data-go]').forEach(b=>b.onclick=()=>show(b.dataset.view||b.dataset.go));function applyTheme(dark){document.body.classList.toggle('dark',dark);try{localStorage.setItem('velora-theme',dark?'dark':'light')}catch{}}
 (()=>{let saved='';try{saved=localStorage.getItem('velora-theme')||''}catch{}applyTheme(saved?saved==='dark':true);})();
 $('theme').onclick=()=>{const t=$('theme');t.classList.remove('is-spinning');void t.offsetWidth;t.classList.add('is-spinning');setTimeout(()=>t.classList.remove('is-spinning'),650);applyTheme(!document.body.classList.contains('dark'));};
