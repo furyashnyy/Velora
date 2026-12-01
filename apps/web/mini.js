@@ -2,7 +2,9 @@
 (() => {
  const $=id=>document.getElementById(id), tg=window.Telegram?.WebApp;
  let token=null,deadline=0,expiry=null,view='home',generation=0,busy=false,recovering=false,adminSection='overview';
- let telegramId='';try{const id=JSON.parse(new URLSearchParams(tg?.initData||'').get('user')||'null')?.id??tg?.initDataUnsafe?.user?.id;if(Number.isSafeInteger(id)&&id>0)telegramId=String(id);}catch{}
+ let initData=tg?.initData||'';
+ if(!initData){try{initData=JSON.parse(sessionStorage.getItem('velora.mini.handoff')||'null')?.init_data||''}catch{}}
+ let telegramId='';try{const id=JSON.parse(new URLSearchParams(initData).get('user')||'null')?.id??initDataUnsafe?.user?.id;if(Number.isSafeInteger(id)&&id>0)telegramId=String(id);}catch{}
  const namespace=encodeURIComponent(telegramId);
  const STORE='velora.mini.session.'+namespace, SIGNED_OUT='velora.mini.signed-out.'+namespace;
  const requestedView=new URLSearchParams(location.search).get('view');
@@ -35,7 +37,7 @@
   $('admin-nav').hidden=true;$('navigation').classList.remove('has-admin');
   $('content').replaceChildren();$('welcome').textContent='Личный кабинет';$('message').textContent='';$('freshness').textContent='';$('signed').hidden=true;$('navigation').hidden=true;view='home';
   const gate=$('email-gate');if(gate)gate.hidden=true;
-  $('entry').hidden=false;$('connect').hidden=!tg?.initData;$('register-box').hidden=true;$('register-label').hidden=true;$('open-web').hidden=true;$('close').hidden=!tg;$('entry-status').textContent=message;document.body.classList.add('entry-mode');lock(false);
+  $('entry').hidden=false;$('connect').hidden=!initData;$('register-box').hidden=true;$('register-label').hidden=true;$('open-web').hidden=true;$('close').hidden=!tg;$('entry-status').textContent=message;document.body.classList.add('entry-mode');lock(false);
  }
  function theme(dark){document.body.classList.toggle('dark',dark);try{tg?.setHeaderColor?.(dark?'#10141c':'#f1f3f7');tg?.setBackgroundColor?.(dark?'#10141c':'#f1f3f7');}catch{}}
  let storedTheme=null;try{storedTheme=localStorage.getItem('velora-theme')}catch{}theme(storedTheme!=='light');$('theme').onclick=()=>{const dark=!document.body.classList.contains('dark');theme(dark);try{localStorage.setItem('velora-theme',dark?'dark':'light')}catch{}};
@@ -150,7 +152,7 @@
   if(!fullBank||!telegramId||!token)return false;
   try{
    persist();const saved=stored();if(!saved||saved.token!==token)return false;
-   sessionStorage.setItem('velora.mini.handoff',JSON.stringify({init_data:tg.initData,id:telegramId}));
+   sessionStorage.setItem('velora.mini.handoff',JSON.stringify({init_data:initData,id:telegramId}));
    location.replace('/mini/bank');return true;
   }catch{return false;}
  }
@@ -162,16 +164,16 @@
   const link=$('full-bank');if(link)link.hidden=!fullBank;
  }
  async function recoverSession(){
-  if(recovering||signedOut()||!tg?.initData)return false;
+  if(recovering||signedOut()||!initData)return false;
   recovering=true;
-  try{const d=await request('exchange',{init_data:tg.initData},null);beginSession(d);await enterHome();return true;}
+  try{const d=await request('exchange',{init_data:initData},null);beginSession(d);await enterHome();return true;}
   catch{return false;}
   finally{recovering=false;}
  }
  async function exchangeSilently(){
-  if(!tg?.initData||recovering)return;
+  if(!initData||recovering)return;
   recovering=true;lock(true);$('entry-status').textContent='Подтверждаем Telegram…';
-  try{const d=await request('exchange',{init_data:tg.initData},null);beginSession(d);await enterHome();}
+  try{const d=await request('exchange',{init_data:initData},null);beginSession(d);await enterHome();}
   catch(e){
    $('entry-status').textContent=say(e);
    if(e.message==='mini_not_linked'||e.message==='mini_not_enabled'){$('open-web').hidden=false;$('register-box').hidden=e.message!=='mini_not_linked';$('register-label').hidden=e.message!=='mini_not_linked';}
@@ -199,11 +201,11 @@
  };
  $('gate-signout').onclick=()=>$('signout').click();
  $('register').onclick=async()=>{
-  if(busy||!tg?.initData)return;
+  if(busy||!initData)return;
   const username=$('reg-username').value.trim().toLowerCase();
   if(!/^[a-z0-9_]{3,32}$/.test(username)){$('entry-status').textContent=messages.invalid_action;return;}
   lock(true);$('entry-status').textContent='Создаём аккаунт…';const seq=++generation;
-  try{const d=await request('register',{init_data:tg.initData,username},null);if(seq!==generation)return;beginSession(d);await enterHome();}
+  try{const d=await request('register',{init_data:initData,username},null);if(seq!==generation)return;beginSession(d);await enterHome();}
   catch(e){if(seq===generation){$('entry-status').textContent=say(e);lock(false);}}
   finally{if(seq===generation)lock(false);}
  };
@@ -220,19 +222,19 @@
  let preTimer=null;
  const hidePre=()=>{clearTimeout(preTimer);preTimer=setTimeout(()=>{if(pre&&!pre.classList.contains('is-done'))pre.classList.add('is-done')},120);};
  window.__miniReady=hidePre;
- if(tg?.initData)$('close').hidden=false;
+ if(initData)$('close').hidden=false;
  try{tg?.ready?.();tg?.expand?.();}catch{}
- const saved=tg?.initData&&!signedOut()?stored():null;
- if(tg?.initData&&signedOut()){
+ const saved=initData&&!signedOut()?stored():null;
+ if(initData&&signedOut()){
   forget();$('connect').hidden=false;$('entry-status').textContent='Вы вышли из аккаунта. Для входа нажмите кнопку ниже.';hidePre();
  }else if(saved){
   token=saved.token;deadline=saved.deadline;view='home';
   scheduleExpiry();
-  request('resume',{init_data:tg.initData}).then(state=>{if(!Number.isSafeInteger(state.expires_in)||state.expires_in<1||state.expires_in>2592000)throw Error('invalid_response');deadline=Date.now()+state.expires_in*1000;scheduleExpiry();persist();return enterHome(state);}).catch(async e=>{if(e.message==='unauthorized'){forget();token=null;clearTimeout(expiry);await exchangeSilently();}else{$('entry-status').textContent=say(e);$('connect').hidden=false;}}).finally(hidePre);
- }else if(tg?.initData){
+  request('resume',{init_data:initData}).then(state=>{if(!Number.isSafeInteger(state.expires_in)||state.expires_in<1||state.expires_in>2592000)throw Error('invalid_response');deadline=Date.now()+state.expires_in*1000;scheduleExpiry();persist();return enterHome(state);}).catch(async e=>{if(e.message==='unauthorized'){forget();token=null;clearTimeout(expiry);await exchangeSilently();}else{$('entry-status').textContent=say(e);$('connect').hidden=false;}}).finally(hidePre);
+ }else if(initData){
   exchangeSilently().finally(hidePre);
  }else{
-  $('entry-status').textContent='Откройте приложение из личного чата с ботом командой /app. В обычном браузере вход Mini App недоступен.';$('close').hidden=!tg?.initData;
+  $('entry-status').textContent='Откройте приложение из личного чата с ботом командой /app. В обычном браузере вход Mini App недоступен.';$('close').hidden=!initData;
   hidePre();
  }
  setTimeout(hidePre,4500);
