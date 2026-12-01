@@ -55,7 +55,7 @@ pub(crate) async fn panel(app:&App,id:i64,section:&str)->Api<(String,Value)>{
     if section=="actions" {
         let rows=vec![
             vec![btn("Запустить задачи","a:ask:run"),btn("Очистка","a:ask:cleanup")],
-            vec![btn("Просроченные удаления","a:ask:purge")],
+            vec![btn("Завершить удаление аккаунтов","a:ask:purge")],
                     back(),
         ];
         return Ok(("Действия\nФоновые задачи выполняются по одной серии. Очистка удаляет истёкшие сессии и старые служебные записи. Анонимизация удаляет только аккаунты, у которых истёк семидневный срок.".into(),keyboard(rows)));
@@ -127,7 +127,7 @@ pub(crate) async fn panel(app:&App,id:i64,section:&str)->Api<(String,Value)>{
         let d=admin::audit_list(app,page,6).await?;
         let mut lines=vec![format!("Журнал действий · {} записей",d["total"])];
         if let Some(items)=d["items"].as_array(){for e in items{
-            lines.push(format!("{} · @{}\n{} · админ {}",e["action"].as_str().unwrap_or("—"),e["username"].as_str().unwrap_or("—"),e["created_at"].as_str().unwrap_or("—"),e["actor"]));
+            lines.push(format!("{} · @{}\n{} · админ {}",match e["action"].as_str().unwrap_or("—"){"edit_user"=>"Изменение профиля","edit_bank"=>"Изменение банка","edit_staff"=>"Изменение сотрудника","edit_product"=>"Изменение продукта","edit_policy"=>"Изменение денежной политики","edit_license"=>"Изменение лицензии","suspend"=>"Блокировка","unsuspend"=>"Разблокировка","revoke_sessions"=>"Завершение сессий","revoke_mini"=>"Завершение Mini App","revoke_keys"=>"Отзыв ключей","revoke_all"=>"Отзыв всех доступов",_=>"Изменение"},e["username"].as_str().unwrap_or("—"),e["created_at"].as_str().unwrap_or("—"),e["actor"]));
         }}
         let mut rows=Vec::new();let mut nav=Vec::new();
         if page>0{nav.push(btn("‹ Назад",&format!("a:audit:{}",page-1)));}
@@ -138,23 +138,23 @@ pub(crate) async fn panel(app:&App,id:i64,section:&str)->Api<(String,Value)>{
     if section=="finance" {
         let v=metrics(app).await?;
         let deposit=v["deposits"].as_str().and_then(|s|s.parse::<i128>().ok()).map(fmt_minor).unwrap_or_else(||"—".into());
-        return Ok((format!("Финансы · симуляция\nДепозиты клиентов: {deposit} VLR\nЗаписи журнала: {}\nСобытия outbox: {}\nКарты: {}\nКомпании: {}\nКоммерческие банки: {}",v["journals"],v["outbox"],v["cards"],v["companies"],v["banks"]),keyboard(vec![back()])));
+        return Ok((format!("Финансы · симуляция\nДепозиты клиентов: {deposit} VLR\nЗаписи финансового журнала: {}\nСистемные события: {}\nКарты: {}\nКомпании: {}\nКоммерческие банки: {}",v["journals"],v["outbox"],v["cards"],v["companies"],v["banks"]),keyboard(vec![back()])));
     }
     if section=="jobs" {
         let v=core::maintenance::status(&app.db).await?;
         let mut lines=vec!["Фоновые операции".to_owned()];
         if let Some(items)=v["items"].as_array(){for x in items {lines.push(format!("{} · ошибок {} · следующий {}",x["name"].as_str().unwrap_or("?"),x["failures"],x["next_run_at"].as_str().unwrap_or("?")));}}
-        lines.push(format!("Dead-letter за 24 ч: {}\nСобытий в outbox: {}",v["dead_letters_24h"],v["stored_outbox_events"]));
+        lines.push(format!("Необработанные ошибки за 24 ч: {}\nСистемных событий: {}",v["dead_letters_24h"],v["stored_outbox_events"]));
         return Ok((lines.join("\n"),keyboard(vec![back()])));
     }
     if section=="schema" {
         let raw:String=sqlx::query_scalar("SELECT json_object('version',max(version),'count',count(*),'dirty',count(*) FILTER(WHERE NOT success)) FROM _sqlx_migrations").fetch_one(&app.db).await?;
         let Json(v)=json_text(&raw)?;
-        return Ok((format!("Схема БД\nПоследняя миграция: {}\nПрименено: {}\nНеуспешных: {}\nВерсия приложения: {}",v["version"],v["count"],v["dirty"],env!("CARGO_PKG_VERSION")),keyboard(vec![back()])));
+        return Ok((format!("Структура базы данных\nПоследняя миграция: {}\nПрименено: {}\nНеуспешных: {}\nВерсия приложения: {}",v["version"],v["count"],v["dirty"],env!("CARGO_PKG_VERSION")),keyboard(vec![back()])));
     }
     let v=metrics(app).await?;
     let deposit=v["deposits"].as_str().and_then(|s|s.parse::<i128>().ok()).map(fmt_minor).unwrap_or_else(||"—".into());
-    let text=format!("Состояние платформы\nВерсия: {}\nАккаунты: {} · заблокированы: {} · ожидают удаления: {} · удалены: {}\nАктивные сессии: {}\nСчета: {}\nДепозиты: {deposit} VLR\nЗаписи журнала: {}\nСобытия outbox: {}\nКарты: {} · компании: {} · банки: {}",
+    let text=format!("Состояние платформы\nВерсия: {}\nАккаунты: {} · заблокированы: {} · ожидают удаления: {} · удалены: {}\nАктивные сессии: {}\nСчета: {}\nДепозиты: {deposit} VLR\nЗаписи финансового журнала: {}\nСистемные события: {}\nКарты: {} · компании: {} · банки: {}",
         env!("CARGO_PKG_VERSION"),v["users"],v["suspended"],v["pending"],v["deleted"],v["sessions"],v["accounts"],v["journals"],v["outbox"],v["cards"],v["companies"],v["banks"]);
     Ok((text,keyboard(vec![
         vec![btn("Обновить","a:status"),btn("Действия","a:actions")],
