@@ -4,6 +4,7 @@ mod oidc;
 mod mfa;
 mod account;
 mod admin;
+mod admin_operations;
 mod email;
 mod mail;
 mod mini;
@@ -233,7 +234,11 @@ let password_slots=bounded_env("VELORA_PASSWORD_SLOTS",1,1,8)?;
     .route("/assets/auth-hero.jpg",get(auth_hero))
     .route("/api/v1/mini/admin/exchange",post(admin::exchange))
     .route("/api/v1/mini/admin/users/{id}",get(admin::user).post(admin::edit_user))
-    .route("/api/v1/mini/admin/banks",get(admin::banks))
+    .route("/api/v1/mini/admin/users/{id}/balance",post(admin_operations::balance))
+    .route("/api/v1/mini/admin/banks",get(admin::banks).post(admin_operations::create_bank))
+    .route("/api/v1/mini/admin/bank-terms",get(admin_operations::bank_terms))
+    .route("/api/v1/mini/admin/bank-applications",get(admin_operations::applications))
+    .route("/api/v1/mini/admin/bank-applications/{id}",post(admin_operations::review_bank))
     .route("/api/v1/mini/admin/banks/{id}",get(admin::bank).post(admin::edit_bank))
     .route("/api/v1/mini/admin/banks/{id}/staff",post(admin::edit_staff))
     .route("/api/v1/mini/admin/banks/{id}/policy",post(admin::edit_policy))
