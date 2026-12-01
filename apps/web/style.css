@@ -1412,3 +1412,17 @@ body.bank .reference-cards{width:100%;max-width:760px;margin:0 auto;border:0;bor
 .cards-owned .card-grid{gap:14px;min-width:0}
 @media(max-width:600px){body[data-view="cards"] .reference-cards{padding:0}body[data-view="cards"] .cards-hero{border-radius:20px} .cards-hero h2{font-size:29px}.velcard-art{width:min(100%,340px)}}
 @media(prefers-reduced-motion:reduce){.rev-screen,.rev-card3d,.rev-card3d-sheen{animation:none!important}}
+
+/* Keep the reference composition legible on landscape and during keyboard resize. */
+#auth[data-screen="welcome"] .rev-shell{overflow-y:auto;overscroll-behavior:contain}
+#auth[data-screen="welcome"] .rev-panel{flex-shrink:0}
+#auth .rev-screen .rev-otp{letter-spacing:.42em}
+#auth .rev-screen .rev-forgot{overflow-wrap:anywhere}
+#auth .rev-inline-actions button{min-height:44px}
+body.mini-bank .mini-bank-gate{margin:12px auto 24px;padding:24px 18px;min-height:60dvh;max-width:480px;background:radial-gradient(ellipse at 12% 0%,#29456d,transparent 65%),linear-gradient(180deg,#1d2379,#050608 80%);color:white;border-radius:20px;align-content:start}
+body.mini-bank .mini-bank-gate h1{font-size:clamp(29px,8vw,40px);line-height:1.13}
+body.mini-bank .mini-bank-gate input{background:#a9b5d32a;color:white;border:1px solid transparent;border-radius:22px;height:58px;font-size:17px}
+body.mini-bank .mini-bank-gate .primary{border-radius:999px;background:#fff;color:#111;min-height:54px}
+body.mini-bank .mini-bank-gate .soft{border-radius:999px;background:#30343f;color:white}
+@media(max-width:700px){body[data-view="cards"] .reference-cards .cards-hero{margin-inline:-4px;border-radius:14px}.cards-hero h2{max-width:21ch}}
+@media(max-height:520px){#auth[data-screen="welcome"] .rev-shell{height:auto;min-height:var(--vvh,100dvh)}#auth[data-screen="welcome"] .rev-panel{margin-top:clamp(125px,35dvh,180px)}#auth[data-screen="welcome"] .rev-deck{top:45%;width:min(70vw,280px)}}

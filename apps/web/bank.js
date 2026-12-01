@@ -59,8 +59,10 @@ function renderCurrencyBalances(accounts){
   const groups=groupCurrencyBalances(accounts),track=$('currency-track'),key=groups.map(g=>g.code).join('|'),old=currencyState.selected;
   if(!groups.length){clearCurrencyBalances();$('currency-account-list').append(currencyText('p','muted','Нет открытых счетов'));return;}
   currencyState.groups=groups;currencyState.accounts=accounts;
-  if(key!==currencyState.key){
-    const first=track.firstElementChild;for(const child of [...track.children].slice(1))child.remove();
+  const rebuilt=key!==currencyState.key;
+  if(rebuilt){
+    const first=track.firstElementChild;
+    if(first.dataset.currency!==groups[0].code){const amount=$('balance'),anim=balanceTweens.get(amount);if(anim)cancelAnimationFrame(anim);balanceTweens.delete(amount);delete amount.dataset.minor;}for(const child of [...track.children].slice(1))child.remove();
     first.dataset.currency=groups[0].code;
     for(const g of groups.slice(1)){
       const slide=currencyText('div','currency-slide','');slide.dataset.currency=g.code;
@@ -75,12 +77,12 @@ function renderCurrencyBalances(accounts){
     const slide=track.children[i],amount=slide.querySelector('.vx-amount span'),code=slide.querySelector('.vx-amount i'),reserved=slide.querySelector('.vx-reserved');
     slide.querySelector('.vx-eyebrow').textContent='Личный профиль · '+g.label;
     const previous=amount.dataset.minor,now=String(g.balance);
-    if(i===0&&previous&&previous!==now&&key===currencyState.key&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&g.balance<=BigInt(Number.MAX_SAFE_INTEGER)&&BigInt(previous)<=BigInt(Number.MAX_SAFE_INTEGER)){animateBalance(amount,BigInt(previous),g.balance);}else if(previous!==now||amount.textContent!==money(g.balance)){const tween=balanceTweens.get(amount);if(tween)cancelAnimationFrame(tween);balanceTweens.delete(amount);amount.textContent=money(g.balance);}
+    if(i===0&&previous&&previous!==now&&!rebuilt&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&g.balance<=BigInt(Number.MAX_SAFE_INTEGER)&&BigInt(previous)<=BigInt(Number.MAX_SAFE_INTEGER)){animateBalance(amount,BigInt(previous),g.balance);}else if(previous!==now||amount.textContent!==money(g.balance)){const tween=balanceTweens.get(amount);if(tween)cancelAnimationFrame(tween);balanceTweens.delete(amount);amount.textContent=money(g.balance);}
     amount.dataset.minor=now;code.textContent=g.label;
     reserved.hidden=g.reserved===0n;reserved.textContent=g.reserved?'В резерве '+money(g.reserved)+' '+g.label:'';
   });
   const selected=Math.max(0,groups.findIndex(g=>g.code===old));updateCurrencyControls(selected);
-  if(track.clientWidth>0){const target=track.children[selected];const left=target.offsetLeft-track.children[0].offsetLeft;if(Math.abs(track.scrollLeft-left)>1)track.scrollTo({left,behavior:'instant'});}
+  if(rebuilt&&track.clientWidth>0){const target=track.children[selected];const left=target.offsetLeft-track.children[0].offsetLeft;if(Math.abs(track.scrollLeft-left)>1)track.scrollTo({left,behavior:'instant'});}
   const list=$('currency-account-list');list.replaceChildren();
   for(const g of groups){
     const section=currencyText('section','currency-account-group','');section.append(currencyText('h3','',g.label+' · '+money(g.balance)));
@@ -96,7 +98,8 @@ function renderCurrencyBalances(accounts){
   $('currency-prev').onclick=()=>goCurrency(activeCurrencyIndex()-1);
   $('currency-next').onclick=()=>goCurrency(activeCurrencyIndex()+1);
   track.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();goCurrency(e.key==='Home'?0:e.key==='End'?currencyState.groups.length-1:activeCurrencyIndex()+(e.key==='ArrowRight'?1:-1));}});
-  let raf=0;track.addEventListener('scroll',()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{if(!track.clientWidth)return;const i=Math.max(0,Math.min(currencyState.groups.length-1,Math.round(track.scrollLeft/track.clientWidth)));updateCurrencyControls(i,true);});},{passive:true});
+  let raf=0;track.addEventListener('scroll',()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{if(!track.clientWidth||!currencyState.groups.length)return;const i=Math.max(0,Math.min(currencyState.groups.length-1,Math.round(track.scrollLeft/track.clientWidth)));if(i!==activeCurrencyIndex())updateCurrencyControls(i,true);});},{passive:true});
+  window.addEventListener('resize',()=>{if(track.clientWidth&&currencyState.groups.length)goCurrency(activeCurrencyIndex(),false);},{passive:true});
 })();
 
 function uuid(){return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;}
@@ -187,6 +190,8 @@ function authBusy(v){authRequestBusy=v;document.querySelectorAll('#auth button:n
 const AUTH_ORDER={welcome:0,login:1,'login-password':2,mfa:3,forgot:1,reset:2,register:1,'register-password':2,verify:3};
 function authOpen(screen){
   $('auth').dataset.dir=(AUTH_ORDER[screen]||0)<(AUTH_ORDER[authScreen]||0)?'back':'forward';
+  if(screen==='welcome')clearAuthSecrets();
+  if(screen==='login'&&['register','register-password','verify'].includes(authScreen)){registerPassword='';$('password').value='';$('email-code').value='';}
   authScreen=screen;$('auth').dataset.screen=screen;
   document.querySelectorAll('#auth .rev-screen').forEach(x=>x.classList.toggle('is-active',x.dataset.screen===screen));
   authError('');
@@ -215,7 +220,8 @@ function updateAuthControls(){
   }
 }
 $('auth-form').addEventListener('input',e=>{if(['email-code','reset-code'].includes(e.target.id))e.target.value=e.target.value.replace(/\D/g,'').slice(0,6);updateAuthControls();});
-setInterval(()=>{if(!$('auth').hidden&&['verify','reset'].includes(authScreen))updateAuthControls();},1000);
+$('auth-form').addEventListener('change',updateAuthControls);
+setInterval(()=>{if(!$('auth').hidden&&authScreen!=='welcome')updateAuthControls();},1000);
 const MINI_BANK=document.body.classList.contains('mini-bank');
 function miniContext(){
   if(!MINI_BANK)return null;
@@ -385,7 +391,7 @@ $('auth-form').onsubmit=async e=>{
   }catch(err0){
     if(err0.message==='mfa_required'){authOpen('mfa');authError(errors.mfa_required);}
     else if(err0.message==='mfa_invalid'){authOpen('mfa');authError(errors.mfa_invalid);}
-    else if(err0.message==='email_unavailable'){authOpen('register');authError(authT('email_taken'));}
+    else if(err0.message==='email_unavailable'){registerPassword='';$('password').value='';authOpen('register');authError(authT('email_taken'));}
     else if(err0.message==='rate_limited'){authError(authT('rate'));}
     else if(['invalid_action','unauthorized','password_incorrect'].includes(err0.message)){authError(authT(['verify','reset'].includes(screen)?'otp_invalid':'bad_login'));}
     else authError(err(err0));

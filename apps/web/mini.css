@@ -194,3 +194,8 @@ body.entry-mode .entry .gate-otp{text-align:center;letter-spacing:.52em;font-var
 body.entry-mode .entry .gate-address{overflow-wrap:anywhere;color:#f1f3fa}
 body.entry-mode .entry .gate-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
 body.entry-mode .entry .gate-actions .secondary{flex:1;min-width:125px;background:none;color:#9eb7ff;padding:8px}
+
+body.entry-mode #gate-status{overflow-wrap:anywhere;line-height:1.45}
+body.entry-mode #gate-email-step,body.entry-mode #gate-code-step{display:grid;gap:12px}
+body.entry-mode #gate-email-step[hidden],body.entry-mode #gate-code-step[hidden]{display:none}
+body.entry-mode #gate-resend:disabled{opacity:.55}

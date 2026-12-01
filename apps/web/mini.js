@@ -1,7 +1,7 @@
 'use strict';
 (async () => {
  const $=id=>document.getElementById(id), tg=window.Telegram?.WebApp;
- let token=null,deadline=0,expiry=null,view='home',generation=0,busy=false,recovering=false,adminSection='overview';
+ let token=null,deadline=0,expiry=null,view='home',generation=0,busy=false,recovering=false,adminSection='overview',gateBusy=false,gateResendAt=0;
  let initData=tg?.initData||'';
  if(!initData){try{initData=JSON.parse(sessionStorage.getItem('velora.mini.handoff')||'null')?.init_data||''}catch{}}
  let telegramId='';try{const id=JSON.parse(new URLSearchParams(initData).get('user')||'null')?.id??tg?.initDataUnsafe?.user?.id;if(Number.isSafeInteger(id)&&id>0)telegramId=String(id);}catch{}
@@ -24,7 +24,7 @@
  const date=s=>{const d=new Date(s);return Number.isNaN(d.getTime())?'Дата недоступна':d.toLocaleString(locale());};
  const code=s=>String(s||'').replace(/^SIM:/,'');
  const amount=(n,c)=>{if(typeof n!=='string'||! /^-?\d{1,40}$/.test(n))throw Error('invalid_amount');const v=BigInt(n),a=v<0n?-v:v;const en=locale()==='en-US';return (v<0n?'−':'')+(a/100n).toLocaleString(locale())+(en?'.':',')+String(a%100n).padStart(2,'0')+' '+code(c);};
- function lock(v){busy=v;for(const b of document.querySelectorAll('button:not(#theme):not(#close)'))b.disabled=v;}
+ function lock(v){busy=v;for(const b of document.querySelectorAll('button:not(#theme):not(#close)'))b.disabled=v;if(!v)updateGateControls();}
  async function request(path,body,credential=token){
   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),15000);
   const options={cache:'no-store',credentials:'omit',headers:{'Accept':'application/json'},redirect:'error',signal:controller.signal};
@@ -37,7 +37,7 @@
   document.querySelectorAll('#navigation [data-view]').forEach(b=>{b.hidden=b.id==='admin-nav';});
   $('admin-nav').hidden=true;$('navigation').classList.remove('has-admin');
   $('content').replaceChildren();$('welcome').textContent='Личный кабинет';$('message').textContent='';$('freshness').textContent='';$('signed').hidden=true;$('navigation').hidden=true;view='home';
-  const gate=$('email-gate');if(gate)gate.hidden=true;
+  const gate=$('email-gate');if(gate)gate.hidden=true;gateBusy=false;gateResendAt=0;gateEmail='';$('gate-email').value='';$('gate-code').value='';$('gate-address').textContent='';
   $('entry').hidden=false;$('connect').hidden=!initData;$('register-box').hidden=true;$('register-label').hidden=true;$('open-web').hidden=true;$('close').hidden=!tg;$('entry-status').textContent=message;document.body.classList.add('entry-mode');lock(false);
  }
  function theme(dark){document.body.classList.toggle('dark',dark);try{tg?.setHeaderColor?.(dark?'#10141c':'#f1f3f7');tg?.setBackgroundColor?.(dark?'#10141c':'#f1f3f7');}catch{}}
@@ -140,11 +140,12 @@
  async function ensureEmail(state){
   try{
    const s=state||await request('email');
-   if(s.email_verified===true){$('email-gate').hidden=true;return true;}
+   if(s.email_verified===true){$('email-gate').hidden=true;gateEmail='';gateResendAt=0;$('gate-code').value='';$('gate-email').value='';$('gate-address').textContent='';return true;}
    if(s.email_verified!==false)throw Error('invalid_response');
    gateEmail=s.email||'';
    $('email-gate').hidden=false;$('entry').hidden=true;$('signed').hidden=true;$('navigation').hidden=true;document.body.classList.add('entry-mode');
    $('gate-email').value=gateEmail;const waiting=Number.isSafeInteger(s.challenge_expires_in)&&s.challenge_expires_in>0;$('gate-email-step').hidden=waiting;$('gate-code-step').hidden=!waiting;$('gate-code').value='';$('gate-address').textContent=gateEmail;
+   gateResendAt=waiting?Date.now()+Math.max(0,s.challenge_expires_in-840)*1000:0;updateGateControls();
    $('gate-status').textContent=gateEmail?'Адрес '+gateEmail+' ещё не подтверждён.':'Привяжите почту к аккаунту Velora.';
    if(!$('gate-code-step').hidden)$('gate-status').textContent+=' Введите полученный код или повторите отправку.';
    return false;
@@ -185,24 +186,42 @@
  }
  $('connect').onclick=async()=>{setSignedOut(false);if(token){lock(true);try{await enterHome();return}catch(e){if(e.message!=='unauthorized'){$('entry-status').textContent=say(e);return}await forget();token=null;}finally{lock(false)}}await exchangeSilently();};
  $('open-web').onclick=e=>{e.preventDefault();const url=location.origin+'/bank#telegram';if(tg?.openLink)try{tg.openLink(url);return}catch{}location.href=url;};
- $('gate-send').onclick=async()=>{
-  const email=$('gate-email').value.trim().toLowerCase();
+ function updateGateControls(){
+  const n=Math.max(0,Math.ceil((gateResendAt-Date.now())/1000)),disabled=gateBusy||busy;
+  $('gate-send').disabled=disabled||!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test($('gate-email').value.trim());
+  $('gate-confirm').disabled=disabled||!/^\d{6}$/.test($('gate-code').value);
+  $('gate-resend').disabled=disabled||n>0;
+  $('gate-change').disabled=disabled;
+  const text='Отправить код повторно'+(n?' · '+n+' с':'');
+  if($('gate-resend').textContent!==text)$('gate-resend').textContent=text;
+ }
+ async function sendGateCode(resend=false){
+  if(gateBusy||busy||!token||(resend&&Date.now()<gateResendAt))return;
+  const email=(resend?gateEmail:$('gate-email').value).trim().toLowerCase();
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){$('gate-status').textContent='Введите корректный email.';return;}
-  const b=$('gate-send');b.disabled=true;$('gate-status').textContent='Отправляем код…';
-  try{const d=await request('email',{email});gateEmail=d.email||email;$('gate-email').value=gateEmail;$('gate-code-step').hidden=false;if(d.email_sent!==true){$('gate-code-step').hidden=true;throw Error('smtp_unavailable');}$('gate-email-step').hidden=true;$('gate-address').textContent=gateEmail;$('gate-status').textContent='Код отправлен на '+gateEmail;}
-  catch(e){$('gate-status').textContent=say(e);}
-  finally{b.disabled=false;}
- };
- $('gate-change').onclick=()=>{$('gate-code-step').hidden=true;$('gate-email-step').hidden=false;$('gate-code').value='';$('gate-email').focus();};
- $('gate-resend').onclick=()=>{if(!$('gate-send').disabled)$('gate-send').click();};
- $('gate-code').addEventListener('input',e=>{e.target.value=e.target.value.replace(/\D/g,'').slice(0,6);});
+  const seq=generation;gateBusy=true;updateGateControls();$('gate-status').textContent='Отправляем код…';
+  try{
+   const d=await request('email',{email});if(seq!==generation||!token)return;
+   if(d.email_sent!==true)throw Error('smtp_unavailable');
+   gateEmail=d.email||email;$('gate-email').value=gateEmail;$('gate-code').value='';$('gate-code-step').hidden=false;$('gate-email-step').hidden=true;$('gate-address').textContent=gateEmail;$('gate-status').textContent='Код отправлен на '+gateEmail;gateResendAt=Date.now()+60000;
+  }catch(e){if(seq===generation)$('gate-status').textContent=say(e);}
+  finally{if(seq===generation){gateBusy=false;updateGateControls();}}
+ }
+ $('gate-send').onclick=()=>sendGateCode(false);
+ $('gate-resend').onclick=()=>sendGateCode(true);
+ $('gate-change').onclick=()=>{if(gateBusy)return;$('gate-code-step').hidden=true;$('gate-email-step').hidden=false;$('gate-code').value='';$('gate-email').focus();updateGateControls();};
+ $('gate-email').addEventListener('input',updateGateControls);
+ $('gate-code').addEventListener('input',e=>{e.target.value=e.target.value.replace(/\D/g,'').slice(0,6);updateGateControls();});
+ for(const [id,button] of [['gate-email','gate-send'],['gate-code','gate-confirm']])$(id).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(!$(button).disabled)$(button).click();}});
+ setInterval(()=>{if(!$('email-gate').hidden)updateGateControls();},1000);
  $('gate-confirm').onclick=async()=>{
+  if(gateBusy||busy||!token)return;
   const code=$('gate-code').value.trim();
   if(!/^\d{6}$/.test(code)){$('gate-status').textContent='Введите шестизначный код.';return;}
-  const b=$('gate-confirm');b.disabled=true;$('gate-status').textContent='Проверяем код…';
-  try{await request('email/confirm',{email:gateEmail,code});$('email-gate').hidden=true;$('gate-status').textContent='';await enterHome();}
-  catch(e){$('gate-status').textContent=say(e);}
-  finally{b.disabled=false;}
+  const seq=generation;gateBusy=true;updateGateControls();$('gate-status').textContent='Проверяем код…';
+  try{await request('email/confirm',{email:gateEmail,code});if(seq!==generation||!token)return;$('email-gate').hidden=true;$('gate-status').textContent='';await enterHome();}
+  catch(e){if(seq===generation)$('gate-status').textContent=say(e);}
+  finally{if(seq===generation){gateBusy=false;updateGateControls();}}
  };
  $('gate-signout').onclick=()=>$('signout').click();
  $('register').onclick=async()=>{
