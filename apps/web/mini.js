@@ -72,10 +72,11 @@
  function renderAdmin(d){
   const box=$('content');box.replaceChildren();
   const tabs=node('div',null,'admin-tabs');
-  for(const [id,label] of [['overview','Обзор'],['users','Пользователи'],['finance','Финансы'],['jobs','Очередь'],['audit','Журнал'],['schema','Схема']]){
+  for(const [id,label] of [['overview','Обзор'],['users','Пользователи'],['finance','Финансы'],['jobs','Очередь'],['audit','Журнал доступа'],['schema','Схема']]){
    const b=node('button',label,'secondary');b.type='button';b.setAttribute('aria-pressed',String(adminSection===id));b.onclick=()=>{adminSection=id;selectedUser=null;load('admin')};tabs.append(b);
   }
   box.append(tabs);
+  const refresh=node('button','Обновить','secondary admin-refresh');refresh.type='button';refresh.onclick=()=>load('admin');box.append(refresh);
   const metrics=(items)=>{for(const [label,value] of items)box.append(row(label,'',String(value??'—')));};
   const actionButton=(label,fn,cls='secondary')=>{const b=node('button',label,cls);b.type='button';b.onclick=fn;return b;};
   const userStatus=u=>u.deleted?'Удалён':u.suspended?'Заблокирован':u.deletion_due_at?'Ожидает удаления':u.email_verified?'Активен':'Email не подтверждён';
@@ -86,7 +87,7 @@
    const kpis=node('div',null,'admin-kpis');
    for(const [label,value] of [['Пользователи',d.users],['Активные сессии',d.sessions],['Счета',d.accounts],['Карты',d.cards]]){const item=node('div',null,'admin-kpi');item.append(node('small',label),node('strong',value??'—'));kpis.append(item);}
    box.append(kpis,node('h2','Платформа'));
-   metrics([['Ожидают удаления',d.pending_deletion],['Удалены',d.deleted],['Проводки',d.journals],['События',d.outbox],['Компании',d.companies],['Банки',d.banks]]);
+   metrics([['Заблокированы',d.suspended],['Ожидают удаления',d.pending_deletion],['Удалены',d.deleted],['Проводки',d.journals],['События',d.outbox],['Компании',d.companies],['Банки',d.banks]]);
   }else if(adminSection==='users'){
    if(selectedUser){
     box.append(actionButton('‹ Все пользователи',()=>{selectedUser=null;load('admin')}));
