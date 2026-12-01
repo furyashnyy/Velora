@@ -48,14 +48,6 @@ pub(crate) async fn exchange(State(app):State<App>,Json(b):Json<Init>)->Api<Json
 pub(crate) async fn register(State(app):State<App>,Json(b):Json<Register>)->Api<Json<Value>> {
  enabled(&app)?;let bot=telegram::bot_token().ok_or_else(unauthorized)?;Ok(Json(core::telegram::register_telegram(&app.db,&b.init_data,&bot,&b.username).await?))
 }
-pub(crate) async fn owner_session(State(app):State<App>,Json(b):Json<Init>)->Api<Json<Value>> {
- enabled(&app)?;let bot=telegram::bot_token().ok_or_else(unauthorized)?;
- let (id,_)=core::telegram::verify_init(&b.init_data,&bot)?;
- if !owner::permitted(id){return Err(ApiError(StatusCode::FORBIDDEN,"forbidden"));}
- let linked:i64=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM telegram_links l JOIN users u ON u.id=l.user_id WHERE l.telegram_id=? AND u.deleted_at IS NULL AND u.email_verified=1)").bind(id).fetch_one(&app.db).await?;
- if linked!=1{return Err(ApiError(StatusCode::FORBIDDEN,"forbidden"));}
- Ok(Json(core::telegram::owner_session(&app.db,id).await?))
-}
 pub(crate) async fn read(State(app):State<App>,Path(view):Path<String>,h:HeaderMap)->Api<Json<Value>> {
  enabled(&app)?;if !matches!(view.as_str(),"home"|"history"|"notifications"|"cards"){return Err(bad("mini_invalid"));}
  let token=bearer(&h)?;
@@ -90,15 +82,7 @@ pub(crate) async fn logout(State(app):State<App>,h:HeaderMap)->Api<Json<Value>> 
 pub(crate) async fn admin(State(app):State<App>,h:HeaderMap)->Api<Json<Value>> {
     enabled(&app)?;
     let token=bearer(&h)?;
-    let id=if owner_token(token){core::telegram::owner_identity(&app.db,token).await?}else{
-        let state=core::telegram::email_state(&app.db,token).await?;
-        if state["email_verified"].as_bool()!=Some(true){return Err(ApiError(StatusCode::FORBIDDEN,"email_verification_required"));}
-        if token.len()!=70 || !token.starts_with("vmini_") || !token[6..].bytes().all(|b|b.is_ascii_hexdigit()) {return Err(unauthorized());}
-        let hash=Sha256::digest(token.as_bytes()).to_vec();
-        let tid:Option<i64>=sqlx::query_scalar("SELECT l.telegram_id FROM mini_sessions s JOIN telegram_links l ON l.user_id=s.user_id JOIN users u ON u.id=s.user_id AND u.deleted_at IS NULL AND u.email_verified=1 WHERE s.token_hash=? AND s.expires_at>unixepoch()").bind(hash).fetch_optional(&app.db).await?;
-        tid.ok_or_else(unauthorized)?
-    };
-    if !owner::permitted(id){return Err(ApiError(StatusCode::FORBIDDEN,"forbidden"));}
+    let id=admin::owner_id(&app,token).await?;
     throttle(&app,&format!("mini:admin:{id}"),30).await?;
     let v=stats(&app).await?;
     tracing::info!(telegram_owner_id=id,action="mini_admin","owner read-only console");
