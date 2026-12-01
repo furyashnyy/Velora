@@ -1,0 +1,16 @@
+'use strict';
+const fs=require('node:fs'),assert=require('node:assert/strict');
+const bank=fs.readFileSync(require('node:path').join(__dirname,'../apps/web/bank.js'),'utf8');
+const start=bank.indexOf('function groupHomeAccounts('),end=bank.indexOf('function updateHomeDots()',start);
+assert(start>=0&&end>start);
+const group=new Function(bank.slice(start,end)+';return groupHomeAccounts;')();
+const a=(id,bank,currency,balance_minor,reserved_minor='0',fx_reserved_minor='0')=>({id,bank,currency,balance_minor,reserved_minor,fx_reserved_minor});
+const accounts=[a('1','velora','SIM:VLR','100001','100','4'),a('2','orion','SIM:VLR','99999','10','6'),a('3','velora','SIM:NVA','90071992547409931234'),a('4','velora','SIM:ELN','0')];
+const groups=group(accounts,accounts[0]);
+assert.deepEqual(groups.map(x=>x.currency),['SIM:VLR','SIM:ELN','SIM:NVA']);
+assert.equal(groups[0].balance,200000n);assert.equal(groups[0].reserved,120n);
+assert.equal(groups[0].accounts.length,2);assert.equal(groups[1].balance,0n);
+assert.equal(groups[2].balance,90071992547409931234n);
+assert.equal(group(accounts,accounts[2])[0].currency,'SIM:NVA');assert.deepEqual(group([],null),[]);
+assert.equal(accounts[0].balance_minor,'100001');
+console.log('PASS: exact currency grouping, reserves, external bank accounts, zero and large balances');
