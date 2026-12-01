@@ -77,7 +77,7 @@ async function refresh(opts={}){
     msg('status',err(e),true);
   }
   const task=(request,render,primary=false)=>Promise.resolve(request).then(value=>{if(active())render(value)}).catch(e=>failed(e,primary));
-  const balance=task(opts.me||api('/me'),m=>{if(typeof syncPlanningAccounts==='function')syncPlanningAccounts(m.accounts);if(typeof syncReportAccounts==='function')syncReportAccounts(m.accounts);account=m.accounts.find(a=>a.bank==='velora'&&(!a.currency||a.currency==='SIM:VLR'))||m.accounts[0];$('who').textContent=m.username;if($('home-who'))$('home-who').textContent=m.username;$('account-id').textContent=account.id;const balEl=$('balance');const nextMinor=BigInt(account.balance_minor);if(balEl.dataset.minor!==String(nextMinor)){animateBalance(balEl,balEl.dataset.minor?BigInt(balEl.dataset.minor):nextMinor,nextMinor);balEl.dataset.minor=String(nextMinor);}const reserved=BigInt(account.reserved_minor||'0')+BigInt(account.fx_reserved_minor||'0');$('reserved-balance').hidden=reserved===0n;$('reserved-balance').textContent='В резерве '+money(reserved)+' VLR';},true);
+  const balance=task(opts.me||api('/me'),m=>{if(typeof syncPlanningAccounts==='function')syncPlanningAccounts(m.accounts);if(typeof syncReportAccounts==='function')syncReportAccounts(m.accounts);account=m.accounts.find(a=>a.bank==='velora'&&(!a.currency||a.currency==='SIM:VLR'))||m.accounts[0];$('who').textContent=m.username;if($('home-who'))$('home-who').textContent=m.username;$('account-id').textContent=account?.id||'—';const balEl=$('balance');if(!account){balEl.textContent='—';delete balEl.dataset.minor;$('reserved-balance').hidden=true;return;}const nextMinor=BigInt(account.balance_minor);if(balEl.dataset.minor!==String(nextMinor)){animateBalance(balEl,balEl.dataset.minor?BigInt(balEl.dataset.minor):nextMinor,nextMinor);balEl.dataset.minor=String(nextMinor);}const reserved=BigInt(account.reserved_minor||'0')+BigInt(account.fx_reserved_minor||'0');$('reserved-balance').hidden=reserved===0n;$('reserved-balance').textContent='В резерве '+money(reserved)+' VLR';},true);
   const recent=task(api('/history'),h=>{historyItems=h.items;filterHistory();renderFullHistory();},true).finally(()=>{if(active()){if(sk)sk.hidden=true;$('recent').setAttribute('aria-busy','false')}});
   const catalog=task(api('/catalog'),c=>{$('currencies').replaceChildren();c.currencies.forEach(x=>row($('currencies'),x.name,'Виртуальная валюта',x.code));$('institutions').replaceChildren();c.institutions.forEach(x=>row($('institutions'),x.name,({central_bank:'Центральный банк',commercial_bank:'Коммерческий банк',treasury:'Казначейство'})[x.kind],x.currency));});
   const companies=task(Promise.all([api('/companies'),api('/companies/quote')]),([co,q])=>{renderCompanies(co.items,q);if(typeof syncCompanies==='function')syncCompanies(co.items);});
@@ -148,7 +148,7 @@ async function restoreMiniBank(code){
     return true;
   }catch(e){
     if(e.message==='mfa_required'||e.message==='mfa_invalid'){miniGate(e.message==='mfa_invalid'?'Неверный код двухфакторной защиты.':'Подтвердите вход кодом двухфакторной защиты.',true);return false;}
-    if(e.message==='unauthorized'||e.message==='forbidden')clearSession();
+    if(e.message==='unauthorized'||e.message==='forbidden'){await clearSession();if(e.message==='unauthorized'&&MINI_CONTEXT){await window.VeloraMiniStore.clear(MINI_CONTEXT.key);location.replace('/mini');return false;}}
     miniGate(e.message==='network_error'?'Нет соединения с сервером. Вернитесь в Velora и повторите вход.':err(e));
     return false;
   }
