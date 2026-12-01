@@ -32,7 +32,8 @@ pub(crate) async fn balance(State(app):State<App>,h:HeaderMap,Path(user):Path<St
  if !b.confirm{return Err(bad("confirmation_required"));}
  let key=operation_id(&b.operation_id)?;let user=operation_id(&user)?;let account=operation_id(&b.account_id)?;
  let reason=reason(&b.reason)?;
- let expected=amount(&b.expected_minor)?;let desired=amount(&b.new_minor)?;
+ let parse_balance=|s:&str|->Api<i64>{if s.is_empty()||s.len()>19||!s.bytes().all(|c|c.is_ascii_digit()){return Err(bad("invalid_amount"));}s.parse::<i64>().map_err(|_|bad("invalid_amount"))};
+ let expected=parse_balance(&b.expected_minor)?;let desired=parse_balance(&b.new_minor)?;
  let delta=desired.checked_sub(expected).ok_or_else(||bad("invalid_amount"))?;
  if expected<0||desired<0||delta==0||!(-1_000_000_000_000..=1_000_000_000_000).contains(&delta){return Err(bad("invalid_amount"));}
  let request=json!({"user_id":user,"account_id":account,"expected_minor":expected.to_string(),"new_minor":desired.to_string(),"reason":reason});
