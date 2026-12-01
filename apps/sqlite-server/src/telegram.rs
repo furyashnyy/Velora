@@ -158,10 +158,10 @@ pub(crate) fn spawn(app:App) {
                         _=>("Кнопка устарела. Откройте меню заново.".into(),menu_markup(&app,id)),
                     };
                     let answer:String=answer.chars().take(4000).collect();
-                    let edit=json!({"chat_id":id,"message_id":mid,"text":answer,"reply_markup":markup,"protect_content":true});
+                    let edit=json!({"chat_id":id,"message_id":mid,"text":answer,"reply_markup":markup,"protect_content":std::env::var("TELEGRAM_PROTECT_CONTENT").is_ok_and(|v|v.eq_ignore_ascii_case("true")||v=="1")});
                     if bot_call(&client,&base,"editMessageText",edit).await.is_ok(){tracing::info!("Telegram panel updated");}
                     else {
-                        let payload=json!({"chat_id":id,"text":answer,"protect_content":true,"reply_markup":markup});
+                        let payload=json!({"chat_id":id,"text":answer,"protect_content":std::env::var("TELEGRAM_PROTECT_CONTENT").is_ok_and(|v|v.eq_ignore_ascii_case("true")||v=="1"),"reply_markup":markup});
                         match bot_call(&client,&base,"sendMessage",payload).await {
                             Ok(_)=>tracing::info!("Telegram reply delivered"),
                             Err(e)=>tracing::warn!(?e,"Telegram reply not confirmed (no ambiguous resend)"),
@@ -178,7 +178,7 @@ pub(crate) fn spawn(app:App) {
                 };
                 // Bound messages by characters; no incoming text or user IDs are logged here.
                 let answer:String=answer.chars().take(4000).collect();
-                let mut payload=json!({"chat_id":id,"text":answer,"protect_content":true});
+                let mut payload=json!({"chat_id":id,"text":answer,"protect_content":std::env::var("TELEGRAM_PROTECT_CONTENT").is_ok_and(|v|v.eq_ignore_ascii_case("true")||v=="1")});
                 let key=text.split_whitespace().next().unwrap_or("");
                 let markup=if matches!(key,"/start"|"/help"){Some(menu_markup(&app,id))}else if key=="/app"{Some(app_markup(&app))}else if key.starts_with("/owner"){Some(menu_markup(&app,id))}else{None};
                 if let Some(markup)=markup{payload["reply_markup"]=markup;}
