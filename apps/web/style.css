@@ -1629,3 +1629,39 @@ body.bank:is([data-view="cards"],[data-view="card-new"],[data-view="card-detail"
  .vc-detail-visual .card-face-back .card-copy-grid code{font-size:12px}
  .vc-detail-visual .card-face-back .card-copy-btn{flex-basis:32px;width:32px;min-width:32px}
 }
+
+/* Detailed matte card artwork shared by list, detail and issue preview. */
+.vc-screen .card-realistic{--card-ink:#17200b;--chip-metal:#cdb676;--card-edge:rgba(0,0,0,.16);display:grid;grid-template-rows:auto auto 1fr auto auto;align-content:stretch;gap:4px;box-shadow:inset 0 0 0 1px var(--card-edge);padding:14px!important;overflow:hidden}
+.vc-screen .card-realistic.azure,.vc-screen .card-realistic-back.azure{background:linear-gradient(112deg,#e1f987 0%,#c9ef55 56%,#b1da43 100%);color:#17200b}
+.vc-screen .card-realistic.midnight,.vc-screen .card-realistic-back.midnight{--card-ink:#f4f4f5;--chip-metal:#c1bba8;--card-edge:rgba(255,255,255,.15);background:linear-gradient(125deg,#393d45,#242730 48%,#15171d);color:#f4f4f5}
+.vc-screen .card-realistic.lilac,.vc-screen .card-realistic-back.lilac{--card-ink:#2f2517;--chip-metal:#b6a17b;background:linear-gradient(120deg,#e8d2a3,#c6aa72 60%,#b89a5d);color:#2f2517}
+.vc-screen .card-realistic::before{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;background:repeating-linear-gradient(105deg,rgba(255,255,255,.038) 0 1px,transparent 1px 5px);opacity:.5}
+.vc-screen .card-realistic>*{position:relative;min-width:0}
+.vc-screen .card-realistic .card-front-top b{font-size:clamp(20px,6vw,27px);letter-spacing:-.07em;font-weight:780}
+.vc-screen .card-realistic .card-status-pill{font-size:9px;font-weight:650;letter-spacing:.025em;padding:4px 8px}
+.vc-screen .card-hardware{display:flex;align-items:center;gap:8px;justify-content:flex-start}
+.vc-screen .card-chip{display:block;width:34px;height:26px;color:var(--chip-metal);filter:drop-shadow(0 1px 0 rgba(0,0,0,.12))}
+.vc-screen .card-contactless{display:block;width:19px;height:19px;color:var(--card-ink);opacity:.8}
+.vc-screen .card-realistic .card-pan{align-self:center;font-size:clamp(14px,4.4vw,18px);font-weight:620;letter-spacing:.065em;line-height:1.15;color:var(--card-ink)}
+.vc-screen .card-realistic .card-front-bottom{gap:10px;align-items:flex-end}
+.vc-screen .card-realistic .card-front-id{flex:1;min-width:0;gap:2px}
+.vc-screen .card-realistic .card-holder{font-family:inherit;font-weight:650;font-size:13px;line-height:1.2;letter-spacing:.015em;display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--card-ink)}
+.vc-screen .card-realistic .card-front-id small{font-size:10px;line-height:1.2;letter-spacing:.02em;opacity:.8;color:var(--card-ink)}
+.vc-screen .card-expiry{display:grid;justify-items:end;gap:2px;flex:none;color:var(--card-ink)}
+.vc-screen .card-expiry small{font-size:7px;line-height:1;letter-spacing:.05em;color:inherit}
+.vc-screen .card-expiry strong{font-size:12px;line-height:1.1;letter-spacing:.02em;font-variant-numeric:tabular-nums;color:inherit}
+.vc-screen .card-realistic .card-simulation-mark{font-size:8px;letter-spacing:.10em;line-height:1.2;opacity:.75;color:var(--card-ink)}
+.vc-detail-visual .card-face-back.card-realistic-back{grid-template-rows:auto auto auto;align-content:center;gap:8px}
+.vc-detail-visual .card-realistic-back .card-copy-row{min-height:44px;padding:3px 7px;border-radius:8px;gap:3px}
+.vc-detail-visual .card-realistic-back .card-copy-row small{font-size:9px;line-height:1.1;margin-bottom:2px}
+.vc-detail-visual .card-realistic-back .card-copy-btn{flex:0 0 34px;width:34px;min-width:34px;height:38px;min-height:38px}
+.vc-detail-visual .card-realistic-back .card-copy-btn svg{width:17px;height:17px}
+.vc-detail-visual .card-realistic-back .card-copy-row code{line-height:1.2}
+.vc-screen .vx-meta .card-meta-row{padding-block:10px}
+@media(max-width:360px){
+ .vc-screen .card-realistic{padding:10px!important;gap:3px}
+ .vc-screen .card-chip{width:30px;height:23px}
+ .vc-screen .card-realistic .card-holder{font-size:12px}
+ .vc-screen .card-realistic .card-pan{font-size:14px}
+ .vc-detail-visual .card-realistic-back .card-copy-row{padding:2px 5px}
+}

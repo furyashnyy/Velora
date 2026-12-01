@@ -26,7 +26,7 @@ function fictiPan17(seed){
   const cvv=String((sum17*3+7)%100000).padStart(5,'0');
   return {raw,grouped,masked,cvv};
 }
-function cardExpiry(iso){const dt=new Date(iso);if(Number.isNaN(dt.getTime()))return '12/29';return String(dt.getUTCMonth()+1).padStart(2,'0')+'/'+String(dt.getUTCFullYear()).slice(-2);}
+function cardExpiry(iso){const dt=new Date(iso);if(Number.isNaN(dt.getTime()))return '—';return String(dt.getUTCMonth()+1).padStart(2,'0')+'/'+String(dt.getUTCFullYear()).slice(-2);}
 function cardNetwork(id){return CARD_NETWORKS[id]||CARD_NETWORKS.velora;}
 function cardStatus(c){return ({active:'Активна',frozen:'Заморожена',closed:'Закрыта'})[c.status]||c.status;}
 function cardCurrency(c){return String(c.currency||'SIM:VLR').replace('SIM:','');}
@@ -56,6 +56,30 @@ function copyRow(label,displayVal,copyVal){
   const row=element('div',undefined,'card-copy-row'),info=element('div'),sm=element('small',label),cd=element('code',displayVal);
   info.append(sm,cd);row.append(info,cardCopyButton(label,copyVal));return row;
 }
+function holderName(){return currentAccountUsername||'—';}
+function syncCardHolders(){
+  document.querySelectorAll('[data-card-holder]').forEach(node=>{node.textContent=holderName();node.title=holderName();});
+}
+function cardHardware(){
+  const row=element('div',undefined,'card-hardware');
+  row.setAttribute('aria-hidden','true');
+  row.innerHTML='<svg class="card-chip" viewBox="0 0 42 32" fill="none"><rect x=".5" y=".5" width="41" height="31" rx="6" fill="currentColor" stroke="#847149" stroke-width=".8"/><g stroke="#89754a" stroke-width=".8"><path d="M1 10h12l4 4v4l-4 4H1M41 10H29l-4 4v4l4 4h12M13 1v9m16-9v9M13 22v9m16-9v9"/><rect x="17" y="9" width="8" height="14" rx="2"/></g></svg><svg class="card-contactless" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M6 9a5 5 0 0 1 0 6M10 6a9 9 0 0 1 0 12M14 3a13 13 0 0 1 0 18"/></svg>';
+  return row;
+}
+function populateCardFront(v,c,preview=false){
+  v.classList.add('card-realistic');
+  const top=element('div',undefined,'card-front-top');
+  top.append(element('b','velora.'),element('span',preview?'VIRTUAL':cardStatus(c),'card-status-pill'));
+  const pan=preview?'••••• •••• •••• ••••':fictiPan17(c.identifier||c.id).masked;
+  const bottom=element('div',undefined,'card-front-bottom'),info=element('div',undefined,'card-front-id');
+  const holder=element('code',holderName(),'card-holder');holder.dataset.cardHolder='';holder.title=holderName();
+  info.append(holder,element('small',cardNetwork(c.network).label+' · '+cardCurrency(c)));
+  const expiry=element('div',undefined,'card-expiry');
+  expiry.append(element('small','VALID THRU'),element('strong',preview?'—':cardExpiry(c.expires_at)));
+  bottom.append(info,expiry);
+  v.append(top,cardHardware(),element('div',pan,'card-pan'),bottom,element('small','SIMULATION ONLY','card-simulation-mark'));
+  return v;
+}
 function flipCard(c){
   const theme=['azure','midnight','lilac'].includes(c.design)?c.design:'azure';
   const pan=fictiPan17(c.identifier||c.id),exp=cardExpiry(c.expires_at);
@@ -63,14 +87,8 @@ function flipCard(c){
   inner.tabIndex=0;inner.setAttribute('role','button');inner.setAttribute('aria-expanded','false');
   inner.setAttribute('aria-label','Открыть данные карты');
   const front=element('div',undefined,'card-preview card-face-front '+theme);
-  const fTop=element('div',undefined,'card-front-top');
-  fTop.append(element('b','velora.'),element('span',cardStatus(c),'card-status-pill'));
-  const fBot=element('div',undefined,'card-front-bottom');
-  const fId=element('div',undefined,'card-front-id');
-  fId.append(element('span',holderName(),'card-holder'),element('small',cardNetwork(c.network).label.toUpperCase()+' · НЕ НАСТОЯЩИЕ ДЕНЬГИ'));
-  fBot.append(fId);
-  front.append(fTop,element('div',pan.masked,'card-pan'),fBot);
-  const back=element('div',undefined,'card-preview card-face-back '+theme);
+  populateCardFront(front,c);
+  const back=element('div',undefined,'card-preview card-face-back card-realistic-back '+theme);
   const bHead=element('div',undefined,'card-back-head');
   bHead.append(element('small','FictiPAN-17 · НЕ НАСТОЯЩАЯ КАРТА'));
   const grid=element('div',undefined,'card-copy-grid');
@@ -89,29 +107,15 @@ function flipCard(c){
   inner.onkeydown=e=>{if(e.target!==inner)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();setOpen(!wrap.classList.contains('is-flipped'));}};
   inner.append(front,back);wrap.append(inner);return wrap;
 }
-function holderName(){
-  const node=document.getElementById('who');
-  const name=node&&node.textContent?node.textContent.trim():'';
-  return name||'Velora';
-}
 function cardVisual(c){
   const theme=['azure','midnight','lilac'].includes(c.design)?c.design:'azure';
-  const pan=fictiPan17(c.identifier||c.id);
-  const v=element('div',undefined,'card-preview card-tile-visual '+theme);
-  const top=element('div',undefined,'card-front-top');
-  top.append(element('b','velora.'),element('span',cardStatus(c),'card-status-pill'));
-  const bottom=element('div',undefined,'card-front-bottom');
-  const info=element('div',undefined,'card-front-id');
-  info.append(element('span',holderName(),'card-holder'),element('small',cardNetwork(c.network).label+' · '+cardCurrency(c)));
-  bottom.append(info,element('span','›','card-hint-chev'));
-  v.append(top,element('div',pan.masked,'card-pan'),bottom);
-  return v;
+  return populateCardFront(element('div',undefined,'card-preview card-tile-visual '+theme),c);
 }
 function previewCard(){
   const design=$('card-design').value,network=$('card-network').value;
   const c=element('div',undefined,'card-preview '+(['azure','midnight','lilac'].includes(design)?design:'azure'));
   c.id='card-preview';
-  c.append(element('b','velora.'),element('span',cardNetwork(network).label.toUpperCase()+' · SIMULATION'),element('strong','FictiPAN-17'),element('small',cardCurrency({currency:$('card-currency').value})+' · НЕ НАСТОЯЩИЕ ДЕНЬГИ'));
+  populateCardFront(c,{design,network,currency:$('card-currency').value},true);
   const old=$('card-preview');if(old)old.replaceWith(c);return c;
 }
 function syncCardCurrency(){
