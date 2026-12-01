@@ -59,7 +59,7 @@ pub async fn resume(pool:&SqlitePool,token:&str,init_data:&str,bot_token:&str)->
     Ok(v)
 }
 /// Grant a normal banking session only after signed Telegram identity, verified email and existing MFA.
-pub async fn bank_session(pool:&SqlitePool,mini_token:&str,init_data:&str,bot_token:&str,mfa_key:Option<&[u8;32]>,proof:Option<&str>)->Result<Value>{
+pub async fn bank_session(pool:&SqlitePool,mini_token:&str,init_data:&str,bot_token:&str,mfa_key:Option<&[u8;32]>,proof:Option<&str>,existing:Option<&str>)->Result<Value>{
     let state=resume(pool,mini_token,init_data,bot_token).await?;
     if state["email_verified"].as_bool()!=Some(true){return Err(Error::ScopeDenied);}
     let u=mini_owner(pool,mini_token).await?;
@@ -72,6 +72,10 @@ pub async fn bank_session(pool:&SqlitePool,mini_token:&str,init_data:&str,bot_to
     let row:Option<(i64,i64)>=sqlx::query_as("SELECT m.expires_at,u.email_verified FROM mini_sessions m JOIN users u ON u.id=m.user_id WHERE m.token_hash=? AND m.expires_at>unixepoch() AND u.deleted_at IS NULL").bind(&mini).fetch_optional(&mut *tx).await?;
     let (parent_expiry,verified)=row.ok_or(Error::Unauthorized)?;
     if verified!=1{return Err(Error::ScopeDenied);}
+    if let Some(saved)=existing.filter(|v|v.len()==64&&v.bytes().all(|b|b.is_ascii_hexdigit())){
+        let remaining:Option<i64>=sqlx::query_scalar("SELECT s.expires_at-unixepoch() FROM sessions s JOIN mini_bank_sessions b ON b.token_hash=s.token_hash WHERE b.mini_token_hash=? AND s.token_hash=? AND s.user_id=? AND s.expires_at>unixepoch() AND s.expires_at<=?").bind(&mini).bind(auth::digest(saved)).bind(&u).bind(parent_expiry).fetch_optional(&mut *tx).await?;
+        if let Some(seconds)=remaining{tx.commit().await?;return Ok(json!({"token":saved,"expires_in":seconds}));}
+    }
     auth::consume(&mut tx,&u,mfa_key,proof).await?;
     let now:i64=sqlx::query_scalar("SELECT unixepoch()").fetch_one(&mut *tx).await?;
     let expiry=parent_expiry.min(now+auth::web_session_ttl());
