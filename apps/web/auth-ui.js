@@ -4,6 +4,12 @@
  if(scene){
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches,start=performance.now();
   let finished=false,timer;
+  const welcomeAuth=document.getElementById('auth');
+  const webWelcome=()=>body.classList.contains('bank')&&!body.classList.contains('mini-bank')&&!!welcomeAuth&&!welcomeAuth.hidden&&(!welcomeAuth.dataset.screen||welcomeAuth.dataset.screen==='welcome');
+  // Show the actual welcome screen during session restoration, but prevent a
+  // second auth flow from racing the initial session request.
+  const lockedWelcome=webWelcome();
+  if(lockedWelcome)welcomeAuth.inert=true;
   body.classList.add('va-loading');
   function sync(){
    const auth=document.getElementById('auth'),gate=document.getElementById('mini-bank-gate');
@@ -13,7 +19,17 @@
   }
   const observer=new MutationObserver(sync);observer.observe(body,{attributes:true,attributeFilter:['class']});
   for(const id of ['auth','mini-bank-gate','entry','email-gate','signed','dashboard']){const el=document.getElementById(id);if(el)observer.observe(el,{attributes:true,attributeFilter:['hidden','data-screen']});}
-  sync();window.VeloraIntro={finish(){if(finished||timer)return;timer=setTimeout(()=>{finished=true;sync();body.classList.remove('va-loading');body.classList.add('va-ready');document.getElementById('velora-preloader')?.classList.add('is-done');},Math.max(0,(reduced?0:1270)-(performance.now()-start)));}};
+  function complete(){
+   finished=true;sync();body.classList.remove('va-loading');body.classList.add('va-ready');
+   document.getElementById('velora-preloader')?.classList.add('is-done');
+   if(lockedWelcome)welcomeAuth.inert=false;
+  }
+  sync();window.VeloraIntro={finish(){
+   if(finished||timer)return;
+   // The welcome fan already animates in place; do not wait for a splash.
+   if(webWelcome())complete();
+   else timer=setTimeout(complete,Math.max(0,(reduced?0:1270)-(performance.now()-start)));
+  }};
  }
  const numeric=new Set(['email-code','reset-code','gate-code','mfa-confirm-code']),mfa=new Set(['login-mfa','mini-bank-code','mini-mfa','mfa-change-code','password-mfa','key-mfa','deletion-mfa']),dynamic=new Set(['mfa-password','mfa-change-password','deletion-password','mini-password']);
  const instances=new Map(),tr=(ru,en)=>document.documentElement.lang==='en'?en:ru;

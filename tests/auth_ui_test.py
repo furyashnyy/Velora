@@ -13,6 +13,22 @@ HTML = """<!doctype html><html lang="ru"><body class="bank">
 def main():
     with sync_playwright() as p:
         browser = p.chromium.launch()
+        # No separate splash or second reveal on the web welcome screen.
+        welcome = browser.new_page(viewport={"width":390,"height":844}, reduced_motion="no-preference")
+        welcome.set_content(HTML.replace('data-screen="verify"', 'data-screen="welcome"').replace('<form id="form">', '<div class="rev-shell"><div class="rev-wordmark">Velora</div></div><form id="form">'))
+        welcome.add_style_tag(path=CSS)
+        assert welcome.locator("#velora-preloader").evaluate("(el)=>getComputedStyle(el).display")== "none"
+        assert welcome.locator(".rev-wordmark").is_visible()
+        assert welcome.locator(".va-scene").evaluate("(el)=>getComputedStyle(el).zIndex")=="59"
+        welcome.add_script_tag(path=JS)
+        assert welcome.locator("#auth").evaluate("(el)=>el.inert")
+        assert welcome.locator(".rev-wordmark").is_visible()
+        assert welcome.locator(".va-flight").evaluate("(el)=>getComputedStyle(el).animationName")=="va-land"
+        welcome.evaluate("VeloraIntro.finish()")
+        assert welcome.evaluate("document.body.classList.contains('va-ready')")
+        assert not welcome.locator("#auth").evaluate("(el)=>el.inert")
+        assert welcome.locator("#velora-preloader").evaluate("(el)=>getComputedStyle(el).display")=="none"
+        welcome.close()
         page = browser.new_page(viewport={"width":320,"height":700}, reduced_motion="reduce")
         page.set_content(HTML)
         page.add_style_tag(path=CSS)

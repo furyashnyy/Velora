@@ -37,14 +37,11 @@ body.va-forms .va-camera{filter:blur(9px);opacity:.79}
 body.va-forms .va-shade{opacity:.42}
 body.va-loading .va-camera{filter:none;opacity:1}body.va-loading .va-shade{opacity:0}
 body.va-loading #auth .rev-shell,body.va-loading #auth .rev-lang,body.va-loading .shell,body.va-loading .mini-bank-gate{visibility:hidden}
-body.va-ready #auth[data-screen="welcome"] .rev-wordmark,body.va-ready #auth[data-screen="welcome"] .rev-panel,body.va-ready #auth[data-screen="welcome"] .rev-lang{animation:va-reveal .38s ease-out both}
-body.va-ready #auth[data-screen="welcome"] .rev-panel{animation-delay:.06s}
 @keyframes va-land{0%{opacity:0;transform:translate(-50%,-50%) translate3d(var(--fly),-65vh,240px) rotateX(-62deg) rotateY(48deg) rotateZ(var(--start))}22%{opacity:1}78%{transform:translate(-50%,-50%) translate3d(var(--x),calc(var(--y) + 3%),calc(var(--z) + 12px)) rotateZ(calc(var(--angle) + 3deg))}100%{opacity:1;transform:translate(-50%,-50%) translate3d(var(--x),var(--y),var(--z)) rotateZ(var(--angle))}}
 @keyframes va-camera{from{transform:translateY(-2%) rotateX(10deg) rotateY(-8deg) rotateZ(-6deg)}to{transform:translateY(0%) rotateX(15deg) rotateY(5deg) rotateZ(-3deg)}}
-@keyframes va-reveal{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
 @media(max-height:560px){.va-fan{width:min(72vw,330px,63dvh)}}
 body.app-background .va-fan,body.app-background .va-flight{animation-play-state:paused!important}
-@media(prefers-reduced-motion:reduce){.va-fan,.va-flight,body.va-ready #auth[data-screen="welcome"] :is(.rev-wordmark,.rev-panel,.rev-lang){animation:none!important}.va-camera,.va-shade{transition:none}}
+@media(prefers-reduced-motion:reduce){.va-fan,.va-flight{animation:none!important}.va-camera,.va-shade{transition:none}}
 /* Segmented code field, backed by the existing native input. */
 .vo-wrap{display:block;position:relative;min-width:0;width:100%;--vo-count:6;--vo-ink:var(--text,#fff);--vo-fill:var(--field,#343a46);--vo-border:var(--line,#4b5362);--vo-focus:var(--blue,#9ab6ff)}
 #auth .vo-wrap,body.entry-mode .vo-wrap,.mini-bank-gate .vo-wrap{--vo-ink:#fff;--vo-fill:#ffffff19;--vo-border:#ffffff30;--vo-focus:#a8bfff}
@@ -90,6 +87,13 @@ body:has(.va-scene):not(.va-ready) .va-scene{display:block;z-index:9998}
 body:has(.va-scene):not(.va-ready) #velora-preloader{background:transparent!important;animation:none!important;pointer-events:auto!important}
 body:has(.va-scene):not(.va-ready) #velora-preloader .vp-box{visibility:hidden}
 body:has(.va-scene):not(.va-ready) :is(#auth .rev-shell,#auth .rev-lang,.shell,.mini-bank-gate){visibility:hidden}
+
+/* Web welcome is the intro itself, from the first paint. Keep the existing
+   fan animation behind the real screen instead of covering it with a splash. */
+body.bank:not(.mini-bank):has(#auth:not([hidden]):is([data-screen="welcome"],:not([data-screen]))) .va-scene{display:block;z-index:59}
+body.bank:not(.mini-bank):has(#auth:not([hidden]):is([data-screen="welcome"],:not([data-screen]))) #auth{background:transparent!important}
+body.bank:not(.mini-bank):has(#auth:not([hidden]):is([data-screen="welcome"],:not([data-screen]))) #velora-preloader{display:none!important;pointer-events:none!important}
+body.bank:not(.mini-bank):has(#auth:not([hidden]):is([data-screen="welcome"],:not([data-screen]))) #auth :is(.rev-shell,.rev-lang){visibility:visible}
 #auth .vo-keypad button,body.entry-mode .entry .vo-keypad button,.mini-bank-gate .vo-keypad button{background:#303641e8;color:#fff}
 #auth .vo-wrap,body.entry-mode .vo-wrap,.mini-bank-gate .vo-wrap{--vo-fill:#303641e0;--vo-border:#59616e}
 .vo-wrap:has(input:disabled),.vo-wrap:has(input:read-only){opacity:.6}
