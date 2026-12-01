@@ -40,6 +40,13 @@ async fn issue_code(pool: &SqlitePool, email: &str, purpose: &str) -> Result<Str
     Ok(code)
 }
 
+/// Issue a normal verification challenge after an authorized administrator changes e-mail.
+pub async fn admin_verification_code(pool:&SqlitePool,email:&str)->Result<String>{
+    let email=normalize_email(email).ok_or(Error::Invalid)?;
+    let exists:i64=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE email=? AND email_verified=0 AND telegram_only=0 AND deleted_at IS NULL)").bind(&email).fetch_one(pool).await?;
+    if exists==0{return Err(Error::Invalid);}
+    issue_code(pool,&email,"verify").await
+}
 async fn consume_code(tx: &mut Transaction<'_,Sqlite>, email: &str, purpose: &str, code: &str) -> Result<bool> {
     if code.len() != 6 || !code.bytes().all(|b| b.is_ascii_digit()) { return Err(Error::Invalid); }
     let row: Option<(String, Vec<u8>, i64)> = sqlx::query_as("SELECT id,code_hash,attempts FROM email_codes WHERE email=? AND purpose=? AND expires_at>unixepoch() ORDER BY created_at DESC LIMIT 1")
@@ -106,7 +113,9 @@ pub async fn verify(pool: &SqlitePool, email: &str, code: &str) -> Result<Value>
     let mut tx = writer(pool).await?;
     let uid: String = sqlx::query_scalar("SELECT id FROM users WHERE email=? AND deleted_at IS NULL AND telegram_only=0 AND email_verified=0").bind(&email).fetch_optional(&mut *tx).await?.ok_or(Error::Invalid)?;
     if !consume_code(&mut tx,&email,"verify",code).await?{tx.commit().await?;return Err(Error::Invalid);}
+    let reverify:i64=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM admin_email_reverify WHERE user_id=? AND email=?)").bind(&uid).bind(&email).fetch_one(&mut *tx).await?;
     sqlx::query("UPDATE users SET email_verified=1 WHERE id=?").bind(&uid).execute(&mut *tx).await?;
+    if reverify!=0{tx.commit().await?;return Ok(json!({"verified":true,"login_required":true}));}
     sqlx::query("INSERT INTO sessions VALUES(?,?,unixepoch()+?)").bind(auth::digest(&token)).bind(&uid).bind(auth::web_session_ttl()).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(json!({"token": token, "expires_in": auth::web_session_ttl()}))
@@ -122,6 +131,8 @@ pub async fn login(pool: &SqlitePool, key: Option<&[u8; 32]>, email: &str, passw
     let token = auth::hex(&auth::random::<32>());
     let mut tx = writer(pool).await?;
     auth::password_still(&mut tx, &uid, &hash).await?;
+    let still:i64=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE id=? AND email=? AND email_verified=1)").bind(&uid).bind(&email).fetch_one(&mut *tx).await?;
+    if still==0{return Err(Error::Unauthorized);}
     auth::consume(&mut tx, &uid, key, proof).await?;
     sqlx::query("INSERT INTO sessions VALUES(?,?,unixepoch()+?)").bind(auth::digest(&token)).bind(&uid).bind(auth::web_session_ttl()).execute(&mut *tx).await?;
     tx.commit().await?;

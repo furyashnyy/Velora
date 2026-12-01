@@ -4,6 +4,7 @@ mod oidc;
 mod mfa;
 mod account;
 mod admin;
+mod admin_operations;
 mod email;
 mod mail;
 mod mini;
@@ -45,7 +46,15 @@ struct App { db:SqlitePool,hosts:Arc<Vec<String>>,password_slots:Arc<Semaphore>,
 #[derive(Debug)]struct ApiError(StatusCode,&'static str);
 type Api<T>=Result<T,ApiError>;
 impl IntoResponse for ApiError {fn into_response(self)->Response{let mut r=(self.0,Json(json!({"error":self.1}))).into_response();r.extensions_mut().insert(diagnostics::ErrorCode(self.1));r}}
-impl From<sqlx::Error> for ApiError {fn from(e:sqlx::Error)->Self{if e.as_database_error().is_some_and(|db|db.message()=="admin_suspended"){return Self(StatusCode::FORBIDDEN,"account_suspended");}diagnostics::database_error(&e);Self(StatusCode::INTERNAL_SERVER_ERROR,"database_error")}}
+impl From<sqlx::Error> for ApiError {fn from(e:sqlx::Error)->Self{if let Some(db)=e.as_database_error(){match db.message(){
+ "admin_suspended"=>return Self(StatusCode::FORBIDDEN,"account_suspended"),
+ "card_unavailable"=>return Self(StatusCode::CONFLICT,"card_unavailable"),
+ "bank reserves"|"reserve reconciliation failed"|"FX reserve reconciliation"=>return Self(StatusCode::CONFLICT,"insufficient_bank_reserves"),
+ "bank name taken"|"bank tariff or name"=>return Self(StatusCode::CONFLICT,"bank_name_unavailable"),
+ "bank funds or accounts"|"insufficient funds or ledger limit"=>return Self(StatusCode::CONFLICT,"insufficient_funds"),
+ "bank decision forbidden or final"|"invalid admin balance correction"=>return Self(StatusCode::CONFLICT,"state_changed"),
+ _=>{}
+ }}diagnostics::database_error(&e);Self(StatusCode::INTERNAL_SERVER_ERROR,"database_error")}}
 impl From<core::Error> for ApiError {fn from(e:core::Error)->Self{use core::Error::*;match e{
 Db(e)=>Self::from(e),Migration(_)=>{tracing::error!(event="database_migration_error","Migration operation failed");Self(StatusCode::INTERNAL_SERVER_ERROR,"database_error")},Invalid=>bad("invalid_action"),Unauthorized=>unauthorized(),UsernameUnavailable=>conflict("username_unavailable"),LicenseUnavailable=>conflict("license_unavailable"),InsufficientFunds=>conflict("insufficient_funds"),AccountNotFound=>Self(StatusCode::NOT_FOUND,"account_not_found"),RecipientUnavailable=>bad("recipient_unavailable"),IdempotencyConflict=>conflict("idempotency_conflict"),NotFound=>Self(StatusCode::NOT_FOUND,"not_found"),Limit=>conflict("limit"),RateLimited=>Self(StatusCode::TOO_MANY_REQUESTS,"rate_limited"),Duplicate=>conflict("already_exists"),MfaRequired=>Self(StatusCode::FORBIDDEN,"mfa_required"),MfaInvalid=>Self(StatusCode::FORBIDDEN,"mfa_invalid"),MfaUnavailable=>Self(StatusCode::SERVICE_UNAVAILABLE,"mfa_unavailable"),PasswordIncorrect=>Self(StatusCode::FORBIDDEN,"password_incorrect"),MfaStateChanged=>conflict("mfa_state_changed"),ConfirmationMismatch=>bad("confirmation_mismatch"),EmailUnavailable=>conflict("email_unavailable"),CurrentSession=>conflict("current_session"),MiniNotLinked=>conflict("mini_not_linked"),MiniNotEnabled=>Self(StatusCode::FORBIDDEN,"mini_not_enabled"),MiniReplay=>conflict("mini_replay"),ScopeDenied=>Self(StatusCode::FORBIDDEN,"forbidden"),Final=>conflict("state_changed"),InsufficientBankReserves=>conflict("insufficient_bank_reserves"),TariffChanged=>conflict("tariff_changed"),CardVersionChanged=>conflict("card_version_changed"),CardUnavailable=>conflict("card_unavailable"),CredentialChanged=>conflict("credential_changed"),AtmStock=>conflict("atm_stock"),AtmCapacity=>conflict("atm_capacity"),InsufficientCash=>conflict("insufficient_cash")}}}
 fn bad(c:&'static str)->ApiError{ApiError(StatusCode::BAD_REQUEST,c)}
@@ -232,7 +241,22 @@ let password_slots=bounded_env("VELORA_PASSWORD_SLOTS",1,1,8)?;
     .route("/api/v1/auth/email/reset",post(email::reset))
     .route("/assets/auth-hero.jpg",get(auth_hero))
     .route("/api/v1/mini/admin/exchange",post(admin::exchange))
-    .route("/api/v1/mini/admin/users/{id}",get(admin::user))
+    .route("/api/v1/mini/admin/users/{id}",get(admin::user).post(admin::edit_user))
+    .route("/api/v1/mini/admin/users/{id}/balance",post(admin_operations::balance))
+    .route("/api/v1/mini/admin/users/{id}/card",post(admin_operations::card))
+    .route("/api/v1/mini/admin/users/{id}/role",post(admin_operations::roles))
+    .route("/api/v1/mini/admin/support",get(admin_operations::tickets))
+    .route("/api/v1/mini/admin/support/{id}",get(admin_operations::ticket).post(admin_operations::edit_ticket))
+    .route("/api/v1/mini/admin/banks",get(admin::banks).post(admin_operations::create_bank))
+    .route("/api/v1/mini/admin/bank-terms",get(admin_operations::bank_terms))
+    .route("/api/v1/mini/admin/catalog",get(admin_operations::catalog).post(admin_operations::edit_catalog))
+    .route("/api/v1/mini/admin/bank-applications",get(admin_operations::applications))
+    .route("/api/v1/mini/admin/bank-applications/{id}",post(admin_operations::review_bank))
+    .route("/api/v1/mini/admin/banks/{id}",get(admin::bank).post(admin::edit_bank))
+    .route("/api/v1/mini/admin/banks/{id}/staff",post(admin::edit_staff))
+    .route("/api/v1/mini/admin/banks/{id}/policy",post(admin::edit_policy))
+    .route("/api/v1/mini/admin/banks/{id}/license",post(admin::edit_license))
+    .route("/api/v1/mini/admin/banks/{id}/product",post(admin::edit_product))
     .route("/api/v1/mini/admin/users/{id}/{action}",post(admin::change_user))
     .route("/api/v1/mini/admin/audit",get(admin::audit))
     .route("/api/v1/mini/admin/overview",get(admin::overview))
