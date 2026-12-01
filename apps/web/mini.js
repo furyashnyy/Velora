@@ -268,7 +268,7 @@
   catch(e){if(seq===generation){$('entry-status').textContent=say(e);lock(false);}}
   finally{if(seq===generation)lock(false);}
  };
- for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>load(b.dataset.view);
+ for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>{if(b.dataset.view==='admin'&&!adminMode){try{sessionStorage.setItem('velora.mini.handoff',JSON.stringify({init_data:initData,id:telegramId}));}catch{}location.assign('/mini?view=admin');return;}load(b.dataset.view);};
  $('signout').onclick=async()=>{
   if(busy)return;const t=token;
   if(adminMode){end('Административная сессия завершена. Закройте Mini App.');try{await request('logout',{},t)}catch{}return;}
@@ -294,8 +294,8 @@
   $('entry-status').textContent='Проверяем административный доступ…';
   $('connect').hidden=true;
   try{
-   if(!tg?.initData)throw Error('unauthorized');
-   const d=await request('admin/exchange',{init_data:tg.initData},null);
+   if(!tg||!initData)throw Error('unauthorized');
+   const d=await request('admin/exchange',{init_data:initData},null);
    if(!/^vown_[a-f0-9]{64}$/.test(d.token)||d.scope!=='owner:admin'||!Number.isSafeInteger(d.expires_in)||d.expires_in<1||d.expires_in>900)throw Error('invalid_response');
    token=d.token;deadline=Date.now()+d.expires_in*1000;scheduleExpiry();
    showApp();$('navigation').hidden=true;$('admin-nav').hidden=false;
@@ -304,7 +304,7 @@
    info.querySelector('h2').textContent='Административная сессия';
    info.querySelector('p').textContent='Срок действия — 15 минут. Доступ проверяется сервером при каждом запросе.';
    await load('admin');
-  }catch(e){end(say(e));$('close').hidden=!tg?.initData;}
+  }catch(e){end(say(e));$('close').hidden=!tg;}
   finally{hidePre();}
   return;
  }
