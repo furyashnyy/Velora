@@ -260,3 +260,102 @@ pub(crate) async fn card(State(app):State<App>,h:HeaderMap,Path(user):Path<Strin
  record(&mut tx,&key,actor,"user",&user,&name,"card",request,result.clone()).await?;
  tx.commit().await?;Ok(Json(result))
 }
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RoleEdit{operation_id:String,role:String,bank:Option<String>,expected:bool,enabled:bool,reason:String,confirm:bool}
+pub(crate) async fn roles(State(app):State<App>,h:HeaderMap,Path(user):Path<String>,Json(b):Json<RoleEdit>)->Api<Json<Value>>{
+ let actor=admin::owner_id(&app,admin::owner_token(&h)?).await?;
+ throttle(&app,&format!("admin:edit:{actor}"),15).await?;
+ if !b.confirm{return Err(bad("confirmation_required"));}
+ let key=operation_id(&b.operation_id)?;let user=operation_id(&user)?;let why=reason(&b.reason)?;
+ let req=json!({"user_id":user,"role":b.role,"bank":b.bank,"expected":b.expected,"enabled":b.enabled,"reason":why});
+ let mut tx=writer(&app).await?;
+ if let Some(v)=prior(&mut tx,&key,actor,"role",&req).await?{return Ok(Json(v));}
+ let name:Option<String>=sqlx::query_scalar("SELECT username FROM users WHERE id=? AND deleted_at IS NULL AND deletion_due_at IS NULL").bind(&user).fetch_optional(&mut *tx).await?;
+ let name=name.ok_or(ApiError(StatusCode::NOT_FOUND,"not_found"))?;
+ let current=match (b.role.as_str(),b.bank.as_deref()){
+  ("regulator",None)=>sqlx::query_scalar::<_,i64>("SELECT EXISTS(SELECT 1 FROM regulator_members WHERE user_id=?)").bind(&user).fetch_one(&mut *tx).await?,
+  ("support",None)=>sqlx::query_scalar::<_,i64>("SELECT EXISTS(SELECT 1 FROM support_agents WHERE user_id=?)").bind(&user).fetch_one(&mut *tx).await?,
+  ("proposer"|"reviewer",Some(cb))=>{
+   if sqlx::query_scalar::<_,i64>("SELECT EXISTS(SELECT 1 FROM cb_policy WHERE cb=?)").bind(cb).fetch_one(&mut *tx).await?==0{return Err(bad("invalid_action"));}
+   sqlx::query_scalar::<_,i64>("SELECT EXISTS(SELECT 1 FROM cb_members WHERE user_id=? AND cb=? AND role=?)").bind(&user).bind(cb).bind(&b.role).fetch_one(&mut *tx).await?
+  },
+  _=>return Err(bad("invalid_action"))
+ };
+ if (current!=0)!=b.expected{return Err(conflict("state_changed"));}
+ if b.enabled!=(current!=0){
+  match (b.role.as_str(),b.bank.as_deref(),b.enabled){
+   ("regulator",None,true)=>{sqlx::query("INSERT INTO regulator_members(user_id) VALUES(?)").bind(&user).execute(&mut *tx).await?;},
+   ("regulator",None,false)=>{sqlx::query("DELETE FROM regulator_members WHERE user_id=?").bind(&user).execute(&mut *tx).await?;},
+   ("support",None,true)=>{sqlx::query("INSERT INTO support_agents(user_id) VALUES(?)").bind(&user).execute(&mut *tx).await?;},
+   ("support",None,false)=>{
+    sqlx::query("DELETE FROM support_agents WHERE user_id=?").bind(&user).execute(&mut *tx).await?;
+    sqlx::query("UPDATE support_tickets SET agent_id=NULL,updated_at=unixepoch() WHERE agent_id=? AND status='open'").bind(&user).execute(&mut *tx).await?;
+   },
+   ("proposer"|"reviewer",Some(cb),true)=>{sqlx::query("INSERT INTO cb_members(cb,user_id,role) VALUES(?,?,?)").bind(cb).bind(&user).bind(&b.role).execute(&mut *tx).await?;},
+   ("proposer"|"reviewer",Some(cb),false)=>{sqlx::query("DELETE FROM cb_members WHERE cb=? AND user_id=? AND role=?").bind(cb).bind(&user).bind(&b.role).execute(&mut *tx).await?;},
+   _=>return Err(bad("invalid_action"))
+  }
+ }
+ let result=json!({"ok":true,"enabled":b.enabled});
+ record(&mut tx,&key,actor,"user",&user,&name,"role",req,result.clone()).await?;
+ tx.commit().await?;Ok(Json(result))
+}
+#[derive(Deserialize)]
+pub(crate) struct TicketQuery{page:Option<u32>,q:Option<String>}
+pub(crate) async fn tickets(State(app):State<App>,h:HeaderMap,Query(q):Query<TicketQuery>)->Api<Json<Value>>{
+ let actor=admin::owner_id(&app,admin::owner_token(&h)?).await?;
+ throttle(&app,&format!("admin:support:{actor}"),60).await?;
+ let page=q.page.unwrap_or(0);let q=q.q.as_deref().unwrap_or("").trim();
+ if page>100000||q.chars().count()>128{return Err(bad("invalid_action"));}
+ let filter="instr(lower(t.subject),lower(?1))>0 OR instr(lower(u.username),lower(?1))>0 OR t.id=?1";
+ let rows:Vec<String>=sqlx::query_scalar(&format!("SELECT json_object('id',t.id,'subject',t.subject,'owner',u.username,'status',t.status,'agent',(SELECT username FROM users WHERE id=t.agent_id),'updated_at',strftime('%Y-%m-%dT%H:%M:%SZ',t.updated_at,'unixepoch'),'messages',(SELECT count(*) FROM support_messages WHERE ticket=t.id)) FROM support_tickets t JOIN users u ON u.id=t.owner_id WHERE {filter} ORDER BY (t.status='open') DESC,t.updated_at DESC,t.id LIMIT 20 OFFSET ?2")).bind(q).bind(i64::from(page)*20).fetch_all(&app.db).await?;
+ let total:i64=sqlx::query_scalar(&format!("SELECT count(*) FROM support_tickets t JOIN users u ON u.id=t.owner_id WHERE {filter}")).bind(q).fetch_one(&app.db).await?;
+ let items=rows.iter().map(|r|json_text(r).map(|v|v.0)).collect::<Api<Vec<_>>>()?;
+ Ok(Json(json!({"items":items,"total":total,"size":20,"page":page})))
+}
+pub(crate) async fn ticket(State(app):State<App>,h:HeaderMap,Path(id):Path<String>)->Api<Json<Value>>{
+ let actor=admin::owner_id(&app,admin::owner_token(&h)?).await?;
+ throttle(&app,&format!("admin:support:{actor}"),60).await?;
+ let id=operation_id(&id)?;
+ let raw:Option<String>=sqlx::query_scalar("SELECT json_object('id',t.id,'subject',t.subject,'owner_id',t.owner_id,'owner',u.username,'status',t.status,'agent_id',t.agent_id,'agent',(SELECT username FROM users WHERE id=t.agent_id),
+ 'messages',json(COALESCE((SELECT json_group_array(json_object('id',id,'sender_kind',sender_kind,'body',body,'created_at',strftime('%Y-%m-%dT%H:%M:%SZ',created_at,'unixepoch'))) FROM (SELECT m.* FROM support_messages m JOIN support_message_sequence s ON s.message=m.id WHERE m.ticket=t.id ORDER BY m.created_at,s.seq LIMIT 200)),'[]'))) FROM support_tickets t JOIN users u ON u.id=t.owner_id WHERE t.id=?").bind(&id).fetch_optional(&app.db).await?;
+ json_text(&raw.ok_or(ApiError(StatusCode::NOT_FOUND,"not_found"))?)
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct TicketEdit{operation_id:String,action:String,body:Option<String>,expected_agent:Option<String>,reason:String,confirm:bool}
+pub(crate) async fn edit_ticket(State(app):State<App>,h:HeaderMap,Path(id):Path<String>,Json(b):Json<TicketEdit>)->Api<Json<Value>>{
+ let actor=admin::owner_id(&app,admin::owner_token(&h)?).await?;
+ throttle(&app,&format!("admin:support-edit:{actor}"),15).await?;
+ if !b.confirm||!matches!(b.action.as_str(),"reply"|"close"|"release"){return Err(bad("invalid_action"));}
+ let key=operation_id(&b.operation_id)?;let id=operation_id(&id)?;let why=reason(&b.reason)?;
+ let body=b.body.as_deref().map(str::trim);
+ if b.action=="reply"{
+  if !body.is_some_and(|s|(1..=2000).contains(&s.chars().count())){return Err(bad("invalid_action"));}
+ }else if body.is_some(){return Err(bad("invalid_action"));}
+ // Message content lives in support_messages, not a second copy in the audit.
+ let digest=body.map(|s|format!("{:x}",Sha256::digest(s.as_bytes())));
+ let req=json!({"ticket_id":id,"action":b.action,"body_sha256":digest,"expected_agent":b.expected_agent,"reason":why});
+ let mut tx=writer(&app).await?;
+ if let Some(v)=prior(&mut tx,&key,actor,"support",&req).await?{return Ok(Json(v));}
+ let row:Option<(String,String,Option<String>,String)>=sqlx::query_as("SELECT t.owner_id,t.status,t.agent_id,u.username FROM support_tickets t JOIN users u ON u.id=t.owner_id WHERE t.id=?").bind(&id).fetch_optional(&mut *tx).await?;
+ let (user,status,agent,name)=row.ok_or(ApiError(StatusCode::NOT_FOUND,"not_found"))?;
+ if status!="open"{return Err(conflict("state_changed"));}
+ if b.action=="reply"{
+  let principal=reviewer(&mut tx,actor).await?;
+  if sqlx::query_scalar::<_,i64>("SELECT count(*) FROM support_messages WHERE ticket=?").bind(&id).fetch_one(&mut *tx).await?>=200{return Err(conflict("limit"));}
+  sqlx::query("INSERT INTO admin_support_replies(message_id,ticket,principal,telegram_admin_id) VALUES(?,?,?,?)").bind(&key).bind(&id).bind(&principal).bind(actor).execute(&mut *tx).await?;
+  sqlx::query("INSERT INTO support_messages(id,ticket,sender,sender_kind,body) VALUES(?,?,?,'agent',?)").bind(&key).bind(&id).bind(&principal).bind(body).execute(&mut *tx).await?;
+  sqlx::query("UPDATE support_tickets SET updated_at=unixepoch() WHERE id=?").bind(&id).execute(&mut *tx).await?;
+ }else if b.action=="close"{
+  sqlx::query("UPDATE support_tickets SET status='closed',updated_at=unixepoch() WHERE id=?").bind(&id).execute(&mut *tx).await?;
+ }else{
+  if agent!=b.expected_agent||agent.is_none(){return Err(conflict("state_changed"));}
+  sqlx::query("UPDATE support_tickets SET agent_id=NULL,updated_at=unixepoch() WHERE id=?").bind(&id).execute(&mut *tx).await?;
+ }
+ let result=json!({"ok":true,"status":if b.action=="close"{"closed"}else{"open"}});
+ record(&mut tx,&key,actor,"user",&user,&name,"support",req,result.clone()).await?;
+ tx.commit().await?;Ok(Json(result))
+}
