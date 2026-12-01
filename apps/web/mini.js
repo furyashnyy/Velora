@@ -13,9 +13,10 @@
  const adminTitles={overview:'Обзор',users:'Пользователи',banks:'Банки',finance:'Финансы',jobs:'Система',audit:'Журнал действий',schema:'Система'};
  const adminDescriptions={overview:'Состояние финансовой платформы',users:'Аккаунты и управление доступом',banks:'Банки, лицензии и продукты',finance:'Деньги и операции по валютам',jobs:'Фоновые задачи и обслуживание',audit:'Кто и что изменил',schema:'Версия и состояние базы данных'};
  const licenseNames={active:'Действует',suspended:'Приостановлена',revoked:'Отозвана'};
+ const licenseKinds={deposit:'Приём депозитов',card_issuance:'Выпуск карт',banking:'Банковская деятельность',settlement:'Расчёты',lending:'Кредитование',payment:'Платежи',acquiring:'Эквайринг',fx:'Обмен валют'};
  const roleNames={analyst:'Аналитик',product_manager:'Менеджер продуктов'};
  const staffNames={active:'Активен',invited:'Приглашён',revoked:'Отозван',declined:'Отказался'};
- const auditNames={edit_user:'Изменение профиля',edit_bank:'Изменение банка',edit_staff:'Изменение сотрудника',edit_product:'Изменение продукта'};
+ const auditNames={edit_user:'Изменение профиля',edit_bank:'Изменение банка',edit_staff:'Изменение сотрудника',edit_product:'Изменение продукта',edit_policy:'Изменение денежной политики',edit_license:'Изменение лицензии'};
  const countValue=v=>String(v??'—');
  const optionalMoney=(v,c)=>typeof v==='string'?amount(v,c):'—';
  const majorInput=v=>{const n=BigInt(v);return String(n/100n)+'.'+String(n%100n).padStart(2,'0');};
@@ -31,7 +32,7 @@
  const titles={home:'Счета',history:'История операций',notifications:'Уведомления',cards:'Виртуальные карты',admin:'Админ-панель'};
  const names={transfer:'Перевод',grant:'Стартовый грант',daily_grant:'Ежедневный грант',rtgs:'Межбанковский перевод',payment_hold:'Резерв оплаты',payment_capture:'Оплата',payment_refund:'Возврат',shop_purchase:'Покупка',cashback:'Кешбэк',fx_trade:'Валютная сделка',support_reply:'Ответ поддержки',money_requested:'Запрос денег',money_request_paid:'Запрос оплачен'};
  const messages={smtp_unavailable:'Сервис отправки почты временно недоступен. Повторите позже.',email_verification_required:'Подтвердите адрес электронной почты.',unauthorized:'Сессия или данные входа истекли. Закройте Mini App и откройте снова.',mini_not_enabled:'Доступ не включён. В веб-банке откройте профиль → Telegram и разрешите Mini App.',mini_not_linked:'Этот Telegram не привязан к аккаунту Velora. Привяжите его в веб-банке: Профиль → Telegram.',mini_disabled:'Mini App не настроен сервером.',mini_replay:'Этот запуск уже использован. Закройте Mini App и откройте снова.',rate_limited:'Слишком много попыток. Попробуйте позже.',duplicate:'Этот Telegram уже привязан к аккаунту Velora. Войдите в него.',username_unavailable:'Это имя уже занято. Выберите другое.',invalid_action:'Имя: 3–32 латинских строчных символа, цифры или _.',database_error:'Сервис временно недоступен.'};
- Object.assign(messages,{invalid_username:'Имя: от 3 до 32 строчных латинских букв, цифр или _.',invalid_bank_name:'Название: от 3 до 64 символов.',bank_name_unavailable:'Банк с таким названием уже существует или ожидает регистрации.',invalid_license:'Этот статус лицензии нельзя изменить.',email_required:'Удаление email не разрешено. Укажите новый адрес.',account_suspended:'Аккаунт заблокирован администратором.',forbidden:'Ваш Telegram ID не имеет административного доступа.',protected_admin:'Нельзя отзывать доступ другого администратора.',not_found:'Аккаунт не найден.',confirmation_required:'Подтвердите действие.',email_unavailable:'Этот адрес уже привязан к другому аккаунту.',request_timeout:'Сервер не ответил вовремя. Повторите запрос.',network_error:'Не удалось связаться с сервером.',invalid_response:'Сервер вернул некорректный ответ.',state_changed:'Состояние изменилось. Повторите запрос.',server_error:'Ошибка сервера.',invalid_email:'Введите корректный email.'});
+ Object.assign(messages,{invalid_policy:'Проверьте ставки: депозитная не выше ключевой, кредитная не ниже ключевой, все значения от 0 до 100%. Причина — от 5 до 500 символов.',invalid_username:'Имя: от 3 до 32 строчных латинских букв, цифр или _.',invalid_bank_name:'Название: от 3 до 64 символов.',bank_name_unavailable:'Банк с таким названием уже существует или ожидает регистрации.',invalid_license:'Этот статус лицензии нельзя изменить.',email_required:'Удаление email не разрешено. Укажите новый адрес.',account_suspended:'Аккаунт заблокирован администратором.',forbidden:'Ваш Telegram ID не имеет административного доступа.',protected_admin:'Нельзя отзывать доступ другого администратора.',not_found:'Аккаунт не найден.',confirmation_required:'Подтвердите действие.',email_unavailable:'Этот адрес уже привязан к другому аккаунту.',request_timeout:'Сервер не ответил вовремя. Повторите запрос.',network_error:'Не удалось связаться с сервером.',invalid_response:'Сервер вернул некорректный ответ.',state_changed:'Состояние изменилось. Повторите запрос.',server_error:'Ошибка сервера.',invalid_email:'Введите корректный email.'});
  const say=e=>(messages[e.message]||'Ошибка запроса.')+(typeof e.requestId==='string'&&/^[a-f0-9-]{36}$/i.test(e.requestId)?' · ID: '+e.requestId:'');
  const pageEvent=page=>{if(token)request('page-event',{page}).catch(()=>{});};
  const node=(tag,text,cls)=>{const x=document.createElement(tag);if(text!=null)x.textContent=String(text);if(cls)x.className=cls;return x;};
@@ -184,7 +185,20 @@
     const name=adminField(form,'Название',d.name,{maxLength:64});let license=null;
     if(d.kind==='commercial_bank'&&['active','suspended'].includes(d.deposit_license))license=adminField(form,'Депозитная лицензия',d.deposit_license,{options:[['active','Действует'],['suspended','Приостановлена']]});
     saveForm(form,'Сохранить банк',()=>adminSave('admin/banks/'+encodeURIComponent(d.id),{name:name.value.trim(),expected_name:d.name,deposit_license:license?license.value:d.deposit_license??null,expected_license:d.deposit_license??null},'Сохранить изменения банка и его лицензии?'));
-    if(d.policy){adminMetricList(box,'Политика центрального банка',[['Ключевая ставка',(d.policy.key_bps/100).toFixed(2)+' %'],['Ставка по депозитам',(d.policy.deposit_bps/100).toFixed(2)+' %'],['Ставка кредитования',(d.policy.lending_bps/100).toFixed(2)+' %'],['Норма резервирования',(d.policy.reserve_bps/100).toFixed(2)+' %']]);box.append(node('p','Изменение денежной политики выполняется через существующее управление центральным банком.','admin-note'));}
+    if(d.licenses?.length){box.append(node('h2','Лицензии','admin-section-title'));for(const l of d.licenses){
+      const label=licenseKinds[l.kind]||l.kind;if(!['active','suspended'].includes(l.status)){adminMetricList(box,null,[[label,licenseNames[l.status]||l.status]]);continue;}
+      const f=adminForm(box,label+' · '+licenseNames[l.status],'Изменяет доступность операций, для которых в сервере требуется эта лицензия. Не блокирует все операции банка.');
+      const v=adminField(f,'Статус',l.status,{options:[['active','Действует'],['suspended','Приостановлена']]});
+      saveForm(f,'Сохранить статус',()=>adminSave('admin/banks/'+encodeURIComponent(d.id)+'/license',{kind:l.kind,status:v.value,expected_status:l.status},'Изменить статус лицензии?'));
+    }}
+    if(d.policy){
+     adminMetricList(box,'Политика центрального банка',[['Ключевая ставка',(d.policy.key_bps/100).toFixed(2)+' %'],['Ставка по депозитам',(d.policy.deposit_bps/100).toFixed(2)+' %'],['Ставка кредитования',(d.policy.lending_bps/100).toFixed(2)+' %'],['Норма резервирования',(d.policy.reserve_bps/100).toFixed(2)+' %']]);
+     const f=adminForm(box,'Изменить денежную политику','Административное изменение записывается в историю политики и журнал действий. Выпуск денег не выполняется.');
+     const rate=(label,v)=>adminField(f,label,v/100,{type:'number',min:0,max:100,step:.01});
+     const key=rate('Ключевая ставка, %',d.policy.key_bps),dep=rate('Ставка по депозитам, %',d.policy.deposit_bps),lend=rate('Ставка кредитования, %',d.policy.lending_bps),reserve=rate('Норма резервирования, %',d.policy.reserve_bps);
+     const reason=adminField(f,'Причина изменения','',{maxLength:500,help:'Минимум 5 символов. Сохраняется в журнале.'});
+     saveForm(f,'Сохранить политику',()=>adminSave('admin/banks/'+encodeURIComponent(d.id)+'/policy',{version:d.policy.version,key_bps:Math.round(Number(key.value)*100),deposit_bps:Math.round(Number(dep.value)*100),lending_bps:Math.round(Number(lend.value)*100),reserve_bps:Math.round(Number(reserve.value)*100),reason:reason.value.trim()},'Изменить денежную политику центрального банка?'));
+    }
     if(d.kind==='commercial_bank'){
      box.append(node('h2','Сотрудники','admin-section-title'));
      if(!d.staff?.length)box.append(node('p','Нет сотрудников.','admin-note'));
@@ -222,7 +236,7 @@
    }else adminMetricList(box,'Обновления базы данных',[['Версия структуры',d.version],['Применено обновлений',d.applied],['Неуспешные обновления',d.failed]]);
   }else if(adminSection==='audit'){
    box.append(node('p','Записей: '+countValue(d.total),'muted'));const list=node('div',null,'admin-list');
-   for(const e of d.items||[])list.append(row(adminLabels[e.action]||auditNames[e.action]||e.action,(e.target_kind==='bank'?'Банк: ':'@')+e.username+' · '+date(e.created_at)+' · ID администратора '+e.actor));
+   for(const e of d.items||[])list.append(row(adminLabels[e.action]||auditNames[e.action]||e.action,(e.target_kind==='bank'?'Банк: ':'@')+e.username+' · '+date(e.created_at)+' · ID администратора '+e.actor+(e.fields?.reason?' · Причина: '+e.fields.reason:'')));
    if(!d.items?.length)list.append(node('p','Журнал пуст.','admin-note'));box.append(list);adminPager(box,auditPage,d.total||0,d.size||20,p=>{auditPage=p;load('admin')});
   }
   $('freshness').textContent=d.as_of?'Обновлено: '+date(d.as_of):'';
