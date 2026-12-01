@@ -269,6 +269,7 @@ let password_slots=bounded_env("VELORA_PASSWORD_SLOTS",1,1,8)?;
     .route("/assets/access.js",get(access_js))
     .route("/assets/atm.js",get(atm_js))
     .route("/atm",get(bank))
+    .route("/merchant",get(bank))
     .route("/api/v1/atm",get(atm::snapshot))
     .route("/api/v1/history/export",get(atm::statement))
     .route("/api/v1/atm/movements",post(atm::movement))

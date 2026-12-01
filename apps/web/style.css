@@ -1901,3 +1901,8 @@ body:is([data-view="profile"],[data-view="details"],[data-view="telegram"],[data
  body.bank:is([data-view="profile"],[data-view="details"],[data-view="telegram"],[data-view="sessions"],[data-view="api-keys"],[data-view="account-deletion"]) .layout aside nav .nav .icon{width:24px;height:24px}
 }
 @media(max-width:360px){.vp-list{padding:0 11px}.vp-row{gap:9px}.vp-icon{width:38px;height:38px;flex-basis:38px}.vp-identity #who{font-size:22px}}
+
+/* Device interfaces are direct-entry only; ordinary banking menus do not advertise them. */
+body:is([data-view="atm"],[data-view="network"]) .layout aside{display:none}
+body:is([data-view="atm"],[data-view="network"]) .layout{grid-template-columns:minmax(0,1fr)}
+@media(max-width:700px){body.bank:is([data-view="atm"],[data-view="network"]) #dashboard{padding-bottom:calc(20px + env(safe-area-inset-bottom))}}
