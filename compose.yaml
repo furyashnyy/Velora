@@ -5,6 +5,8 @@ services:
       context: .
       args:
         RUST_IMAGE: ${VELORA_RUST_IMAGE:-rust:bookworm}
+        VELORA_BUILD_JOBS: ${VELORA_BUILD_JOBS:-2}
+        VELORA_BUILD_LTO: ${VELORA_BUILD_LTO:-false}
     image: ${VELORA_IMAGE:-velora-finance:0.22.0-sqlite-candidate}
     environment:
       APP_ENV: ${APP_ENV:?development required until live QA}
