@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id); let token='',registering=false,account=null,pending=null,busy=false,epoch=0,quote=null,formation=null,historyItems=[];
 let passwordless=false;
 const directPaymentId=location.pathname.match(/^\/pay\/([0-9a-f-]{36})\/?$/i)?.[1]||'';
-if(directPaymentId){try{sessionStorage.setItem('velora.pending_checkout',directPaymentId)}catch{}}
+if(directPaymentId){document.body?.classList.add('hosted-checkout');try{sessionStorage.setItem('velora.pending_checkout',directPaymentId)}catch{}}
 function pendingCheckoutId(){let saved='';try{saved=sessionStorage.getItem('velora.pending_checkout')||''}catch{}const id=directPaymentId||saved;return uuid().test(id)?id:'';}
 let currentAccountUsername='';
 function setCurrentAccountUsername(value){currentAccountUsername=typeof value==='string'?value.trim():'';if(typeof syncCardHolders==='function')syncCardHolders();const avatar=$('profile-initial');if(avatar)avatar.textContent=[...currentAccountUsername].slice(0,2).join('').toLocaleUpperCase()||'—';}
@@ -258,7 +258,7 @@ async function authEnter(data){
   const checkoutId=pendingCheckoutId();
   const requested=checkoutId?'checkout':location.pathname==='/atm'?'atm':location.pathname==='/merchant'?'network':location.hash.slice(1);show(VIEW_TITLES[requested]?requested:'overview',{replace:true});
   await refresh({me});
-  if(checkoutId&&typeof lookupCheckout==='function'){try{sessionStorage.removeItem('velora.pending_checkout')}catch{}$('payment-id').value=checkoutId;await lookupCheckout(checkoutId);}
+  if(checkoutId&&typeof lookupCheckout==='function'){document.body.classList.add('hosted-checkout');try{sessionStorage.removeItem('velora.pending_checkout')}catch{}$('payment-id').value=checkoutId;await lookupCheckout(checkoutId);}
   if(typeof openRequestFragment==='function')openRequestFragment();
 }
 let oidcPending=false;

@@ -13,7 +13,7 @@ async function lookupCheckout(id){const ep=epoch,s=++lookupSeq;reviewedPayment=n
 $('lookup-payment').onsubmit=e=>{e.preventDefault();lookupCheckout($('payment-id').value.trim());};
 $('payment-id').oninput=()=>{lookupSeq++;reviewedPayment=null;$('payment-review').hidden=true;$('payment-feedback').hidden=true;};
 function showPaymentFeedback(p){
- const box=$('payment-feedback');box.hidden=false;box.dataset.state=p.status;
+ const box=$('payment-feedback');box.hidden=false;box.dataset.state=p.status;$('payment-feedback-refresh').hidden=!p.id;$('payment-feedback-refresh').onclick=()=>lookupCheckout(p.id);
  $('payment-feedback-title').textContent=paymentLabels[p.status]||p.status;
  $('payment-feedback-amount').textContent=p.amount_minor===undefined?'':money(p.amount_minor)+' VLR';
  $('payment-feedback-note').textContent=p.status==='authorized'?'Продавец ещё должен списать резерв.':p.status==='captured'?'Оплата завершена.':'Проверьте состояние операции.';

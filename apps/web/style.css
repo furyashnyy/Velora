@@ -1999,3 +1999,13 @@ body:is([data-view="notifications"],[data-view="support"]) :is(.page-head,#subna
  body.bank:is([data-view="notifications"],[data-view="support"]) .layout aside nav .nav .icon{width:24px;height:24px}
 }
 @media(max-width:360px){.vm-screen .inbox-item{gap:7px}.vm-inbox-icon{width:34px;height:34px}.vm-screen .inbox-item>button{max-width:72px}}
+
+/* Direct hosted payments keep the buyer focused on the server-issued invoice. */
+body.hosted-checkout[data-view="checkout"] #lookup-payment,
+body.hosted-checkout[data-view="checkout"] #checkout-lookup-title,
+body.hosted-checkout[data-view="checkout"] #checkout-lookup-note,
+body.hosted-checkout[data-view="checkout"] .layout aside{display:none}
+body.hosted-checkout[data-view="checkout"] .layout{grid-template-columns:minmax(0,1fr)}
+body.hosted-checkout[data-view="checkout"] #payment-review .payment-summary{margin-top:0}
+body.hosted-checkout[data-view="checkout"] #payment-review .payment-summary strong{font-size:clamp(34px,10vw,46px)}
+@media(max-width:700px){body.hosted-checkout[data-view="checkout"] #dashboard{padding-bottom:calc(20px + env(safe-area-inset-bottom))}}
