@@ -8,7 +8,7 @@ JS = ROOT / "apps/web/auth-ui.js"
 HTML = """<!doctype html><html lang="ru"><body class="bank">
 <div class="va-scene"><div class="va-camera"><div class="va-fan"><div class="va-flight va-flight-0"><div class="va-card"></div></div></div></div></div>
 <div id="velora-preloader"></div>
-<section id="auth" data-screen="verify"><form id="form"><label>Code<input id="email-code" autocomplete="one-time-code" maxlength="6"></label></form><form id="mfa"><label>MFA<input id="login-mfa" maxlength="32"></label></form></section>
+<section id="auth" data-screen="verify"><form id="form"><label>Code<input id="email-code" autocomplete="one-time-code" maxlength="6"></label><button type="submit">Confirm</button></form><form id="mfa"><label>MFA<input id="login-mfa" maxlength="32"></label></form></section>
 <div id="dashboard" hidden><label>Step up<input id="mfa-password" type="password" maxlength="128" autocomplete="current-password"></label></div></body></html>"""
 def main():
     with sync_playwright() as p:
@@ -21,6 +21,7 @@ def main():
         page.wait_for_function("document.body.classList.contains('va-ready')")
         assert page.locator(".va-scene").is_visible()
         entry=page.locator("#form")
+        assert entry.locator("button[type=submit]").bounding_box()["y"] < entry.locator(".vo-keypad").bounding_box()["y"]
         for key in "123456":
             entry.locator(f'[data-key="{key}"]').click()
         assert page.locator("#email-code").input_value()=="123456"

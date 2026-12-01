@@ -93,3 +93,17 @@ body:has(.va-scene):not(.va-ready) :is(#auth .rev-shell,#auth .rev-lang,.shell,.
 #auth .vo-keypad button,body.entry-mode .entry .vo-keypad button,.mini-bank-gate .vo-keypad button{background:#303641e8;color:#fff}
 #auth .vo-wrap,body.entry-mode .vo-wrap,.mini-bank-gate .vo-wrap{--vo-fill:#303641e0;--vo-border:#59616e}
 .vo-wrap:has(input:disabled),.vo-wrap:has(input:read-only){opacity:.6}
+
+/* OTP refinement: softly rounded cells; compact near-square keys below confirmation. */
+.vo-wrap .vo-cell{border-radius:18px}
+.vo-wrap.vo-eight .vo-cell{border-radius:12px}
+.vo-tools{gap:10px;margin:6px 0 0}
+.vo-keypad{width:min(100%,276px);max-width:276px;gap:8px;margin:4px auto 0}
+.vo-keypad button,#auth .vo-keypad button,body.entry-mode .entry .vo-keypad button,.mini-bank-gate .vo-keypad button{
+  aspect-ratio:1.18;min-height:44px;max-height:76px;border-radius:16px;font-size:25px;font-weight:600;
+}
+#auth .rev-screen:has(.vo-keypad:not([hidden])){gap:10px}
+#auth .rev-screen:has(.vo-keypad:not([hidden])) .rev-pill{margin-top:4px}
+#auth .vo-tools .vo-status{margin:0}
+@media(max-width:360px){.vo-wrap .vo-cell{border-radius:14px}.vo-keypad{width:min(100%,246px);gap:7px}.vo-keypad button,#auth .vo-keypad button,body.entry-mode .entry .vo-keypad button,.mini-bank-gate .vo-keypad button{border-radius:14px;max-height:68px}}
+@media(max-height:680px){.vo-keypad{width:min(100%,228px);gap:6px}.vo-keypad button,#auth .vo-keypad button,body.entry-mode .entry .vo-keypad button,.mini-bank-gate .vo-keypad button{max-height:60px;font-size:23px}}

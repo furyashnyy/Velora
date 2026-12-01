@@ -25,7 +25,11 @@
   const make=(tag,cls)=>{const el=document.createElement(tag);el.className=cls;return el;};
   const wrap=make('span','vo-wrap'),cells=make('span','vo-cells'),tools=make('div','vo-tools'),pad=make('div','vo-keypad'),toggle=make('button','vo-toggle'),status=make('p','vo-status');
   cells.setAttribute('aria-hidden','true');pad.setAttribute('role','group');pad.setAttribute('aria-label',tr('Цифровая клавиатура','Numeric keypad'));toggle.type='button';status.setAttribute('role','status');
-  const label=input.closest('label');input.before(wrap);wrap.append(cells,input);(label||wrap).after(tools);tools.append(pad,toggle,status);wrap.classList.toggle('vo-eight',alpha);
+  const label=input.closest('label');input.before(wrap);wrap.append(cells,input);
+  // Put the keypad beneath the relevant confirmation action, not beneath the input.
+  const scope=input.closest('.rev-screen,#gate-code-step')||input.form;
+  const confirm=scope?.querySelector('#gate-confirm,button[type="submit"],button:not([type])');
+  (confirm||label||wrap).after(tools);tools.append(pad,toggle,status);wrap.classList.toggle('vo-eight',alpha);
   const boxes=Array.from({length:count},()=>{const el=make('span','vo-cell');cells.append(el);return el;});
   let recoveryMode=false,enabled=!conditional||input.autocomplete==='one-time-code',internal=false;
   const descriptor=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value'),oldPlaceholder=input.placeholder;
