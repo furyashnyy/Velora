@@ -289,7 +289,7 @@
    function shop(p){
     const f=adminForm(box,p?p.label:'Добавить товар','Цена и наличие для новых покупок. История продаж не меняется.');
     const n=adminField(f,'Название',p?.label||'',{maxLength:100}),price=money(f,'Цена, VLR',p?.price_minor??'100'),stock=adminField(f,'Количество',p?.stock??0,{type:'number',min:0,max:1000000000,step:1});const id=p?.id||crypto.randomUUID();
-    submit(f,()=>({kind:'shop',id,version:p?.version??0,label:n.value.trim(),price_minor:readMoney(price),stock:Number(stock.value)}));
+    submit(f,()=>({kind:'shop',id,version:p?.version??0,label:n.value.trim(),price_minor:readMoney(price),stock:Number(stock.value),expected_stock:p?.stock??null}));
    }
    box.append(node('h2','Магазин','admin-section-title'));shop(null);for(const p of d.shop||[])shop(p);
    if(d.protection){const p=d.protection;box.append(node('h2','Защита покупок','admin-section-title'));const f=adminForm(box,'Условия защиты','Изменения применяются к новым договорам защиты.');
