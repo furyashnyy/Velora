@@ -11,10 +11,13 @@ RUN --mount=type=cache,id=velora-cargo-registry,target=/usr/local/cargo/registry
     --mount=type=cache,id=velora-cargo-git,target=/usr/local/cargo/git,sharing=locked \
     --mount=type=cache,id=velora-target-${TARGETARCH},target=/src/target,sharing=locked \
     set -eu; \
-    case "$VELORA_BUILD_JOBS" in ""|*[!0-9]*|0) echo "Invalid VELORA_BUILD_JOBS" >&2; exit 1;; esac; \
-    case "$VELORA_BUILD_LTO" in false|thin|fat) ;; *) echo "Invalid VELORA_BUILD_LTO" >&2; exit 1;; esac; \
-    export CARGO_PROFILE_RELEASE_LTO="$VELORA_BUILD_LTO"; \
-    if [ -f Cargo.lock ]; then cargo build --locked --release -j "$VELORA_BUILD_JOBS" -p velora-server; else cargo build --release -j "$VELORA_BUILD_JOBS" -p velora-server; fi; \
+    jobs="${VELORA_BUILD_JOBS:-2}"; \
+    lto="${VELORA_BUILD_LTO:-false}"; \
+    case "$jobs" in ""|*[!0-9]*|0) echo "Invalid build jobs; using 2" >&2; jobs=2;; esac; \
+    case "$lto" in false|thin|fat) ;; *) echo "Invalid build LTO; using false" >&2; lto=false;; esac; \
+    echo "Velora build: jobs=$jobs lto=$lto"; \
+    export CARGO_PROFILE_RELEASE_LTO="$lto"; \
+    if [ -f Cargo.lock ]; then cargo build --locked --release -j "$jobs" -p velora-server; else cargo build --release -j "$jobs" -p velora-server; fi; \
     install -D -m 0755 /src/target/release/velora-server /out/velora-server
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/* && useradd --system --uid 10001 --no-create-home velora && install -d -m 0700 -o 10001 -g 10001 /var/lib/velora && install -m 0600 -o 10001 -g 10001 /dev/null /var/lib/velora/.volume
