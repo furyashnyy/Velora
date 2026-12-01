@@ -16,17 +16,21 @@ pub(crate) struct Forgot { email: String }
 #[serde(deny_unknown_fields)]
 pub(crate) struct Reset { email: String, code: String, password: String }
 
-fn dev_code(v: &mut Value, code: &str, sent: bool) {
-    v["email_sent"] = json!(sent);
-    if !sent { v["dev_code"] = json!(code); }
+fn smtp_ready() -> Api<()> {
+    if !mail::configured(){return Err(ApiError(StatusCode::SERVICE_UNAVAILABLE,"smtp_unavailable"));}
+    Ok(())
+}
+async fn deliver(email:&str,purpose:&str,code:&str)->Api<()> {
+    mail::send_code(email,purpose,code).await.map_err(|_|ApiError(StatusCode::SERVICE_UNAVAILABLE,"smtp_unavailable"))
 }
 
 pub(crate) async fn register(State(app): State<App>, Json(b): Json<Register>) -> Api<Json<Value>> {
+    smtp_ready()?;
     let _p = password_permit(&app)?;
     let (mut v, code) = core::email_auth::register(&app.db, &b.email, b.password).await?;
     let email = v["email"].as_str().unwrap_or_default().to_string();
-    let sent = mail::send_code(&email, "verify", &code).await.is_ok();
-    dev_code(&mut v, &code, sent);
+    deliver(&email,"verify",&code).await?;
+    v["email_sent"]=json!(true);
     Ok(Json(v))
 }
 
@@ -40,14 +44,12 @@ pub(crate) async fn login(State(app): State<App>, Json(b): Json<Login>) -> Api<J
 }
 
 pub(crate) async fn forgot(State(app): State<App>, Json(b): Json<Forgot>) -> Api<Json<Value>> {
+    smtp_ready()?;
     let code = core::email_auth::forgot(&app.db, &b.email).await?;
-    let mut v = json!({"ok": true});
+    let v = json!({"ok": true});
     if let Some(code) = code {
         let email = core::email_auth::normalize_email(&b.email).unwrap_or_default();
-        let sent = mail::send_code(&email, "reset", &code).await.is_ok();
-        dev_code(&mut v, &code, sent);
-    } else {
-        v["email_sent"] = json!(true);
+        deliver(&email,"reset",&code).await?;
     }
     Ok(Json(v))
 }
