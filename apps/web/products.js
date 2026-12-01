@@ -8,7 +8,7 @@ const CARD_NETWORKS={
   nova:{label:'Nova Rail',currencies:[['SIM:NVA','NVA · Новара']],note:'Сеть Nova Rail. Нужен счёт в NVA.'},
   elion:{label:'Elion Link',currencies:[['SIM:ELN','ELN · Элион']],note:'Сеть Elion Link. Нужен счёт в ELN.'}
 };
-function resetProducts(){productSeq++;movementSeq++;cardSeq++;bankQuote=null;productCompanies=[];productPending={};activeCardId=null;cardsCache=[];if($('card-pager')){$('card-pager').replaceChildren();$('card-pager').hidden=true;$('card-count').textContent='';}for(const id of ['card-list','card-detail-card','card-detail-meta','card-detail-actions','card-detail-history','bank-list','license-list','bank-tariff','company-movements','move-company']){const n=$(id);if(n)n.replaceChildren();}for(const id of ['card-message','card-new-message','card-detail-message','bank-message','move-message'])msg(id);for(const id of ['card-form','bank-form','company-move-form']){const n=$(id);if(n)n.reset();}if($('company-move-form'))$('company-move-form').hidden=true;if($('bank-review'))$('bank-review').disabled=true;if($('issue-card'))$('issue-card').disabled=false;if($('move-submit'))$('move-submit').disabled=false;if($('card-preview'))$('card-preview').className='card-preview azure';if($('move-recipient-label'))$('move-recipient-label').hidden=true;}
+function resetProducts(){productSeq++;movementSeq++;cardSeq++;bankQuote=null;productCompanies=[];productPending={};activeCardId=null;cardsCache=[];if($('card-pager')){$('card-pager').replaceChildren();$('card-pager').hidden=true;$('card-count').textContent='';$('card-list').setAttribute('aria-busy','false');}for(const id of ['card-list','card-detail-card','card-detail-meta','card-detail-actions','card-detail-history','bank-list','license-list','bank-tariff','company-movements','move-company']){const n=$(id);if(n)n.replaceChildren();}for(const id of ['card-message','card-new-message','card-detail-message','bank-message','move-message'])msg(id);for(const id of ['card-form','bank-form','company-move-form']){const n=$(id);if(n)n.reset();}if($('company-move-form'))$('company-move-form').hidden=true;if($('bank-review'))$('bank-review').disabled=true;if($('issue-card'))$('issue-card').disabled=false;if($('move-submit'))$('move-submit').disabled=false;if($('card-preview'))$('card-preview').className='card-preview azure';if($('move-recipient-label'))$('move-recipient-label').hidden=true;}
 async function loadProductView(view){if(!token)return;if(view==='cards')await loadCards();if(view==='card-new')initCardNew();if(view==='card-detail')await loadCardDetail();if(view==='bank-applications')await loadBanks();if(view==='business'&&$('move-company').value)await loadMovements();}
 async function mutate(path,body,button,message,withKey=true){if(busy)return false;const e=epoch;let key;const fingerprint=JSON.stringify([path,body]);if(withKey){if(productPending[message]&&productPending[message].fingerprint!==fingerprint){msg(message,'Есть операция с неизвестным результатом. Повторите исходный запрос или проверьте историю после нового входа.',true);return false;}if(!crypto?.randomUUID){msg(message,'Нужен HTTPS или localhost.',true);return false;}productPending[message]??={fingerprint,key:crypto.randomUUID()};key=productPending[message].key;}
  busy=true;button.disabled=true;try{await api(path,'POST',body,key);if(e!==epoch)return false;delete productPending[message];msg(message,'Операция выполнена.');return true;}catch(error){if(e!==epoch)return false;if(error.message==='unauthorized'){reset();msg('auth-error','Сессия истекла. Проверьте историю после входа.',true);return false;}if(!['network_error','database_error','rate_limited','busy'].includes(error.message))delete productPending[message];msg(message,err(error),true);return false;}finally{if(e===epoch){busy=false;button.disabled=false;}}}
@@ -32,7 +32,7 @@ function cardStatus(c){return ({active:'Активна',frozen:'Замороже
 function cardCurrency(c){return String(c.currency||'SIM:VLR').replace('SIM:','');}
 async function copyCardField(btn,val,label){
   try{await navigator.clipboard.writeText(val);msg('card-detail-message',label+' скопирован.');}
-  catch{msg('card-detail-message','Скопируйте '+label.toLowerCase()+' вручную.',true);}
+  catch{msg('card-detail-message','Скопируйте '+label.toLowerCase()+' вручную.',true);return;}
   const prev=btn.textContent;btn.textContent='Готово ✓';btn.classList.add('is-copied');
   setTimeout(()=>{btn.textContent=prev;btn.classList.remove('is-copied');},1400);
 }
@@ -43,7 +43,7 @@ function copyRow(label,displayVal,copyVal){
   btn.onclick=e=>{e.stopPropagation();copyCardField(btn,copyVal,label);};
   row.append(info,btn);return row;
 }
-function flipCard(c,onStatus){
+function flipCard(c){
   const theme=['azure','midnight','lilac'].includes(c.design)?c.design:'azure';
   const pan=fictiPan17(c.identifier||c.id),exp=cardExpiry(c.expires_at);
   const wrap=element('div',undefined,'card-flip-wrap'),inner=element('div',undefined,'card-flip-inner');
@@ -65,15 +65,6 @@ function flipCard(c,onStatus){
   grid.append(copyRow('Срок',exp,exp),copyRow('CVV (5)',pan.cvv,pan.cvv));
   const foot=element('div',undefined,'card-back-foot');
   foot.append(element('small',cardStatus(c),'card-back-status'));
-  if(c.status!=='closed'&&typeof onStatus==='function'){
-    const actions=element('div',undefined,'card-back-actions');
-    for(const [label,status] of [[c.status==='active'?'Заморозить':'Разморозить',c.status==='active'?'frozen':'active'],['Закрыть','closed']]){
-      const b=element('button',label,'card-back-btn');b.type='button';
-      b.onclick=e=>{e.stopPropagation();onStatus(status,b);};
-      actions.append(b);
-    }
-    foot.append(actions);
-  }
   back.append(bHead,copyRow('Номер карты',pan.grouped,pan.raw),grid,foot);
   const setOpen=open=>{
     wrap.classList.toggle('is-flipped',open);inner.setAttribute('aria-expanded',String(open));
@@ -154,11 +145,13 @@ function renderCardPager(){
 }
 $('card-list').addEventListener('scroll',updateCardPager,{passive:true});
 async function loadCards(){
-  const e=epoch,s=++productSeq;
+  const e=epoch,s=++productSeq,list=$('card-list');
+  list.setAttribute('aria-busy','true');
+  if(!list.children.length)list.append(element('p','Загрузка…','muted vc-loading'));
   try{
     const r=await api('/cards');if(e!==epoch||s!==productSeq)return;
     cardsCache=r.items||[];
-    const list=$('card-list');const previous=list.scrollLeft;list.replaceChildren();
+    const previous=list.scrollLeft;list.replaceChildren();
     if(!cardsCache.length){
       const empty=element('div',undefined,'card-empty');
       const art=element('div',undefined,'vc-empty-art');art.setAttribute('aria-hidden','true');art.innerHTML='<svg viewBox="0 0 64 44" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="58" height="38" rx="8"/><path d="M3 15h58M12 29h15"/></svg>';
@@ -173,7 +166,8 @@ async function loadCards(){
       }
     }
     list.scrollLeft=previous;renderCardPager();
-  }catch(error){if(e===epoch&&s===productSeq)msg('card-message',err(error),true);}
+  }catch(error){if(e===epoch&&s===productSeq){list.querySelector('.vc-loading')?.remove();msg('card-message',err(error),true);}}
+  finally{if(e===epoch&&s===productSeq)list.setAttribute('aria-busy','false');}
 }
 async function loadCardDetail(){
   if(!activeCardId){show('cards');return;}
@@ -185,10 +179,7 @@ async function loadCardDetail(){
     const r=await api('/cards/'+activeCardId);if(e!==epoch||s!==cardSeq)return;
     const c=r.card;
     $('card-detail-title').textContent='Карта ···· '+fictiPan17(c.identifier||c.id).raw.slice(-4);
-    $('card-detail-card').replaceChildren(flipCard(c,async(status,btn)=>{
-      if(status==='closed'&&!confirm('Закрыть карту навсегда?'))return;
-      if(await mutate('/cards/'+c.id+'/status',{status,version:c.version},btn,'card-detail-message',false)){await loadCardDetail();await loadCards();}
-    }));
+    $('card-detail-card').replaceChildren(flipCard(c));
     reveal.disabled=false;reveal.onclick=()=>{const inner=$('card-detail-card').querySelector('.card-flip-inner');if(inner)inner.click();};
     const meta=$('card-detail-meta');
     for(const [label,value] of [['Платёжная система',cardNetwork(c.network).label],['Валюта',cardCurrency(c)+' · '+cardNetwork(c.network).label],['Статус',cardStatus(c)],['Счёт карты',c.account_id],['Действует до',new Date(c.expires_at).toLocaleDateString(window.VeloraI18n?window.VeloraI18n.locale():'ru-RU')]]){

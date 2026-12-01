@@ -1588,3 +1588,13 @@ body.bank:is([data-view="cards"],[data-view="card-new"],[data-view="card-detail"
  .vc-card-section,.vc-detail-visual,.vc-preview-stage,.vc-form-fields,.vc-section{padding:12px}
 }
 @media(prefers-reduced-motion:reduce){.vc-screen #card-list{scroll-behavior:auto}.vc-screen .card-flip-inner{transition:none!important}}
+
+/* Card details: keep the reverse for credentials, actions live underneath. */
+.vc-detail-visual .card-face-back .card-copy-row code{color:inherit;font-size:12px}
+.vc-detail-visual .card-face-back .card-copy-btn{color:inherit;min-height:40px}
+.vc-detail-visual .card-face-back .card-back-close{min-height:40px}
+.vc-detail-visual .card-back-foot{min-height:22px;justify-content:flex-end}
+.vc-screen .vc-loading{width:100%;padding:50px 12px;text-align:center}
+.vc-screen .vx-meta .card-meta-row:not(.card-meta-wide) span{flex:0 0 40%;min-width:0}
+.vc-screen .vx-meta .card-meta-row strong{min-width:0;flex:1}
+@media(max-width:360px){.vc-detail-visual .card-face-back .card-copy-row code{font-size:10px}}
