@@ -365,6 +365,7 @@ $('auth-form').onsubmit=async e=>{
       if(!/^\d{6}$/.test(code)){authError(authT('code_invalid'));return;}
       authBusy(true);
       const d=await api('/auth/email/verify','POST',{email:authEmail,code});
+      if(d.login_required===true){registerPassword='';authPassword='';$('login-password').value='';authOpen('login-password');authError(authLang==='en'?'Email verified. Sign in with your password.':'Почта подтверждена. Войдите с паролем.');return;}
       await authEnter(d);return;
     }
     if(screen==='login-password'){
