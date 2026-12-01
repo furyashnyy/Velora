@@ -248,8 +248,8 @@
        saveForm(f,'Пригласить снова',()=>adminSave('admin/banks/'+encodeURIComponent(d.id)+'/staff',{user_id:s.user_id,version:s.version,role:r.value,status:'invited'},'Пригласить сотрудника снова?'));continue;
       }
       const f=adminForm(box,'@'+s.username+' · '+(staffNames[s.status]||s.status),'Изменение полномочий сотрудника.');
-      const role=adminField(f,'Роль',s.role,{options:Object.entries(roleNames)});const state=adminField(f,'Доступ',s.status,{options:[...(s.status==='invited'?[['invited','Приглашён']]:[]),['active','Активен'],['revoked','Отозван']]});
-      saveForm(f,'Сохранить сотрудника',()=>{if(state.value==='invited'){$('message').textContent='Выберите активный или отозванный доступ.';return;}$('message').textContent='';adminSave('admin/banks/'+encodeURIComponent(d.id)+'/staff',{user_id:s.user_id,version:s.version,role:role.value,status:state.value},'Изменить полномочия сотрудника?');});
+      const role=adminField(f,'Роль',s.role,{options:Object.entries(roleNames)});const state=adminField(f,'Доступ',s.status,{options:[s.status==='invited'?['invited','Ожидает принятия']:['active','Активен'],['revoked','Отозван']]});
+      saveForm(f,'Сохранить сотрудника',()=>{$('message').textContent='';adminSave('admin/banks/'+encodeURIComponent(d.id)+'/staff',{user_id:s.user_id,version:s.version,role:role.value,status:state.value},'Изменить полномочия сотрудника?');});
      }
      box.append(node('h2','Черновики продуктов','admin-section-title'));
      const create=adminForm(box,'Создать продукт','Создаёт черновик, не заключает договор с клиентом.');
