@@ -11,7 +11,8 @@ fn decode_mac(s:&str)->Option<Vec<u8>>{
     if s.len()!=64||!s.bytes().all(|b|b.is_ascii_hexdigit()){return None;}
     s.as_bytes().chunks_exact(2).map(|p|u8::from_str_radix(std::str::from_utf8(p).ok()?,16).ok()).collect()
 }
-fn verify(raw:&str,bot:&str,now:u64)->Option<(i64,Vec<u8>)>{
+fn verify(raw:&str,bot:&str,now:u64)->Option<(i64,Vec<u8>)>{verify_with_ttl(raw,bot,now,TTL)}
+fn verify_with_ttl(raw:&str,bot:&str,now:u64,max_age:u64)->Option<(i64,Vec<u8>)>{
     if raw.is_empty()||raw.len()>8192{return None;}
     // Reject malformed percent encoding and invalid UTF-8 rather than accepting lossy aliases.
     let bytes=raw.as_bytes();let mut i=0;
@@ -26,7 +27,7 @@ fn verify(raw:&str,bot:&str,now:u64)->Option<(i64,Vec<u8>)>{
     let data=fields.iter().map(|(k,v)|format!("{k}={v}")).collect::<Vec<_>>().join("\n");
     check.update(data.as_bytes());check.verify_slice(&mac).ok()?;
     let date=fields.get("auth_date")?.parse::<u64>().ok()?;
-    if date>now.saturating_add(30)||now.saturating_sub(date)>TTL{return None;}
+    if date>now.saturating_add(30)||now.saturating_sub(date)>max_age{return None;}
     let user:Value=serde_json::from_str(fields.get("user")?).ok()?;
     let id=user.get("id")?.as_i64().filter(|v|*v>0)?;
     if user.get("is_bot").and_then(Value::as_bool)==Some(true){return None;}
@@ -44,6 +45,19 @@ async fn event(tx:&mut Transaction<'_,Sqlite>,u:&str,kind:&str)->Result<()> {sql
 pub async fn settings(pool:&SqlitePool,t:&[u8])->Result<Value>{let mut tx=pool.begin().await?;let u=actor(&mut tx,t).await?;let v=value(&mut tx,include_str!("../queries/mini_settings.sql"),&u).await?;tx.commit().await?;Ok(v)}
 pub async fn consent(pool:&SqlitePool,t:&[u8],key:Option<&[u8;32]>,action:&str,password:Option<String>,proof:Option<&str>)->Result<Value>{let u=auth::user_for_token(pool,t).await?;auth::rate(pool,&format!("mini:consent:{u}"),5).await?;let expected=match action{"enable"=>Some(auth::password_for(pool,&u,password.ok_or(Error::Invalid)?).await?),"disable"|"revoke" if password.is_none()&&proof.is_none()=>None,_=>return Err(Error::Invalid)};let mut tx=writer(pool).await?;if actor(&mut tx,t).await?!=u{return Err(Error::Unauthorized);}match action{"enable"=>{auth::password_still(&mut tx,&u,&expected.ok_or(Error::Invalid)?).await?;let n:i64=sqlx::query_scalar("SELECT count(*) FROM telegram_links WHERE user_id=?").bind(&u).fetch_one(&mut *tx).await?;if n==0{return Err(Error::MiniNotLinked);}auth::consume(&mut tx,&u,key,proof).await?;if sqlx::query("INSERT INTO mini_consents(user_id) VALUES(?) ON CONFLICT DO NOTHING").bind(&u).execute(&mut *tx).await?.rows_affected()==1{event(&mut tx,&u,"enabled").await?;}},"disable"=>{if sqlx::query("DELETE FROM mini_consents WHERE user_id=?").bind(&u).execute(&mut *tx).await?.rows_affected()==1{event(&mut tx,&u,"disabled").await?;}},"revoke"=>{sqlx::query("DELETE FROM mini_sessions WHERE user_id=?").bind(&u).execute(&mut *tx).await?;event(&mut tx,&u,"revoked").await?;},_=>return Err(Error::Invalid)}let v=value(&mut tx,include_str!("../queries/mini_settings.sql"),&u).await?;tx.commit().await?;Ok(v)}
 pub fn verify_init(init_data:&str,bot_token:&str)->Result<(i64,Vec<u8>)>{if bot_token.is_empty(){return Err(Error::Unauthorized);}let now=SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_|Error::Unauthorized)?.as_secs();verify(init_data,bot_token,now).ok_or(Error::Unauthorized)}
+/// Resume never creates a session. A signed Telegram identity must match the existing bearer.
+pub async fn resume(pool:&SqlitePool,token:&str,init_data:&str,bot_token:&str)->Result<Value>{
+    if bot_token.is_empty(){return Err(Error::Unauthorized);}
+    let now=SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_|Error::Unauthorized)?.as_secs();
+    let (tid,_)=verify_with_ttl(init_data,bot_token,now,2592000).ok_or(Error::Unauthorized)?;
+    auth::rate(pool,&format!("mini:resume:{tid}"),20).await?;
+    let row:Option<(i64,i64)>=sqlx::query_as("SELECT l.telegram_id,s.expires_at-unixepoch() FROM mini_sessions s JOIN telegram_links l ON l.user_id=s.user_id JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>unixepoch() AND u.deleted_at IS NULL").bind(mini_hash(token)?).fetch_optional(pool).await?;
+    let (linked,remaining)=row.ok_or(Error::Unauthorized)?;
+    if linked!=tid{return Err(Error::Unauthorized);}
+    let mut v=email_state(pool,token).await?;
+    v["expires_in"]=json!(remaining);
+    Ok(v)
+}
 pub async fn exchange(pool:&SqlitePool,init_data:&str,bot_token:&str)->Result<Value>{let (tid,proof)=verify_init(init_data,bot_token)?;auth::rate(pool,&format!("mini:exchange:{tid}"),5).await?;let mut tx=writer(pool).await?;let linked:i64=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM telegram_links WHERE telegram_id=?)").bind(tid).fetch_one(&mut *tx).await?;if linked==0{return Err(Error::MiniNotLinked);}let u:String=sqlx::query_scalar("SELECT l.user_id FROM telegram_links l JOIN mini_consents c ON c.user_id=l.user_id JOIN users u ON u.id=l.user_id AND u.deleted_at IS NULL WHERE l.telegram_id=?").bind(tid).fetch_optional(&mut *tx).await?.ok_or(Error::MiniNotEnabled)?;if sqlx::query("INSERT INTO mini_proofs VALUES(?,unixepoch()+600) ON CONFLICT DO NOTHING").bind(proof).execute(&mut *tx).await?.rows_affected()!=1{return Err(Error::MiniReplay);}let token=format!("vmini_{}",auth::hex(&auth::random::<32>()));sqlx::query("INSERT INTO mini_sessions(token_hash,user_id,expires_at) VALUES(?,?,unixepoch()+?)").bind(auth::digest(&token)).bind(&u).bind(auth::mini_session_ttl()).execute(&mut *tx).await?;event(&mut tx,&u,"exchanged").await?;tx.commit().await?;Ok(json!({"token":token,"expires_in":auth::mini_session_ttl(),"scope":"mini:read"}))}
 /// New Telegram-only account. One Telegram identity can own exactly one Velora account.
 pub async fn register_telegram(pool:&SqlitePool,init_data:&str,bot_token:&str,username:&str)->Result<Value>{
