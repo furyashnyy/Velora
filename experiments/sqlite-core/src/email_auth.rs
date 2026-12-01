@@ -131,6 +131,8 @@ pub async fn login(pool: &SqlitePool, key: Option<&[u8; 32]>, email: &str, passw
     let token = auth::hex(&auth::random::<32>());
     let mut tx = writer(pool).await?;
     auth::password_still(&mut tx, &uid, &hash).await?;
+    let still:i64=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE id=? AND email=? AND email_verified=1)").bind(&uid).bind(&email).fetch_one(&mut *tx).await?;
+    if still==0{return Err(Error::Unauthorized);}
     auth::consume(&mut tx, &uid, key, proof).await?;
     sqlx::query("INSERT INTO sessions VALUES(?,?,unixepoch()+?)").bind(auth::digest(&token)).bind(&uid).bind(auth::web_session_ttl()).execute(&mut *tx).await?;
     tx.commit().await?;
