@@ -1334,3 +1334,91 @@ body.dark .vx-action-ic{background:#242730;color:#f5f6fa}
   body.bank .vx-cards-head h2{font-size:28px}
 }
 @media(max-width:360px){body.bank .vx-action-ic{width:44px;height:44px}}
+
+
+/* Revolut-inspired Home composition. Only the overview owns this full-bleed stage.
+   The account rail and live transaction list remain the existing banking components. */
+.vx-home-revolut{
+  --home-stage:#242c5c;
+  --home-foreground:#fff;
+  --home-secondary:rgba(255,255,255,.72);
+  --home-control:rgba(255,255,255,.16);
+  display:block;overflow:visible;background:transparent;
+}
+.vx-home-revolut .vx-home-stage{
+  min-width:0;padding:16px 20px 20px;border-radius:26px;
+  color:var(--home-foreground);
+  background:linear-gradient(155deg,#3b4e86 0%,#27335e 48%,#151b37 100%);
+}
+.vx-home-revolut .vx-profile{display:flex;align-items:center;gap:8px;min-width:0}
+.vx-home-revolut .vx-profile-user{flex:0 0 42px;min-width:42px;width:42px;position:relative;color:#fff}
+.vx-home-revolut .vx-profile-user strong{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.vx-home-revolut .vx-avatar{width:42px;height:42px;border-radius:50%;background:var(--home-control);color:#fff}
+.vx-home-revolut .vx-search{flex:1;min-width:0;min-height:44px;background:var(--home-control);border:0;border-radius:99px;color:#fff;padding-inline:12px}
+.vx-home-revolut .vx-search input{font-size:15px;color:#fff;outline-offset:0}
+.vx-home-revolut .vx-search input::placeholder{color:var(--home-secondary)}
+.vx-home-revolut .vx-profile-link,.vx-home-revolut #mini-admin-link{flex:0 0 44px;width:44px;height:44px;min-width:44px;border-radius:50%;color:#fff;background:var(--home-control)}
+.vx-home-revolut .vx-profile svg{width:22px;height:22px}
+.vx-home-revolut .vx-hero{background:none;box-shadow:none;padding:0;border-radius:0;color:#fff;overflow:visible}
+.vx-home-revolut .vx-hero::after{display:none}
+.vx-home-revolut .vx-balance-slide{min-height:220px;padding:40px 8px 18px;justify-content:center;gap:0}
+.vx-home-revolut .vx-eyebrow{font-size:14px;letter-spacing:0;font-weight:550;color:var(--home-secondary)}
+.vx-home-revolut .vx-amount{font-size:clamp(34px,10vw,58px);letter-spacing:-.06em;line-height:1.04;font-weight:700;gap:8px;margin:6px 0 0;color:#fff}
+.vx-home-revolut .vx-amount i{font-size:19px;letter-spacing:-.01em;opacity:.85}
+.vx-home-revolut .vx-hero .vx-pill{background:var(--home-control);box-shadow:none;color:#fff;min-width:0;min-height:38px;padding:8px 22px;margin-top:16px}
+.vx-home-revolut .vx-hero .vx-pill:hover{background:rgba(255,255,255,.25)}
+.vx-home-revolut .vx-dots{margin:0 auto 8px}
+.vx-home-revolut .vx-dots button{width:18px;min-width:18px}
+.vx-home-revolut .vx-actions{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:6px 0 0;background:none}
+.vx-home-revolut .vx-action{color:#fff;font-size:12px;font-weight:550;min-width:0;gap:8px;line-height:1.25}
+.vx-home-revolut .vx-action-ic{width:54px;height:54px;background:var(--home-control);color:#fff;box-shadow:none}
+.vx-home-revolut .vx-action:hover .vx-action-ic{background:rgba(255,255,255,.26)}
+.vx-home-revolut .vx-action-ic .icon{width:23px;height:23px}
+.vx-home-revolut .vx-home-feed{min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:22px;padding-top:16px}
+.vx-home-revolut .vx-transactions{margin:0;background:var(--surface);border:0;border-radius:24px;padding:16px 18px 5px}
+.vx-home-revolut .vx-sheet-head h2,.vx-home-revolut .vx-contacts h2{font-size:18px;font-weight:650;letter-spacing:-.025em}
+.vx-home-revolut .vx-history-icon{width:40px;height:40px;display:grid;place-items:center;border-radius:50%;background:var(--field);color:var(--text);padding:0}
+.vx-home-revolut .vx-history-icon svg{width:19px;height:19px}
+.vx-home-revolut #recent .row{padding-block:13px;border:0;min-height:65px;gap:11px}
+.vx-home-revolut #recent .row-symbol{width:42px;height:42px;border-radius:50%;font-weight:550}
+.vx-home-revolut #recent .row-info>span{font-size:14px;font-weight:600}
+.vx-home-revolut #recent .row-info small{font-size:12px}
+.vx-home-revolut #recent .row strong{font-size:14px;max-width:48%}
+.vx-home-revolut #recent.empty{padding:18px 0;color:var(--muted)}
+.vx-home-revolut .vx-all-transactions{width:100%;min-height:48px;color:var(--blue);font-size:14px;font-weight:650;background:none;border-top:1px solid var(--line);margin-top:5px}
+.vx-home-revolut .vx-contacts{padding:0 4px}
+.vx-home-revolut .vx-products{background:transparent;padding:0 4px}
+.vx-home-revolut .vx-grid{grid-auto-columns:minmax(144px,43%);gap:10px}
+.vx-home-revolut .vx-product{border:0;min-height:118px;border-radius:20px;padding:14px;background:var(--surface)}
+.vx-home-revolut .vx-prod-art{border-radius:5px}
+.vx-home-revolut .vx-home-disclosure{font-size:11px;line-height:1.5;color:var(--muted);text-align:center;padding:0 8px 4px}
+.vx-home-revolut .vx-skeleton i{background:linear-gradient(100deg,var(--field) 30%,var(--line) 50%,var(--field) 70%);background-size:220% 100%}
+.vx-home-revolut .vx-retry p{color:var(--muted)}
+.vx-home-revolut .vx-more{color:var(--blue)}
+body.dark .vx-home-revolut .vx-home-stage{background:linear-gradient(155deg,#394a7e 0%,#252e55 48%,#10152b 100%)}
+@media(max-width:700px){
+  body.bank[data-view="overview"]:has(#dashboard:not([hidden]))>.top{display:none}
+  body.bank[data-view="overview"]:has(#dashboard:not([hidden])) #dashboard{padding:0 0 calc(92px + env(safe-area-inset-bottom))}
+  body.bank[data-view="overview"] .workspace{padding-top:0}
+  body.bank[data-view="overview"] #status:not(:empty){margin:0;padding:8px 16px}
+  body.bank[data-view="overview"] .vx-home-revolut{width:100%;max-width:none;padding:0;border-radius:0}
+  body.bank .vx-home-revolut .vx-home-stage{border-radius:0 0 30px 30px;padding: max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 22px max(16px,env(safe-area-inset-left))}
+  body.bank .vx-home-revolut .vx-home-feed{padding:12px 14px 0;gap:20px}
+  body.bank .vx-home-revolut .vx-balance-slide{min-height:205px;padding:32px 4px 16px}
+  body.bank .vx-home-revolut .vx-amount{font-size:clamp(32px,11vw,49px)}
+  body.bank .vx-home-revolut .vx-amount i{font-size:17px}
+  body.bank .vx-home-revolut .vx-action{font-size:11.5px}
+  body.bank .vx-home-revolut .vx-action-ic{width:51px;height:51px}
+  body.bank[data-view="overview"] .layout aside nav{left:0;right:0;bottom:0;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;padding:8px max(8px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));background:var(--surface)}
+  body.bank[data-view="overview"] .layout aside nav .nav{background:transparent;color:var(--muted);font-size:10px;gap:4px;border-radius:0;min-height:52px;padding:6px 1px}
+  body.bank[data-view="overview"] .layout aside nav .nav.active{color:var(--text);font-weight:700}
+  body.bank[data-view="overview"] .layout aside nav .nav .icon{width:24px;height:24px}
+}
+@media(max-width:360px){
+  body.bank .vx-home-revolut .vx-profile{gap:6px}
+  body.bank .vx-home-revolut .vx-profile-link,body.bank .vx-home-revolut #mini-admin-link{width:40px;min-width:40px;flex-basis:40px}
+  body.bank .vx-home-revolut .vx-action-ic{width:45px;height:45px}
+  body.bank .vx-home-revolut .vx-home-stage{padding-inline:12px}
+  body.bank .vx-home-revolut .vx-home-feed{padding-inline:10px}
+}
+@media(prefers-reduced-motion:reduce){.vx-home-revolut .vx-balance-rail{scroll-behavior:auto}}

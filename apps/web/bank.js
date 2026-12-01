@@ -90,7 +90,7 @@ function renderHomeWallets(accounts,primary){
   homeDots.replaceChildren();
   for(const a of next.slice(1)){
     const slide=document.createElement('div');slide.className='vx-balance-slide';slide.dataset.accountId=a.id;
-    const label=document.createElement('p');label.className='vx-eyebrow';label.textContent='Валютный счёт';
+    const label=document.createElement('p');label.className='vx-eyebrow';label.textContent='Личный счёт';
     const amount=document.createElement('div');amount.className='vx-amount';
     const value=document.createElement('span');value.textContent=money(a.balance_minor);
     const currency=document.createElement('i');currency.textContent=homeCurrency(a);amount.append(value,currency);
@@ -434,6 +434,7 @@ show=function(view,opts){
   else if(view!==previous||!history.state){history.pushState({view},'','#'+view);navDepth+=1;}
   currentView=view;
   if(view==='overview'||view==='payments')loadHomeContacts();
+  if(view==='overview')requestAnimationFrame(updateHomeDots);
   if(MINI_BANK){try{const backButton=window.Telegram?.WebApp?.BackButton;if(navDepth>0)backButton?.show();else backButton?.hide();}catch{}}
   const back=$('back-button');if(back)back.hidden=navDepth===0;
 };
