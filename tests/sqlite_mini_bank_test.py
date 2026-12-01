@@ -58,4 +58,21 @@ class MiniBank(unittest.TestCase):
         self.assertEqual(self.db.execute("UPDATE mini_email_challenges SET delivered_at=unixepoch() WHERE user_id=? AND email=? AND code_hash=? AND delivered_at IS NULL",params).rowcount,1)
         self.assertEqual(pending(),(params[2],))
         self.assertEqual(self.db.execute("DELETE FROM mini_email_challenges WHERE user_id=? AND email=? AND code_hash=? AND delivered_at IS NULL",params).rowcount,0)
+    def test_admin_suspension_guards_and_restore(self):
+        self.db.execute('INSERT INTO admin_suspensions(user_id,telegram_admin_id) VALUES(?,?)',(self.a,999))
+        self.db.execute('DELETE FROM sessions WHERE user_id=?',(self.a,))
+        self.db.execute('DELETE FROM mini_sessions WHERE user_id=?',(self.a,))
+        with self.assertRaisesRegex(sqlite3.IntegrityError,'admin_suspended'):
+            self.bank(b'x'*32,self.a)
+        with self.assertRaisesRegex(sqlite3.IntegrityError,'admin_suspended'):
+            self.db.execute('INSERT INTO mini_sessions(token_hash,user_id,expires_at) VALUES(?,?,unixepoch()+900)',(b'y'*32,self.a))
+        with self.assertRaisesRegex(sqlite3.IntegrityError,'admin_suspended'):
+            self.db.execute('INSERT INTO telegram_oidc_grants VALUES(?,?,unixepoch()+300)',(b'z'*32,12345))
+        self.bank(b'w'*32,self.b)
+        self.db.execute('INSERT INTO admin_user_events(telegram_admin_id,user_id,action) VALUES(?,?,?)',(999,self.a,'suspend'))
+        self.assertEqual(self.db.execute('SELECT action FROM admin_user_events WHERE user_id=?',(self.a,)).fetchone(),('suspend',))
+        self.db.execute('DELETE FROM admin_suspensions WHERE user_id=?',(self.a,))
+        self.bank(b'x'*32,self.a)
+        self.db.execute('INSERT INTO mini_sessions(token_hash,user_id,expires_at) VALUES(?,?,unixepoch()+900)',(b'y'*32,self.a))
+        self.assertEqual(self.db.execute('PRAGMA foreign_key_check').fetchall(),[])
 if __name__=='__main__':unittest.main()

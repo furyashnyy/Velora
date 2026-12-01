@@ -121,6 +121,11 @@ pub(crate) async fn logout(State(app):State<App>,h:HeaderMap)->Api<Json<Value>> 
 pub(crate) async fn admin(State(app):State<App>,h:HeaderMap)->Api<Json<Value>> {
     enabled(&app)?;
     let token=bearer(&h)?;
+    if !owner_token(token){
+        let id=admin::linked_admin_id(&app,token).await?;
+        throttle(&app,&format!("mini:admin-probe:{id}"),30).await?;
+        return Ok(Json(json!({"admin":true,"requires_admin_session":true})));
+    }
     let id=admin::owner_id(&app,token).await?;
     throttle(&app,&format!("mini:admin:{id}"),30).await?;
     let v=stats(&app).await?;

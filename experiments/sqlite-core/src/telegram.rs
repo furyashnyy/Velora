@@ -124,6 +124,21 @@ pub async fn owner_session(pool:&SqlitePool,telegram_id:i64)->Result<Value>{
     tx.commit().await?;
     Ok(json!({"token":token,"expires_in":900,"scope":"owner:read"}))
 }
+/// Exchange fresh, signed Telegram WebApp data for a separate short-lived
+/// administration session. The HTTP layer must verify the configured allowlist.
+pub async fn owner_exchange(pool:&SqlitePool, init_data:&str, bot_token:&str, expected_id:i64)->Result<Value>{
+    let (id,proof)=verify_init(init_data,bot_token)?;
+    if id!=expected_id || id<=0 {return Err(Error::Unauthorized);}
+    auth::rate(pool,&format!("mini:owner:{id}"),6).await?;
+    let token=format!("vown_{}",auth::hex(&auth::random::<32>()));
+    let proof=auth::digest(&format!("owner:{}",auth::hex(&proof)));
+    let mut tx=writer(pool).await?;
+    if sqlx::query("INSERT INTO mini_proofs VALUES(?,unixepoch()+600) ON CONFLICT DO NOTHING").bind(proof).execute(&mut *tx).await?.rows_affected()!=1{return Err(Error::MiniReplay);}
+    sqlx::query("DELETE FROM owner_sessions WHERE expires_at<=unixepoch()").execute(&mut *tx).await?;
+    sqlx::query("INSERT INTO owner_sessions(token_hash,telegram_id,expires_at) VALUES(?,?,unixepoch()+900)").bind(auth::digest(&token)).bind(id).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(json!({"token":token,"expires_in":900,"scope":"owner:admin"}))
+}
 pub async fn owner_identity(pool:&SqlitePool,token:&str)->Result<i64>{
     if token.len()!=69||!token.starts_with("vown_")||!token[5..].bytes().all(|b|b.is_ascii_hexdigit()){return Err(Error::Unauthorized);}
     sqlx::query_scalar("SELECT telegram_id FROM owner_sessions WHERE token_hash=? AND expires_at>unixepoch()").bind(auth::digest(token)).fetch_optional(pool).await?.ok_or(Error::Unauthorized)
