@@ -21,6 +21,8 @@ pub(crate) async fn send_code(to: &str, purpose: &str, code: &str) -> Result<(),
     let tls = env("SMTP_TLS").map(|v| !matches!(v.to_ascii_lowercase().as_str(), "false" | "0" | "no")).unwrap_or(true);
     let (subject, body) = if purpose == "reset" {
         ("Velora password reset", format!("VELORA | Security\n\nPassword reset\n\n{code}\n\nThis one-time code expires in 15 minutes. Never share it with anyone. If you did not request a reset, ignore this message.\n\nVelora is a financial simulation. No real money is involved."))
+    } else if purpose=="security" {
+        ("Velora security confirmation",format!("VELORA | Security\n\nConfirm a sensitive account action\n\n{code}\n\nThis one-time code expires in 10 minutes. Never share it. If you did not request this action, ignore this message.\n\nVelora is a financial simulation."))
     } else {
         ("Velora confirmation code", format!("VELORA | Security\n\nConfirm your email address\n\n{code}\n\nThis one-time code expires in 15 minutes. Never share it with anyone. If you did not request this code, ignore this message.\n\nVelora is a financial simulation. No real money is involved."))
     };
