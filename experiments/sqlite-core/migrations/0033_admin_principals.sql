@@ -44,3 +44,29 @@ BEGIN SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM admin_principals WHERE user_id=N
 CREATE TRIGGER admin_card_identity_guard BEFORE INSERT ON admin_card_events
 WHEN EXISTS(SELECT 1 FROM admin_principals WHERE user_id=NEW.reviewer)
 BEGIN SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM admin_principals WHERE user_id=NEW.reviewer AND telegram_admin_id=NEW.telegram_admin_id) THEN RAISE(ABORT,'invalid admin principal') END; END;
+
+CREATE TRIGGER admin_principal_support_agents_guard BEFORE INSERT ON support_agents WHEN EXISTS(SELECT 1 FROM admin_principals WHERE user_id=NEW.user_id) BEGIN SELECT RAISE(ABORT,'admin principal cannot act as customer'); END;
+-- Owner replies are separately identified; they do not impersonate an assigned agent
+-- or require adding the global owner to the ordinary support-agent role.
+CREATE TABLE admin_support_replies(
+ message_id TEXT PRIMARY KEY NOT NULL,
+ ticket TEXT NOT NULL REFERENCES support_tickets(id),
+ principal TEXT NOT NULL REFERENCES admin_principals(user_id),
+ telegram_admin_id INTEGER NOT NULL REFERENCES admin_principals(telegram_admin_id),
+ created_at INTEGER NOT NULL DEFAULT(unixepoch())
+) STRICT;
+CREATE TRIGGER admin_support_reply_identity BEFORE INSERT ON admin_support_replies BEGIN
+ SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM admin_principals WHERE user_id=NEW.principal AND telegram_admin_id=NEW.telegram_admin_id)
+ THEN RAISE(ABORT,'invalid admin principal') END;
+END;
+CREATE TRIGGER admin_support_reply_no_update BEFORE UPDATE ON admin_support_replies BEGIN SELECT RAISE(ABORT,'immutable admin reply'); END;
+CREATE TRIGGER admin_support_reply_no_delete BEFORE DELETE ON admin_support_replies BEGIN SELECT RAISE(ABORT,'immutable admin reply'); END;
+DROP TRIGGER support_message_guard;
+CREATE TRIGGER support_message_guard BEFORE INSERT ON support_messages BEGIN
+ SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM support_tickets t WHERE t.id=NEW.ticket AND t.status='open' AND (
+ (NEW.sender_kind='customer' AND t.owner_id=NEW.sender)
+ OR (NEW.sender_kind='agent' AND ((t.agent_id=NEW.sender AND EXISTS(SELECT 1 FROM support_agents WHERE user_id=NEW.sender))
+ OR EXISTS(SELECT 1 FROM admin_support_replies a WHERE a.message_id=NEW.id AND a.ticket=t.id AND a.principal=NEW.sender)))))
+ THEN RAISE(ABORT,'support_not_found') END;
+ SELECT CASE WHEN (SELECT count(*) FROM support_messages WHERE ticket=NEW.ticket)>=200 THEN RAISE(ABORT,'support_limit') END;
+END;
