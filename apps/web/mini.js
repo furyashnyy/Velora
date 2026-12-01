@@ -2,15 +2,15 @@
 (() => {
  const $=id=>document.getElementById(id), tg=window.Telegram?.WebApp;
  let token=null,deadline=0,expiry=null,view='home',generation=0,busy=false,recovering=false,adminSection='overview';
- const telegramId=String(tg?.initDataUnsafe?.user?.id||new URLSearchParams(tg?.initData||'').get('user')||'');
+ let telegramId='';try{const id=JSON.parse(new URLSearchParams(tg?.initData||'').get('user')||'null')?.id??tg?.initDataUnsafe?.user?.id;if(Number.isSafeInteger(id)&&id>0)telegramId=String(id);}catch{}
  const namespace=encodeURIComponent(telegramId);
  const STORE='velora.mini.session.'+namespace, SIGNED_OUT='velora.mini.signed-out.'+namespace;
  function scheduleExpiry(){clearTimeout(expiry);const remain=deadline-Date.now();if(remain<=0){end(messages.unauthorized);return;}expiry=setTimeout(scheduleExpiry,Math.min(remain,2147483647));}
  function signedOut(){try{return localStorage.getItem(SIGNED_OUT)==='1'}catch{return false}}
  function setSignedOut(value){try{if(value)localStorage.setItem(SIGNED_OUT,'1');else localStorage.removeItem(SIGNED_OUT)}catch{}}
- function persist(){if(!token)return;try{localStorage.setItem(STORE,JSON.stringify({token,deadline,view}))}catch{}}
+ function persist(){if(!token||!telegramId)return;try{localStorage.setItem(STORE,JSON.stringify({token,deadline,view}))}catch{}}
  function forget(){try{localStorage.removeItem(STORE)}catch{}try{sessionStorage.removeItem(STORE)}catch{}}
- function stored(){try{const s=JSON.parse(localStorage.getItem(STORE)||'null');if(s&&typeof s.token==='string'&&Number(s.deadline)>Date.now()+2000)return s}catch{}return null}
+ function stored(){if(!telegramId)return null;try{const s=JSON.parse(localStorage.getItem(STORE)||'null');if(s&&/^vmini_[a-f0-9]{64}$/.test(s.token)&&Number.isSafeInteger(s.deadline)&&s.deadline>Date.now()&&s.deadline<=Date.now()+2592000000)return s}catch{}return null}
  const titles={home:'Счета',history:'История операций',notifications:'Уведомления',cards:'Виртуальные карты',admin:'Админ-панель'};
  const names={transfer:'Перевод',grant:'Стартовый грант',daily_grant:'Ежедневный грант',rtgs:'Межбанковский перевод',payment_hold:'Резерв оплаты',payment_capture:'Оплата',payment_refund:'Возврат',shop_purchase:'Покупка',cashback:'Кешбэк',fx_trade:'Валютная сделка',support_reply:'Ответ поддержки',money_requested:'Запрос денег',money_request_paid:'Запрос оплачен'};
  const messages={smtp_unavailable:'Сервис отправки почты временно недоступен. Повторите позже.',email_verification_required:'Подтвердите адрес электронной почты.',unauthorized:'Сессия или данные входа истекли. Закройте Mini App и откройте снова.',mini_not_enabled:'Доступ не включён. В веб-банке откройте профиль → Telegram и разрешите Mini App.',mini_not_linked:'Этот Telegram не привязан к аккаунту Velora. Привяжите его в веб-банке: Профиль → Telegram.',mini_disabled:'Mini App не настроен сервером.',mini_replay:'Этот запуск уже использован. Закройте Mini App и откройте снова.',rate_limited:'Слишком много попыток. Попробуйте позже.',duplicate:'Этот Telegram уже привязан к аккаунту Velora. Войдите в него.',username_unavailable:'Это имя уже занято. Выберите другое.',invalid_action:'Имя: 3–32 латинских строчных символа, цифры или _.',database_error:'Сервис временно недоступен.'};
@@ -132,9 +132,9 @@
   persist();lock(false);
  }
  let gateEmail='';
- async function ensureEmail(){
+ async function ensureEmail(state){
   try{
-   const s=await request('email');
+   const s=state||await request('email');
    if(s.email_verified===true){$('email-gate').hidden=true;return true;}
    if(s.email_verified!==false)throw Error('invalid_response');
    gateEmail=s.email||'';
@@ -144,7 +144,7 @@
    return false;
   }catch(e){throw e;}
  }
- async function enterHome(){if(!await ensureEmail())return;showApp();await load('home');if(token&&!$('signed').hidden)await tryAdmin();}
+ async function enterHome(state){if(!await ensureEmail(state))return;showApp();await load('home');if(token&&!$('signed').hidden)await tryAdmin();}
  async function recoverSession(){
   if(recovering||signedOut()||!tg?.initData)return false;
   recovering=true;
@@ -211,7 +211,7 @@
  }else if(saved){
   token=saved.token;deadline=saved.deadline;view='home';
   scheduleExpiry();
-  enterHome().catch(async e=>{if(e.message==='unauthorized'){forget();token=null;clearTimeout(expiry);await exchangeSilently();}else{$('entry-status').textContent=say(e);$('connect').hidden=false;}}).finally(hidePre);
+  request('resume',{init_data:tg.initData}).then(state=>{if(!Number.isSafeInteger(state.expires_in)||state.expires_in<1||state.expires_in>2592000)throw Error('invalid_response');deadline=Date.now()+state.expires_in*1000;scheduleExpiry();persist();return enterHome(state);}).catch(async e=>{if(e.message==='unauthorized'){forget();token=null;clearTimeout(expiry);await exchangeSilently();}else{$('entry-status').textContent=say(e);$('connect').hidden=false;}}).finally(hidePre);
  }else if(tg?.initData){
   exchangeSilently().finally(hidePre);
  }else{
