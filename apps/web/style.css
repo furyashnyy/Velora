@@ -2202,3 +2202,18 @@ body.dark[data-view="cards"]:has(.vc-empty-deck){--bg:#14120f;--surface:#201d18;
 
 body.app-background *{animation-play-state:paused!important}
 #auth .rev-shell{-webkit-backdrop-filter:none}
+
+/* Empty wallet layout uses the available height without changing issued cards. */
+@media(max-width:700px){
+ .vc-screen:has(.vc-empty-deck){min-height:calc(var(--vvh,100dvh) - 108px);display:flex;flex-direction:column}
+ .vc-screen:has(.vc-empty-deck) .vc-card-section{display:flex;flex-direction:column;flex:1}
+ .vc-screen:has(.vc-empty-deck) #card-list{flex:1;align-items:center}
+ .vc-screen .card-empty:has(.vc-empty-deck){justify-content:center}
+ .vc-screen:has(.vc-empty-deck) .vc-footnote{margin:12px 0 0}
+}
+@media(max-height:560px){
+ #auth[data-screen="welcome"] .rev-deck{width:min(76vw,310px);top:45%}
+ #auth[data-screen="welcome"] .rev-wordmark{margin-top:12px;font-size:42px}
+ #auth[data-screen="welcome"] .rev-pill{min-height:44px;padding-block:10px}
+ #auth[data-screen="welcome"] .rev-foot{margin-top:8px}
+}

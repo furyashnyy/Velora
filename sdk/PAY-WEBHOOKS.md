@@ -15,7 +15,7 @@ Set the following environment variable in Coolify, replacing the example values 
 ]
 ```
 
-Variable: `VELORA_PAY_TARGETS`. Default: `[]`. Restart after changing configuration; use identical config on all replicas. The return URL is snapshotted at payment creation. Only a configured terminal emits events; sandbox payments do not emit these live events.
+Variable: `VELORA_PAY_TARGETS`. Default: `[]`. The active Compose file forwards this variable to the application. Restart after changing configuration; use identical config on all replicas. The return URL is snapshotted at payment creation. Only a configured terminal emits events; sandbox payments do not emit these live events.
 
 ## Delivery
 

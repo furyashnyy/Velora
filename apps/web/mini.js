@@ -4,7 +4,7 @@
  let token=null,deadline=0,expiry=null,view='home',generation=0,busy=false,recovering=false,adminSection='overview';
  let initData=tg?.initData||'';
  if(!initData){try{initData=JSON.parse(sessionStorage.getItem('velora.mini.handoff')||'null')?.init_data||''}catch{}}
- let telegramId='';try{const id=JSON.parse(new URLSearchParams(initData).get('user')||'null')?.id??tg?.initDataUnsafe?.user?.id;if(Number.isSafeInteger(id)&&id>0)telegramId=String(id);}catch{}
+ let telegramId='';try{const id=JSON.parse(new URLSearchParams(initData).get('user')||'null')?.id;if(Number.isSafeInteger(id)&&id>0)telegramId=String(id);}catch{}
  const namespace=encodeURIComponent(telegramId);
  const STORE='velora.mini.session.'+namespace, SIGNED_OUT='velora.mini.signed-out.'+namespace;
  const requestedView=new URLSearchParams(location.search).get('view');

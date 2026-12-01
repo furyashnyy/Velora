@@ -919,7 +919,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Success: id, status, replayed and checkout_path (/pay/{id})."
+            "description": "Success: id, status, replayed and checkout_path (/pay/{id}). Operator-configured return URLs and webhook targets are per terminal."
           },
           "400": {
             "description": "Invalid request"
@@ -3807,5 +3807,23 @@
         }
       }
     }
+  },
+  "x-velora-pay-webhooks": {
+    "configuration": "VELORA_PAY_TARGETS (operator-controlled HTTPS targets; see sdk/PAY-WEBHOOKS.md)",
+    "delivery": "at-least-once, max 12 attempts",
+    "headers": [
+      "Velora-Event-Id",
+      "Velora-Timestamp",
+      "Velora-Signature"
+    ],
+    "signature": "HMAC-SHA256 hex v1= over timestamp + '.' + raw body",
+    "events": [
+      "payment.created",
+      "payment.authorized",
+      "payment.captured",
+      "payment.cancelled",
+      "payment.expired",
+      "payment.refunded"
+    ]
   }
 }
