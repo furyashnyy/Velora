@@ -186,7 +186,11 @@ async fn main()->Result<(),Box<dyn std::error::Error>>{
  } else {let m=std::fs::symlink_metadata(path)?;if !m.is_file()||m.len()==0{return Err("not an initialized SQLite database".into());}
    #[cfg(unix)] {use std::os::unix::fs::PermissionsExt;if m.permissions().mode()&0o077!=0{return Err("SQLite file must be private (0600)".into());}}
  }
- let db=if init{core::open(path).await}else{core::open_existing(path).await}.map_err(|_|"SQLite initialization or migration failed")?;
+ let db=if init{core::open(path).await}else{core::open_existing(path).await}.map_err(|e|{
+    let phase=if init{"initialization"}else{"migration/open"};
+    eprintln!("Velora SQLite {phase} failed: {e:?}");
+    "SQLite initialization or migration failed"
+ })?;
  if init{db.close().await;return Ok(());}
     let hosts:Vec<String>=std::env::var("ALLOWED_HOSTS")?.split(',').map(|s|s.trim().to_ascii_lowercase()).filter(|s|!s.is_empty()).collect();
     if hosts.is_empty() || hosts.iter().any(|s|!s.bytes().all(|b|b.is_ascii_alphanumeric() || matches!(b,b'.'|b'-'|b':'))) { return Err("invalid ALLOWED_HOSTS".into()); }
