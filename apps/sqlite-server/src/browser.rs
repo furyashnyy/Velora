@@ -33,3 +33,27 @@ pub(crate) async fn logout(State(app):State<App>,h:HeaderMap)->Api<Response>{
     set_cookie(res.headers_mut(),SESSION,"",0);
     Ok(res)
 }
+
+#[cfg(test)]
+mod tests{
+    use super::*;
+    #[test]fn cookie_validation_and_origin(){
+        let mut h=HeaderMap::new();let t="a".repeat(64);
+        h.insert(header::COOKIE,HeaderValue::from_str(&format!("other=x; {SESSION}={t}")).unwrap());
+        assert_eq!(session_cookie(&h),Some(t.as_str()));
+        h.insert(header::ORIGIN,HeaderValue::from_static("https://bank.example.test"));
+        assert!(same_origin(&h,"bank.example.test"));
+        assert!(!same_origin(&h,"other.example.test"));
+        h.insert(header::ORIGIN,HeaderValue::from_static("null"));
+        assert!(!same_origin(&h,"bank.example.test"));
+        h.insert(header::COOKIE,HeaderValue::from_static("__Host-velora_session=invalid"));
+        assert!(session_cookie(&h).is_none());
+    }
+    #[test]fn cookie_flags(){
+        let mut h=HeaderMap::new();set_cookie(&mut h,SESSION,&"a".repeat(64),900);
+        let value=h.get(header::SET_COOKIE).unwrap().to_str().unwrap();
+        for flag in ["Path=/","Max-Age=900","Secure","HttpOnly","SameSite=Lax"]{assert!(value.contains(flag));}
+        set_cookie(&mut h,SESSION,"",0);
+        assert!(h.get_all(header::SET_COOKIE).iter().last().unwrap().to_str().unwrap().contains("Max-Age=0"));
+    }
+}
