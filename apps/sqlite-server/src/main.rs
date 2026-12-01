@@ -1,3 +1,4 @@
+mod browser;
 mod mfa;
 mod account;
 mod admin;
@@ -47,7 +48,7 @@ fn bad(c:&'static str)->ApiError{ApiError(StatusCode::BAD_REQUEST,c)}
 fn unauthorized()->ApiError{ApiError(StatusCode::UNAUTHORIZED,"unauthorized")}
 fn conflict(c:&'static str)->ApiError{ApiError(StatusCode::CONFLICT,c)}
 fn ok()->Api<Json<Value>>{Ok(Json(json!({"ok":true})))}
-fn bearer(h:&HeaderMap)->Api<&str>{h.get(header::AUTHORIZATION).and_then(|v|v.to_str().ok()).and_then(|s|s.strip_prefix("Bearer ")).ok_or_else(unauthorized)}
+fn bearer(h:&HeaderMap)->Api<&str>{if let Some(value)=h.get(header::AUTHORIZATION){return value.to_str().ok().and_then(|s|s.strip_prefix("Bearer ")).ok_or_else(unauthorized);}browser::session_cookie(h).ok_or_else(unauthorized)}
 fn session_hash(h:&HeaderMap)->Api<Vec<u8>>{let s=bearer(h)?;if s.len()!=64||!s.bytes().all(|b|b.is_ascii_hexdigit()){return Err(unauthorized());}Ok(Sha256::digest(s.as_bytes()).to_vec())}
 fn idem(h:&HeaderMap)->Api<Uuid>{h.get("idempotency-key").and_then(|v|v.to_str().ok()).and_then(|s|Uuid::parse_str(s).ok()).ok_or_else(||bad("idempotency_key_required"))}
 fn amount(s:&str)->Api<i64>{parse_amount(s).ok_or_else(||bad("invalid_amount"))}
@@ -110,10 +111,10 @@ async fn fx_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/javascript
 async fn network_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/network.js")) }
 async fn frozen(State(app): State<App>, req: Request, next: Next) -> Response {
     let path = req.uri().path();
-    let allowed = matches!(path, "/api/v1/account/deletion/cancel" | "/api/v1/auth/login" | "/api/v1/auth/logout" | "/api/v1/mini/logout");
+    let allowed = matches!(path, "/api/v1/account/deletion/cancel" | "/api/v1/auth/login" | "/api/v1/auth/logout" | "/api/v1/auth/browser/logout" | "/api/v1/auth/browser/session" | "/api/v1/mini/logout");
     let read_only = req.method() == axum::http::Method::GET || req.method() == axum::http::Method::HEAD || req.method() == axum::http::Method::OPTIONS;
     if path.starts_with("/api/v1/") && !allowed && !read_only {
-        if let Some(token) = req.headers().get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|s| s.strip_prefix("Bearer ")) {
+        if let Ok(token) = bearer(req.headers()) {
             if token.len() == 64 && token.bytes().all(|b| b.is_ascii_hexdigit()) {
                 let hash = Sha256::digest(token.as_bytes()).to_vec();
                 if let Ok(Some(Some(_))) = sqlx::query_scalar::<_, Option<i64>>("SELECT u.deletion_due_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>unixepoch()").bind(hash).fetch_optional(&app.db).await {
@@ -128,6 +129,7 @@ async fn policy(State(app): State<App>, req: Request, next: Next) -> Response {
     let host=req.headers().get(header::HOST).and_then(|v|v.to_str().ok()).unwrap_or("").to_ascii_lowercase();
     if req.uri().path()!="/healthz" && !app.hosts.contains(&host) { return StatusCode::MISDIRECTED_REQUEST.into_response(); }
     let is_mini=matches!(req.uri().path(),"/mini"|"/mini/bank");
+    if req.uri().path().starts_with("/api/v1/") && !matches!(*req.method(),axum::http::Method::GET|axum::http::Method::HEAD|axum::http::Method::OPTIONS) && (browser::session_cookie(req.headers()).is_some() && !req.headers().contains_key(header::AUTHORIZATION) || req.uri().path().starts_with("/api/v1/auth/browser/")) && !browser::same_origin(req.headers(),&host){return (StatusCode::FORBIDDEN,Json(json!({"error":"forbidden"}))).into_response();}
     let request_id=Uuid::new_v4().to_string();
     let started=std::time::Instant::now();
     let method=req.method().clone();
@@ -205,6 +207,8 @@ let password_slots=bounded_env("VELORA_PASSWORD_SLOTS",1,1,8)?;
     .route("/api/v1/security/mfa/change",post(mfa::change))
     .route("/api/v1/account/deletion",get(account::status).post(account::request))
     .route("/api/v1/account/deletion/cancel",post(account::cancel))
+    .route("/api/v1/auth/browser/session",post(browser::adopt))
+    .route("/api/v1/auth/browser/logout",post(browser::logout))
     .route("/api/v1/auth/email/register",post(email::register))
     .route("/api/v1/auth/email/verify",post(email::verify))
     .route("/api/v1/auth/email/login",post(email::login))
