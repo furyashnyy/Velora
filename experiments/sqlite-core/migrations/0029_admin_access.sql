@@ -28,3 +28,6 @@ BEGIN SELECT RAISE(ABORT,'admin_suspended'); END;
 CREATE TRIGGER suspended_oidc_guard BEFORE INSERT ON telegram_oidc_grants
 WHEN EXISTS(SELECT 1 FROM telegram_links l JOIN admin_suspensions a ON a.user_id=l.user_id WHERE l.telegram_id=NEW.telegram_id)
 BEGIN SELECT RAISE(ABORT,'admin_suspended'); END;
+
+-- Do not upgrade any legacy read-only owner credentials to write access.
+DELETE FROM owner_sessions;
