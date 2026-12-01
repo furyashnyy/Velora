@@ -1,7 +1,7 @@
 'use strict';
 (() => {
   const KEY = 'velora-lang';
-  const DEFAULT_LANG = 'en';
+  const DEFAULT_LANG = 'ru';
   const D = {};
   const RULES = [
     [/^Карта ···· (.+)$/, 'Card ···· $1'],
@@ -1325,10 +1325,23 @@ Object.assign(D, {
 'Купить':'Buy',
 'Открыть карту':'Open card',
 });
+  Object.assign(D,{
+    'Продукты':'Products','Чаты':'Chats','Финансовые продукты':'Financial products','Способы оплаты':'Payment methods',
+    'Сохранённые получатели':'Saved recipients','Нет сохранённых получателей.':'No saved recipients.',
+    'Не удалось загрузить получателей.':'Could not load recipients.','Поиск способов оплаты':'Search payment methods',
+    'Поиск продуктов':'Search products','Поиск уведомлений':'Search notifications','Поддержка и обращения':'Support and requests',
+    'Поступления':'Incoming','Расходы':'Outgoing','Фильтры операций':'Transaction filters','Сбережения':'Savings',
+    'Бонусы':'Rewards','Открыть банк':'Open bank','Вернуться в Velora':'Return to Velora',
+    'Откройте Velora из Telegram.':'Open Velora from Telegram.','Администрирование':'Administration',
+    'Код двухфакторной защиты':'Two-factor code','Подтвердите вход кодом двухфакторной защиты.':'Confirm sign-in with your two-factor code.',
+    'Неверный код двухфакторной защиты.':'Incorrect two-factor code.',
+    'Сессия банка завершена. Вернитесь в Velora для входа.':'Bank session ended. Return to Velora to sign in.',
+    'Сначала завершите текущий перевод.':'Finish your current transfer first.',
+  });
   const ATTRS = ['placeholder', 'aria-label', 'title', 'alt'];
   const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'CODE', 'PRE']);
 
-  let lang = localStorage.getItem(KEY);
+  let lang;try{lang=localStorage.getItem(KEY);}catch{}
   if (lang !== 'ru' && lang !== 'en') lang = DEFAULT_LANG;
 
   const textSrc = new WeakMap();
