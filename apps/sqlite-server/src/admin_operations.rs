@@ -128,3 +128,90 @@ pub(crate) async fn review_bank(State(app):State<App>,h:HeaderMap,Path(id):Path<
  record(&mut tx,&key,actor,"bank",&id,&name,"review_bank",request,result.clone()).await?;
  tx.commit().await?;Ok(Json(result))
 }
+
+pub(crate) async fn catalog(State(app):State<App>,h:HeaderMap)->Api<Json<Value>>{
+ let actor=admin::owner_id(&app,admin::owner_token(&h)?).await?;
+ throttle(&app,&format!("admin:catalog:{actor}"),60).await?;
+ let raw:String=sqlx::query_scalar("SELECT json_object(
+ 'retail',json(COALESCE((SELECT json_group_array(json_object('id',id,'kind',kind,'label',label,'version',version,'days',days,'rate_bps',rate_bps,'min_minor',CAST(min_minor AS TEXT),'max_minor',CAST(max_minor AS TEXT),'active',active)) FROM retail_terms),'[]')),
+ 'shop',json(COALESCE((SELECT json_group_array(json_object('id',id,'label',label,'price_minor',CAST(price AS TEXT),'version',version,'stock',stock)) FROM shop_products),'[]')),
+ 'protection',json((SELECT json_object('version',version,'premium_bps',premium_bps,'coverage_bps',coverage_bps,'cap_minor',CAST(cap AS TEXT),'days',days) FROM protection_terms WHERE id=1)),
+ 'markets',json(COALESCE((SELECT json_group_array(json_object('id',id,'base',base,'quote',quote,'active',active)) FROM fx_markets),'[]')),
+ 'bank_tariff',json_object('version',(SELECT value FROM settings WHERE key='bank_tariff_version'),'fee_minor',CAST((SELECT value FROM settings WHERE key='bank_fee_minor') AS TEXT),'capital_minor',CAST((SELECT value FROM settings WHERE key='bank_capital_minor') AS TEXT),'collateral_minor',CAST((SELECT value FROM settings WHERE key='bank_collateral_minor') AS TEXT)))").fetch_one(&app.db).await?;
+ json_text(&raw)
+}
+fn label(s:&str)->Api<&str>{let s=s.trim();if !(3..=100).contains(&s.chars().count())||s.chars().any(char::is_control){return Err(bad("invalid_action"));}Ok(s)}
+fn bounded_minor(s:&str)->Api<i64>{let n=amount(s)?;if n>1_000_000_000{return Err(bad("invalid_amount"));}Ok(n)}
+#[derive(Deserialize)]
+#[serde(tag="kind",rename_all="snake_case",deny_unknown_fields)]
+pub(crate) enum CatalogChange{
+ Retail{id:String,version:i64,product_kind:String,label:String,days:i64,rate_bps:i64,min_minor:String,max_minor:String,active:bool},
+ Shop{id:String,version:i64,label:String,price_minor:String,stock:i64},
+ Protection{version:i64,premium_bps:i64,coverage_bps:i64,cap_minor:String,days:i64},
+ Market{id:String,expected_active:bool,active:bool},
+ BankTariff{version:i64,fee_minor:String,capital_minor:String,collateral_minor:String}
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct CatalogEdit{operation_id:String,reason:String,change:Value,confirm:bool}
+pub(crate) async fn edit_catalog(State(app):State<App>,h:HeaderMap,Json(b):Json<CatalogEdit>)->Api<Json<Value>>{
+ let actor=admin::owner_id(&app,admin::owner_token(&h)?).await?;
+ throttle(&app,&format!("admin:edit:{actor}"),15).await?;
+ if !b.confirm{return Err(bad("confirmation_required"));}
+ let key=operation_id(&b.operation_id)?;let why=reason(&b.reason)?;
+ let change:CatalogChange=serde_json::from_value(b.change.clone()).map_err(|_|bad("invalid_action"))?;
+ let req=json!({"change":b.change,"reason":why});
+ let mut tx=writer(&app).await?;
+ if let Some(v)=prior(&mut tx,&key,actor,"catalog",&req).await?{return Ok(Json(v));}
+ let (target,caption)=match change{
+  CatalogChange::Retail{id,version,product_kind,label:caption,days,rate_bps,min_minor,max_minor,active}=>{
+   let caption=label(&caption)?;let min=bounded_minor(&min_minor)?;let max=bounded_minor(&max_minor)?;
+   if !(0..1_000_000_000).contains(&version)||!matches!(product_kind.as_str(),"saving"|"loan")||!(1..=365).contains(&days)||!(0..=10000).contains(&rate_bps)||min>max{return Err(bad("invalid_action"));}
+   if version==0{
+    let id=operation_id(&id)?;
+    if sqlx::query_scalar::<_,i64>("SELECT count(*) FROM retail_terms").fetch_one(&mut *tx).await?>=1000{return Err(conflict("limit"));}
+    let n=sqlx::query("INSERT INTO retail_terms(id,version,kind,label,days,rate_bps,min_minor,max_minor,active) VALUES(?,1,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING").bind(&id).bind(&product_kind).bind(caption).bind(days).bind(rate_bps).bind(min).bind(max).bind(active).execute(&mut *tx).await?.rows_affected();
+    if n!=1{return Err(conflict("state_changed"));}(id,caption.to_owned())
+   }else{
+    let n=sqlx::query("UPDATE retail_terms SET label=?,days=?,rate_bps=?,min_minor=?,max_minor=?,active=?,version=version+1 WHERE id=? AND version=? AND kind=?").bind(caption).bind(days).bind(rate_bps).bind(min).bind(max).bind(active).bind(&id).bind(version).bind(&product_kind).execute(&mut *tx).await?.rows_affected();
+    if n!=1{return Err(conflict("state_changed"));}(id,caption.to_owned())
+   }
+  },
+  CatalogChange::Shop{id,version,label:caption,price_minor,stock}=>{
+   let caption=label(&caption)?;let price=bounded_minor(&price_minor)?;
+   if !(0..1_000_000_000).contains(&version)||!(0..=1_000_000_000).contains(&stock){return Err(bad("invalid_action"));}
+   if version==0{
+    let id=operation_id(&id)?;
+    if sqlx::query_scalar::<_,i64>("SELECT count(*) FROM shop_products").fetch_one(&mut *tx).await?>=1000{return Err(conflict("limit"));}
+    let n=sqlx::query("INSERT INTO shop_products(id,label,price,version,stock) VALUES(?,?,?,1,?) ON CONFLICT(id) DO NOTHING").bind(&id).bind(caption).bind(price).bind(stock).execute(&mut *tx).await?.rows_affected();
+    if n!=1{return Err(conflict("state_changed"));}(id,caption.to_owned())
+   }else{
+    // Do not change the version of a product that is pending recall or recalled.
+    let n=sqlx::query("UPDATE shop_products SET label=?,price=?,stock=?,version=version+1 WHERE id=? AND version=? AND NOT EXISTS(SELECT 1 FROM recall_state r WHERE r.product=shop_products.id AND r.product_version=shop_products.version AND r.status IN ('pending','approved'))").bind(caption).bind(price).bind(stock).bind(&id).bind(version).execute(&mut *tx).await?.rows_affected();
+    if n!=1{return Err(conflict("state_changed"));}(id,caption.to_owned())
+   }
+  },
+  CatalogChange::Protection{version,premium_bps,coverage_bps,cap_minor,days}=>{
+   let cap=bounded_minor(&cap_minor)?;
+   if !(1..1_000_000_000).contains(&version)||!(1..=10000).contains(&premium_bps)||!(1..=10000).contains(&coverage_bps)||coverage_bps<=premium_bps||!(1..=365).contains(&days){return Err(bad("invalid_action"));}
+   let n=sqlx::query("UPDATE protection_terms SET version=version+1,premium_bps=?,coverage_bps=?,cap=?,days=? WHERE id=1 AND version=?").bind(premium_bps).bind(coverage_bps).bind(cap).bind(days).bind(version).execute(&mut *tx).await?.rows_affected();
+   if n!=1{return Err(conflict("state_changed"));}("protection".into(),"Защита покупок".into())
+  },
+  CatalogChange::Market{id,expected_active,active}=>{
+   let n=sqlx::query("UPDATE fx_markets SET active=? WHERE id=? AND active=?").bind(active).bind(&id).bind(expected_active).execute(&mut *tx).await?.rows_affected();
+   if n!=1{return Err(conflict("state_changed"));}(id.clone(),id)
+  },
+  CatalogChange::BankTariff{version,fee_minor,capital_minor,collateral_minor}=>{
+   let fee=amount(&fee_minor)?;let cap=amount(&capital_minor)?;let col=amount(&collateral_minor)?;
+   if !(1..1_000_000_000).contains(&version){return Err(bad("invalid_action"));}
+   let n=sqlx::query("UPDATE settings SET value=value+1 WHERE key='bank_tariff_version' AND value=?").bind(version).execute(&mut *tx).await?.rows_affected();
+   if n!=1{return Err(conflict("state_changed"));}
+   for (k,v) in [("bank_fee_minor",fee),("bank_capital_minor",cap),("bank_collateral_minor",col)]{
+    sqlx::query("UPDATE settings SET value=? WHERE key=?").bind(v).bind(k).execute(&mut *tx).await?;
+   }("bank_tariff".into(),"Тариф регистрации банков".into())
+  }
+ };
+ let result=json!({"ok":true});
+ record(&mut tx,&key,actor,"system",&target,&caption,"catalog",req,result.clone()).await?;
+ tx.commit().await?;Ok(Json(result))
+}
