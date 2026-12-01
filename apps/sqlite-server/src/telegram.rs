@@ -25,7 +25,7 @@ async fn reply(app:&App,id:i64,text:&str) -> Api<String> {
     if matches!(cmd,"/owner"|"/owner_status"|"/owner_schema"|"/owner_jobs") { return owner::console(app,id,cmd).await; }
     if cmd=="/id"{return Ok(format!("Ваш Telegram ID: {id}\nАдминистративный доступ: {}",if owner::permitted(id){"разрешён"}else{"не разрешён"}));}
     if cmd=="/start" || cmd=="/help" {
-        return Ok("Velora — симуляция банка.\n\nОстатки, уведомления и Mini App — кнопками ниже.\nТолько вымышленные деньги, никаких реальных счетов.\n\nНикогда не отправляйте пароли и настоящие реквизиты.".into());
+        return Ok("Velora — симуляция банка.\n\nОстатки, уведомления и Mini App — кнопками ниже.\nТолько вымышленные деньги, никаких реальных счетов.\n\nКоманда /id покажет ваш Telegram ID и наличие административного доступа.\nНикогда не отправляйте пароли и настоящие реквизиты.".into());
     }
     if cmd=="/app" {
         return Ok(if mini::launch_url(app).is_some(){"Откройте Mini App кнопкой ниже. Сначала привяжите Telegram и включите доступ в профиле веб-банка. Только чтение, без переводов.".into()}else{"Mini App не настроен сервером.".into()});
