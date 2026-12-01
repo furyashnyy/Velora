@@ -30,7 +30,7 @@ fn menu(app:&App)->Value{let mut rows=vec![
 async fn metrics(app:&App)->Api<Value>{
     let raw:String=sqlx::query_scalar("SELECT json_object(
       'users',(SELECT count(*) FROM users WHERE deleted_at IS NULL),
-      'deleted',(SELECT count(*) FROM users WHERE deleted_at IS NOT NULL),
+      'deleted',(SELECT count(*) FROM users WHERE deleted_at IS NOT NULL AND NOT EXISTS(SELECT 1 FROM admin_principals p WHERE p.user_id=users.id)),
       'suspended',(SELECT count(*) FROM admin_suspensions a JOIN users u ON u.id=a.user_id WHERE u.deleted_at IS NULL),
       'pending',(SELECT count(*) FROM users WHERE deletion_due_at IS NOT NULL AND deleted_at IS NULL),
       'sessions',(SELECT count(*) FROM sessions WHERE expires_at>unixepoch()),
