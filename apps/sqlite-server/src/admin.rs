@@ -167,6 +167,9 @@ pub(crate) async fn edit_user(State(app):State<App>,h:HeaderMap,Path(id):Path<St
     if changed_email && sqlx::query_scalar::<_,i64>("SELECT EXISTS(SELECT 1 FROM users WHERE email=? AND id<>?)").bind(email.as_deref()).bind(&id).fetch_one(&mut *tx).await?!=0{return Err(conflict("email_unavailable"));}
     sqlx::query("UPDATE users SET username=?,email=?,email_verified=CASE WHEN ? THEN 0 ELSE email_verified END WHERE id=?").bind(name).bind(email.as_deref()).bind(changed_email).bind(&id).execute(&mut *tx).await?;
     if changed_email{
+        if telegram_only==0{
+            sqlx::query("INSERT INTO admin_email_reverify(user_id,email) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET email=excluded.email").bind(&id).bind(email.as_deref()).execute(&mut *tx).await?;
+        }
         sqlx::query("DELETE FROM email_codes WHERE email=? OR email=?").bind(old_email.as_deref()).bind(email.as_deref()).execute(&mut *tx).await?;
         sqlx::query("DELETE FROM mini_email_challenges WHERE user_id=?").bind(&id).execute(&mut *tx).await?;
         sqlx::query("DELETE FROM sessions WHERE user_id=?").bind(&id).execute(&mut *tx).await?;
