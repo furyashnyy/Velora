@@ -166,6 +166,7 @@ async function authEnter(data){
     try{await api('/auth/browser/session','POST',{});token='cookie';await api('/me');}
     catch(e){token='';clearSession();authError(err(e));return false;}
   }
+  if(!MINI_BANK)logoutPending(false);
   saveSession(token);epoch++;$('password').value='';$('login-password').value='';$('login-mfa').value='';
   $('auth').hidden=true;$('dashboard').hidden=false;
   $('recent').setAttribute('aria-busy','true');
@@ -173,8 +174,20 @@ async function authEnter(data){
   await refresh({me:data.me});
   if(typeof openRequestFragment==='function')openRequestFragment();
 }
+let oidcPending=false;
+const LOGOUT_PENDING='velora.web.logout-pending';
+function logoutPending(value){try{if(value===undefined)return localStorage.getItem(LOGOUT_PENDING)==='1';if(value)localStorage.setItem(LOGOUT_PENDING,'1');else localStorage.removeItem(LOGOUT_PENDING);}catch{}return false;}
+async function finishOidc(code){
+  oidcPending=true;
+  try{await api('/auth/telegram/finish','POST',{code:code||null});token='cookie';const me=await api('/me');oidcPending=false;logoutPending(false);history.replaceState(null,'','/bank');return authEnter({token:'cookie',me});}
+  catch(e){token='';if(['mfa_required','mfa_invalid'].includes(e.message)){authOpen('mfa');authError(err(e));return false;}oidcPending=false;history.replaceState(null,'','/bank');authOpen('welcome');authError(window.VeloraI18n?.t('Вход через Telegram не выполнен. Проверьте привязку и подтверждение email.')||'Вход через Telegram не выполнен. Проверьте привязку и подтверждение email.');return false;}
+}
 async function restoreSession(){
   if(MINI_BANK)return restoreMiniBank();
+  if(logoutPending()){try{await api('/auth/browser/logout','POST',{});logoutPending(false);}catch{authError('Не удалось завершить предыдущий выход. Обновите страницу для повторной попытки.');return false;}}
+  const oidc=new URLSearchParams(location.search).get('telegram');
+  if(oidc==='ready')return finishOidc();
+  if(oidc==='error'){history.replaceState(null,'','/bank');authOpen('welcome');authError('Вход через Telegram не выполнен. Проверьте привязку и подтверждение email.');return false;}
   let saved='';try{saved=localStorage.getItem(SESSION_KEY)||sessionStorage.getItem(SESSION_KEY)||''}catch{}
   token=saved||'cookie';
   let me;try{me=await api('/me')}catch(e){token='';if(e.message==='unauthorized')clearSession();else msg('auth-error',err(e),true);return false;}
@@ -183,7 +196,7 @@ async function restoreSession(){
 window.addEventListener('load',async()=>{
   try{await restoreSession()}finally{if(window.__veloraHidePreloader)window.__veloraHidePreloader();}
 },{once:true});
-function authShowDev(id,code){const p=$(id);if(!p)return;if(code){p.hidden=false;p.textContent=authT('dev_code')+' '+code;}else{p.hidden=true;p.textContent='';}}
+function authShowDev(id){const p=$(id);if(p){p.hidden=true;p.textContent='';}}
 document.querySelectorAll('#auth [data-auth-go]').forEach(b=>b.onclick=()=>authOpen(b.dataset.authGo));
 document.querySelectorAll('#auth [data-auth-action]').forEach(b=>b.onclick=async()=>{
   const action=b.dataset.authAction;authError('');
@@ -201,7 +214,7 @@ document.querySelectorAll('#auth [data-auth-action]').forEach(b=>b.onclick=async
     const email=$('forgot-email').value.trim().toLowerCase();
     if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){authError(authT('invalid_email'));return;}
     authBusy(true);
-    try{const d=await api('/auth/email/forgot','POST',{email});authEmail=email;authShowDev('reset-dev',d.dev_code);$('reset-code').value=d.dev_code||'';authOpen('reset');if(!d.dev_code)authError(authT('sent'));}
+    try{const d=await api('/auth/email/forgot','POST',{email});authEmail=email;authShowDev('reset-dev');$('reset-code').value='';authOpen('reset');authError(authT('sent'));}
     catch(e){authError(e.message==='rate_limited'?authT('rate'):err(e));}
     finally{authBusy(false);}
   }
@@ -217,7 +230,7 @@ $('auth-form').onsubmit=async e=>{
       if(p.length<12){authError(authT('password_short'));return;}
       authBusy(true);
       const d=await api('/auth/email/register','POST',{email:authEmail,password:p});
-      authShowDev('verify-dev',d.dev_code);$('email-code').value=d.dev_code||'';authOpen('verify');return;
+      authShowDev('verify-dev');$('email-code').value='';authOpen('verify');return;
     }
     if(screen==='verify'){
       const code=$('email-code').value.trim();
@@ -229,14 +242,14 @@ $('auth-form').onsubmit=async e=>{
     if(screen==='login-password'){
       const p=$('login-password').value;
       if(!p){authError(authT('bad_login'));return;}
-      authPassword=p;authBusy(true);
+      oidcPending=false;authPassword=p;authBusy(true);
       const d=await api('/auth/email/login','POST',{email:authEmail,password:p});
       authEnter(d);return;
     }
     if(screen==='mfa'){
       const code=$('login-mfa').value.trim();
       if(!code){authError(authT('code_invalid'));return;}
-      authBusy(true);
+      authBusy(true);if(oidcPending){await finishOidc(code);return;}
       const d=await api('/auth/email/login','POST',{email:authEmail,password:authPassword,code});
       authEnter(d);return;
     }
@@ -270,7 +283,7 @@ $('logout').onclick=async()=>{
    catch{try{await api('/auth/logout','POST')}catch{}reset();miniGate('Локальный выход выполнен. Серверная сессия может действовать до истечения срока.');}
    return;
  }
- try{await api('/auth/browser/logout','POST',{})}catch{reset();msg('auth-error','Не удалось подтвердить выход. Повторите выход после восстановления соединения.',true);return}reset()
+ logoutPending(true);try{await api('/auth/browser/logout','POST',{});logoutPending(false);}catch{reset();msg('auth-error','Не удалось подтвердить выход. Обновите страницу после восстановления соединения.',true);return}reset()
 };
 $('refresh').onclick=async()=>{const btn=$('refresh');btn.classList.remove('is-spinning');void btn.offsetWidth;btn.classList.add('is-spinning');setTimeout(()=>btn.classList.remove('is-spinning'),650);await refresh();const active=document.querySelector('[data-panel]:not([hidden])');if(active&&typeof loadNetworkView==='function')await loadNetworkView(active.dataset.panel);};document.querySelectorAll('[data-view],[data-go]').forEach(b=>b.onclick=()=>show(b.dataset.view||b.dataset.go));function applyTheme(dark){document.body.classList.toggle('dark',dark);try{localStorage.setItem('velora-theme',dark?'dark':'light')}catch{}}
 (()=>{let saved='';try{saved=localStorage.getItem('velora-theme')||''}catch{}applyTheme(saved?saved==='dark':true);})();
