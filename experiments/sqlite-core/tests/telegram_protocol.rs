@@ -58,6 +58,12 @@ async fn passwordless_verified_email_bank_and_step_up(){
  assert_eq!(state["email_verified"],false);
  let uid:String=sqlx::query_scalar("SELECT user_id FROM telegram_links WHERE telegram_id=?").bind(tid).fetch_one(&db).await.unwrap();
  let email:Option<String>=sqlx::query_scalar("SELECT email FROM users WHERE id=?").bind(&uid).fetch_one(&db).await.unwrap();assert!(email.is_none());
+ assert!(telegram::confirm_email(&db,m,"person@example.test",&code).await.is_err());
+ assert!(telegram::email_state(&db,m).await.unwrap()["challenge_expires_in"].is_null());
+ assert!(telegram::finish_email_delivery(&db,m,"person@example.test",&code,false).await.unwrap());
+ let (_,code)=telegram::attach_email(&db,m,"person@example.test").await.unwrap();
+ assert!(telegram::finish_email_delivery(&db,m,"person@example.test",&code,true).await.unwrap());
+ assert!(telegram::email_state(&db,m).await.unwrap()["challenge_expires_in"].as_i64().unwrap()>0);
  assert!(telegram::confirm_email(&db,m,"wrong@example.test",&code).await.is_err());
  telegram::confirm_email(&db,m,"person@example.test",&code).await.unwrap();
  assert!(telegram::confirm_email(&db,m,"person@example.test",&code).await.is_err());
