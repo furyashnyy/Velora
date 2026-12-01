@@ -1223,3 +1223,6 @@ body[data-view="cards"] .page-head,body[data-view="card-detail"] .page-head,body
 /* auth sheet sits slightly above the viewport edge */
 #auth:not([data-screen="welcome"]) .rev-panel{margin-bottom:calc(10px + env(safe-area-inset-bottom))}
 @media(max-height:620px){#auth:not([data-screen="welcome"]) .rev-panel{margin-bottom:0}}
+
+/* Shared banking UI inside Telegram. Email/password welcome is never interactive in this channel. */
+body.mini-bank #auth{display:none!important}.mini-bank-gate{max-width:440px;margin:12vh auto 24px;padding:24px;display:grid;gap:14px}.mini-bank-gate[hidden]{display:none}.mini-bank-gate form{display:grid;gap:12px}.mini-bank-gate form[hidden]{display:none}.mini-bank-gate a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;text-decoration:none}.mini-bank-gate p{line-height:1.55}.mini-bank #mini-admin-link{min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;text-decoration:none}.mini-bank #mini-admin-link[hidden]{display:none}
