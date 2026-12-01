@@ -1361,6 +1361,7 @@ Object.assign(D, {
   Object.assign(D, {'К истории':'Back to history','Движение средств':'Cash flow','Подробная аналитика':'Detailed analytics','Параметры отчёта':'Report settings','Дополнительные фильтры':'Additional filters','Доля поступлений в обороте':'Share of incoming funds in turnover','Личные финансы':'Personal finances'});
   Object.assign(D, {'Масштаб графика отдельно для каждой валюты.':'Chart scale is separate for each currency.'});
   Object.assign(D, {'К главной':'Back to home','Назад в профиль':'Back to profile','Основной счёт Velora':'Main Velora account','Пароль, двухфакторная защита и сессии':'Password, two-factor protection and sessions','Привязка аккаунта и Mini App':'Account linking and Mini App','Тема оформления':'Appearance','Тёмная':'Dark','Светлая':'Light','Приложение':'App','Бизнес и развитие':'Business and growth','Управление аккаунтом':'Account management','Заморозка на 7 дней':'7-day freeze','Копировать идентификатор счёта':'Copy account identifier','Лицензирование':'Licensing','Управление компаниями':'Manage companies'});
+  Object.assign(D, {'К уведомлениям':'Back to notifications','К обращениям':'Back to tickets','Поддержка':'Support','Оплата завершена.':'Payment complete.','Продавец ещё должен списать резерв.':'The merchant still needs to capture the authorization.','Ссылка на оплату':'Payment link'});
   const ATTRS = ['placeholder', 'aria-label', 'title', 'alt'];
   const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'CODE', 'PRE']);
 

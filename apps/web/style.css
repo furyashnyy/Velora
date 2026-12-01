@@ -1954,3 +1954,48 @@ body:is([data-view="atm"],[data-view="network"]) .layout{grid-template-columns:m
 .pay-footer{display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;font-size:11px;color:#687384;margin:20px 4px 0}
 @media(max-width:360px){.pay-shell{padding-inline:12px}.pay-sheet{padding:18px}.pay-card{padding:12px;gap:7px}}
 @media(prefers-reduced-motion:reduce){.pay-enter,.pay-enter .pay-feedback-icon path,.pay-processing::after{animation:none;stroke-dashoffset:0}}
+
+/* Chats: compact notification feed and readable support conversations. */
+.vm-heading{justify-content:space-between}
+.vm-heading:has(button:first-child){justify-content:flex-start}
+.vm-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;background:var(--field);border-radius:99px}
+.vm-tabs button{min-height:44px;background:transparent;color:var(--muted);font-size:13px;font-weight:650;border-radius:99px}
+.vm-tabs button[aria-current="page"]{background:var(--surface);color:var(--text)}
+.vm-screen .section-head .text-btn:has(svg){display:grid;place-items:center;width:44px;height:44px;padding:0;background:var(--field);border-radius:50%;color:var(--text)}
+.vm-screen .section-head .text-btn svg{width:20px;height:20px}
+.vm-inbox-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.vm-inbox-tools p{font-size:12px;min-width:0}
+.vm-inbox-tools button{min-height:44px;white-space:normal;text-align:right;font-size:12px}
+.vm-screen .inbox-item{align-items:flex-start;gap:10px;padding-block:14px}
+.vm-inbox-icon{display:grid;place-items:center;width:40px;height:40px;flex:none;border-radius:50%;background:var(--field);color:var(--text)}
+.vm-inbox-icon svg{width:20px;height:20px}
+.vm-screen .inbox-item.unread .vm-inbox-icon{background:var(--soft);color:var(--blue)}
+.vm-screen .inbox-item>div{flex:1;min-width:0}
+.vm-screen .inbox-item h3{font-size:14px;line-height:1.35;margin:0 0 4px;font-weight:650}
+.vm-screen .inbox-item p{font-size:12px}
+.vm-screen .inbox-item>button{font-size:11px;min-height:44px;max-width:92px;white-space:normal;padding:6px 8px;border-radius:12px}
+.vm-screen .inbox-item>div button{font-size:12px;min-height:40px;padding:6px 8px;margin-top:6px}
+.vm-thread{scroll-margin-top:16px}
+.vm-thread-head{display:flex;align-items:center;gap:10px;padding-bottom:14px;border-bottom:1px solid var(--line);min-width:0}
+.vm-thread-head>div{min-width:0}
+.vm-thread-head h2{overflow-wrap:anywhere}
+.vm-thread-head #support-state{font-size:12px}
+.vm-thread #support-messages{display:flex;flex-direction:column;gap:10px;padding:14px 0}
+.vm-thread .support-bubble{align-self:flex-start;max-width:90%;margin:0;padding:12px;border-radius:16px 16px 16px 4px;background:var(--field);color:var(--text);min-width:0}
+.vm-thread .support-bubble[data-sender="customer"]{align-self:flex-end;background:var(--soft);border-radius:16px 16px 4px 16px}
+.vm-thread .support-bubble small{font-size:10px;line-height:1.4;color:var(--muted)}
+.vm-thread .support-bubble p{margin:5px 0 0;font-size:14px;line-height:1.5}
+.vm-screen textarea{width:100%;min-width:0;border:0;border-radius:12px;background:var(--field);color:var(--text);padding:12px;font:inherit;resize:vertical}
+.vm-screen .card-controls{gap:8px;flex-wrap:wrap}
+.vm-screen .card-controls button{min-height:44px;border-radius:99px}
+body:is([data-view="notifications"],[data-view="support"]) :is(.page-head,#subnav){display:none}
+@media(max-width:700px){
+ body.bank:is([data-view="notifications"],[data-view="support"]):has(#dashboard:not([hidden]))>.top{display:none}
+ body.bank:is([data-view="notifications"],[data-view="support"]) #dashboard{padding-top:max(12px,env(safe-area-inset-top));padding-bottom:calc(94px + env(safe-area-inset-bottom))}
+ body.bank:is([data-view="notifications"],[data-view="support"]) .layout aside nav{left:0;right:0;bottom:0;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;padding:8px max(8px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));background:var(--surface)}
+ body.bank:is([data-view="notifications"],[data-view="support"]) .layout aside nav .nav{background:transparent;color:var(--muted);font-size:10px;gap:4px;border-radius:0;min-height:52px;padding:10px 1px 6px;position:relative}
+ body.bank:is([data-view="notifications"],[data-view="support"]) .layout aside nav .nav.active{color:var(--text);font-weight:700}
+ body.bank:is([data-view="notifications"],[data-view="support"]) .layout aside nav .nav.active::before{content:"";position:absolute;top:0;width:18px;height:3px;border-radius:0 0 3px 3px;background:currentColor}
+ body.bank:is([data-view="notifications"],[data-view="support"]) .layout aside nav .nav .icon{width:24px;height:24px}
+}
+@media(max-width:360px){.vm-screen .inbox-item{gap:7px}.vm-inbox-icon{width:34px;height:34px}.vm-screen .inbox-item>button{max-width:72px}}
