@@ -5,7 +5,7 @@ CREATE TABLE admin_edit_events (
  target_kind TEXT NOT NULL CHECK(target_kind IN ('user','bank')),
  target_id TEXT NOT NULL,
  target_label TEXT NOT NULL,
- action TEXT NOT NULL CHECK(action IN ('edit_user','edit_bank','edit_staff','edit_product')),
+ action TEXT NOT NULL CHECK(action IN ('edit_user','edit_bank','edit_staff','edit_product','edit_policy','edit_license')),
  fields TEXT NOT NULL CHECK(json_valid(fields)),
  created_at INTEGER NOT NULL DEFAULT(unixepoch())
 ) STRICT;
@@ -19,4 +19,6 @@ CREATE TABLE admin_email_reverify (
  email TEXT NOT NULL
 ) STRICT;
 CREATE TRIGGER admin_email_reverify_cleanup AFTER UPDATE OF email_verified ON users WHEN NEW.email_verified=1
+BEGIN DELETE FROM admin_email_reverify WHERE user_id=NEW.id; END;
+CREATE TRIGGER admin_email_reverify_purge AFTER UPDATE OF deleted_at ON users WHEN NEW.deleted_at IS NOT NULL
 BEGIN DELETE FROM admin_email_reverify WHERE user_id=NEW.id; END;
