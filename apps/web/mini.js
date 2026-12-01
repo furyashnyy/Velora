@@ -5,11 +5,13 @@
  let telegramId='';try{const id=JSON.parse(new URLSearchParams(tg?.initData||'').get('user')||'null')?.id??tg?.initDataUnsafe?.user?.id;if(Number.isSafeInteger(id)&&id>0)telegramId=String(id);}catch{}
  const namespace=encodeURIComponent(telegramId);
  const STORE='velora.mini.session.'+namespace, SIGNED_OUT='velora.mini.signed-out.'+namespace;
+ const requestedView=new URLSearchParams(location.search).get('view');
+ const fullBank=document.body.dataset.fullBank==='true';
  function scheduleExpiry(){clearTimeout(expiry);const remain=deadline-Date.now();if(remain<=0){end(messages.unauthorized);return;}expiry=setTimeout(scheduleExpiry,Math.min(remain,2147483647));}
  function signedOut(){try{return localStorage.getItem(SIGNED_OUT)==='1'}catch{return false}}
  function setSignedOut(value){try{if(value)localStorage.setItem(SIGNED_OUT,'1');else localStorage.removeItem(SIGNED_OUT)}catch{}}
  function persist(){if(!token||!telegramId)return;try{localStorage.setItem(STORE,JSON.stringify({token,deadline,view}))}catch{}}
- function forget(){try{localStorage.removeItem(STORE)}catch{}try{sessionStorage.removeItem(STORE)}catch{}}
+ function forget(){try{localStorage.removeItem(STORE);localStorage.removeItem('velora.mini.bank.'+namespace)}catch{}try{sessionStorage.removeItem(STORE);sessionStorage.removeItem('velora.mini.handoff')}catch{}}
  function stored(){if(!telegramId)return null;try{const s=JSON.parse(localStorage.getItem(STORE)||'null');if(s&&/^vmini_[a-f0-9]{64}$/.test(s.token)&&Number.isSafeInteger(s.deadline)&&s.deadline>Date.now()&&s.deadline<=Date.now()+2592000000)return s}catch{}return null}
  const titles={home:'Счета',history:'История операций',notifications:'Уведомления',cards:'Виртуальные карты',admin:'Админ-панель'};
  const names={transfer:'Перевод',grant:'Стартовый грант',daily_grant:'Ежедневный грант',rtgs:'Межбанковский перевод',payment_hold:'Резерв оплаты',payment_capture:'Оплата',payment_refund:'Возврат',shop_purchase:'Покупка',cashback:'Кешбэк',fx_trade:'Валютная сделка',support_reply:'Ответ поддержки',money_requested:'Запрос денег',money_request_paid:'Запрос оплачен'};
@@ -144,7 +146,21 @@
    return false;
   }catch(e){throw e;}
  }
- async function enterHome(state){if(!await ensureEmail(state))return;showApp();await load('home');if(token&&!$('signed').hidden)await tryAdmin();}
+ function openBank(){
+  if(!fullBank||!telegramId||!token)return false;
+  try{
+   persist();const saved=stored();if(!saved||saved.token!==token)return false;
+   sessionStorage.setItem('velora.mini.handoff',JSON.stringify({init_data:tg.initData,id:telegramId}));
+   location.replace('/mini/bank');return true;
+  }catch{return false;}
+ }
+ async function enterHome(state){
+  if(!await ensureEmail(state))return;
+  if(!requestedView&&openBank())return;
+  showApp();await load('home');
+  if(token&&!$('signed').hidden){await tryAdmin();if(requestedView==='admin'&&!$('admin-nav').hidden)await load('admin');}
+  const link=$('full-bank');if(link)link.hidden=!fullBank;
+ }
  async function recoverSession(){
   if(recovering||signedOut()||!tg?.initData)return false;
   recovering=true;
@@ -197,6 +213,7 @@
   try{await request('logout',{},t);$('entry-status').textContent='Сессия завершена.';}catch{$('entry-status').textContent='Локальный выход выполнен. Серверная сессия истечёт сама.';}finally{lock(false);}
  };
  $('close').onclick=()=>tg?.close?.();
+ if($('full-bank'))$('full-bank').onclick=()=>{if(!openBank())$('message').textContent='Не удалось открыть полный банк. Проверьте доступ к хранилищу Telegram.';};
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&token&&Date.now()>=deadline)end(messages.unauthorized);});
  document.body.classList.add('entry-mode');
  const pre=$('velora-preloader');
