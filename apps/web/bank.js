@@ -334,21 +334,21 @@ $('auth-form').onsubmit=async e=>{
       if(!/^\d{6}$/.test(code)){authError(authT('code_invalid'));return;}
       authBusy(true);
       const d=await api('/auth/email/verify','POST',{email:authEmail,code});
-      authEnter(d);return;
+      await authEnter(d);return;
     }
     if(screen==='login-password'){
       const p=$('login-password').value;
       if(!p){authError(authT('bad_login'));return;}
       oidcPending=false;authPassword=p;authBusy(true);
       const d=await api('/auth/email/login','POST',{email:authEmail,password:p});
-      authEnter(d);return;
+      await authEnter(d);return;
     }
     if(screen==='mfa'){
       const code=$('login-mfa').value.trim();
       if(!code){authError(authT('code_invalid'));return;}
       authBusy(true);if(oidcPending){await finishOidc(code);return;}
       const d=await api('/auth/email/login','POST',{email:authEmail,password:authPassword,code});
-      authEnter(d);return;
+      await authEnter(d);return;
     }
     if(screen==='reset'){
       const code=$('reset-code').value.trim(),p=$('reset-password').value;
@@ -411,7 +411,7 @@ $('company-send').onclick=async()=>{if(!formation||busy)return;busy=true;formati
   window.__veloraHidePreloader=hidePre;
   // The session bootstrap owns the end of the preloader; no fixed-time auto-hide.
   const vv=window.visualViewport;
-  if(vv){const syncVV=()=>{const h=Math.round(vv.height);document.documentElement.style.setProperty('--vvh',h+'px');const open=window.innerHeight-h>140;document.body.classList.toggle('kb-open',open);const active=document.querySelector('#auth .rev-screen.is-active input:focus, #auth .rev-screen.is-active input');if(open&&active)setTimeout(()=>active.scrollIntoView({block:'center',behavior:'smooth'}),80);};syncVV();vv.addEventListener('resize',syncVV);vv.addEventListener('scroll',syncVV);}
+  if(vv){let raf=0,last=0;const syncVV=()=>{if(raf)return;raf=requestAnimationFrame(()=>{raf=0;const h=Math.round(vv.height);if(h===last)return;last=h;document.documentElement.style.setProperty('--vvh',h+'px');const open=window.innerHeight-h>140;document.body.classList.toggle('kb-open',open);const active=document.querySelector('#auth .rev-screen.is-active input:focus');if(open&&active)active.scrollIntoView({block:'nearest',behavior:'auto'});});};syncVV();vv.addEventListener('resize',syncVV,{passive:true});}
   window.addEventListener('pageshow',()=>{document.body.classList.remove('page-leaving');if(pre)pre.classList.add('is-done');});
   document.addEventListener('pointerdown',e=>{
     const btn=e.target.closest('.primary,.soft,.button,.nav,.product,.tabs button,.icon-btn,.avatar');
@@ -607,3 +607,5 @@ document.querySelectorAll('[data-step-up]').forEach(b=>b.addEventListener('click
  b.disabled=true;try{await api('/security/step-up','POST',{purpose});if(e===epoch)msg(msgId,'Код отправлен на подтверждённую почту. Действует 10 минут.');}
  catch(error){if(e===epoch)msg(msgId,err(error),true);}finally{b.disabled=false;}
 }));
+
+document.addEventListener('visibilitychange',()=>document.body.classList.toggle('app-background',document.hidden));

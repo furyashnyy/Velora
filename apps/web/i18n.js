@@ -1368,6 +1368,7 @@ Object.assign(D, {
   Object.assign(D, {'Товары':'Products','Доступный грант':'Available grant','Новая заявка':'New application','Новое распределение':'New distribution','Нет в наличии':'Out of stock'});
   Object.assign(D, {'Управляйте покупками с виртуальными картами':'Take control with virtual cards','Выпустите карту для оплаты внутри Velora. Только виртуальные средства.':'Issue a card to pay within Velora. Virtual funds only.'});
   Object.assign(D, {'Вернуться к продавцу':'Return to merchant'});
+  Object.assign(D, {'Проверьте почту':'Check your email','Введите шестизначный код из письма.':'Enter the six-digit code from your email.','Почта нужна для восстановления доступа. Мы отправим шестизначный код.':'Email is needed to recover access. We will send a six-digit code.','Изменить почту или отправить код снова':'Change email or resend code'});
   const ATTRS = ['placeholder', 'aria-label', 'title', 'alt'];
   const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'CODE', 'PRE']);
 

@@ -47,3 +47,5 @@ Pending sessions expire after 15 minutes. Results remain available until cleanup
 For apps, create orders on your backend and open the URL in the system browser.
 For sites, use a redirect, not an iframe. Webhook delivery and signed merchant
 return URLs are not available yet. Use authenticated polling.
+
+Signed webhooks and merchant return: [setup and receiver verification](../PAY-WEBHOOKS.md).

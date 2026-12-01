@@ -2199,3 +2199,6 @@ body.dark[data-view="cards"]:has(.vc-empty-deck){--bg:#14120f;--surface:#201d18;
 
 #payment-return[hidden]{display:none!important}
 #payment-return{width:100%;min-height:48px;border-radius:99px;background:var(--text);color:var(--surface);text-decoration:none;padding:10px 18px;font-weight:650}
+
+body.app-background *{animation-play-state:paused!important}
+#auth .rev-shell{-webkit-backdrop-filter:none}

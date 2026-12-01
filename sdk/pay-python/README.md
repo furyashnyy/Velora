@@ -28,3 +28,5 @@ sandbox.confirm_test_payment(s["id"], "VELORA-TEST-0001")
 The second card VELORA-TEST-0002 declines. Sandbox never changes user balances.
 Retry creation with the same UUID and payload; verify uncertain results server-side.
 No redirects are followed by the client. HTTP is allowed only on loopback.
+
+Signed webhooks and merchant return: [setup and receiver verification](../PAY-WEBHOOKS.md).
