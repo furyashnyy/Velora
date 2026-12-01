@@ -1,0 +1,14 @@
+-- Administrator changes to mutable account/bank metadata. Never alter the ledger.
+CREATE TABLE admin_edit_events (
+ seq INTEGER PRIMARY KEY,
+ telegram_admin_id INTEGER NOT NULL CHECK(telegram_admin_id>0),
+ target_kind TEXT NOT NULL CHECK(target_kind IN ('user','bank')),
+ target_id TEXT NOT NULL,
+ target_label TEXT NOT NULL,
+ action TEXT NOT NULL CHECK(action IN ('edit_user','edit_bank','edit_staff','edit_product')),
+ fields TEXT NOT NULL CHECK(json_valid(fields)),
+ created_at INTEGER NOT NULL DEFAULT(unixepoch())
+) STRICT;
+CREATE INDEX admin_edit_events_time ON admin_edit_events(created_at DESC,seq DESC);
+CREATE TRIGGER admin_edit_events_no_update BEFORE UPDATE ON admin_edit_events BEGIN SELECT RAISE(ABORT,'immutable admin audit'); END;
+CREATE TRIGGER admin_edit_events_no_delete BEFORE DELETE ON admin_edit_events BEGIN SELECT RAISE(ABORT,'immutable admin audit'); END;
