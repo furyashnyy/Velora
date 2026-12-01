@@ -113,7 +113,9 @@ pub async fn verify(pool: &SqlitePool, email: &str, code: &str) -> Result<Value>
     let mut tx = writer(pool).await?;
     let uid: String = sqlx::query_scalar("SELECT id FROM users WHERE email=? AND deleted_at IS NULL AND telegram_only=0 AND email_verified=0").bind(&email).fetch_optional(&mut *tx).await?.ok_or(Error::Invalid)?;
     if !consume_code(&mut tx,&email,"verify",code).await?{tx.commit().await?;return Err(Error::Invalid);}
+    let reverify:i64=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM admin_email_reverify WHERE user_id=? AND email=?)").bind(&uid).bind(&email).fetch_one(&mut *tx).await?;
     sqlx::query("UPDATE users SET email_verified=1 WHERE id=?").bind(&uid).execute(&mut *tx).await?;
+    if reverify!=0{tx.commit().await?;return Ok(json!({"verified":true,"login_required":true}));}
     sqlx::query("INSERT INTO sessions VALUES(?,?,unixepoch()+?)").bind(auth::digest(&token)).bind(&uid).bind(auth::web_session_ttl()).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(json!({"token": token, "expires_in": auth::web_session_ttl()}))
