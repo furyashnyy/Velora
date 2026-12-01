@@ -1,7 +1,13 @@
 use super::*;
 pub(crate) fn permitted(id:i64)->bool {
     let raw=std::env::var("TELEGRAM_OWNER_IDS").unwrap_or_default();
-    permitted_in(&raw,id)
+    let admins=std::env::var("TELEGRAM_ADMIN_IDS").unwrap_or_default();
+    permitted_in(&raw,id)||permitted_in(&admins,id)
+}
+pub(crate) async fn linked_permitted(app:&App,id:i64)->Api<bool>{
+    if !permitted(id){return Ok(false);}
+    let linked:i64=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM telegram_links l JOIN users u ON u.id=l.user_id WHERE l.telegram_id=? AND u.deleted_at IS NULL AND u.email_verified=1)").bind(id).fetch_one(&app.db).await?;
+    Ok(linked==1)
 }
 fn permitted_in(raw:&str,id:i64)->bool {
     // Fail closed on malformed configuration. A Telegram username is never an authority.
@@ -15,16 +21,8 @@ fn menu()->Value{keyboard(vec![
     vec![btn("Статус","a:status"),btn("Пользователи","a:users")],
     vec![btn("Финансы","a:finance"),btn("Очередь","a:jobs")],
     vec![btn("Схема","a:schema"),btn("Действия","a:actions")],
-    vec![btn("Код для сайта","a:site")],
     vec![btn("Закрыть","a:close")],
 ])}
-async fn site_code(app:&App,id:i64)->Api<String>{
-    let code=Uuid::new_v4().simple().to_string()[..8].to_uppercase();
-    sqlx::query("DELETE FROM owner_codes WHERE expires_at<=unixepoch()").execute(&app.db).await?;
-    sqlx::query("INSERT INTO owner_codes(code_hash,telegram_id,expires_at) VALUES(?,?,unixepoch()+600)").bind(Sha256::digest(code.as_bytes()).to_vec()).bind(id).execute(&app.db).await?;
-    tracing::info!(telegram_owner_id=id,action="owner_site_code","owner web console code");
-    Ok(format!("Код для сайта: {code}\nДействует 10 минут. Откройте /admin и введите его.\nКод одноразовый, никому его не передавайте."))
-}
 async fn metrics(app:&App)->Api<Value>{
     let raw:String=sqlx::query_scalar("SELECT json_object(
       'users',(SELECT count(*) FROM users WHERE deleted_at IS NULL),
@@ -43,7 +41,7 @@ async fn metrics(app:&App)->Api<Value>{
 /// All owner screens are rendered from this single function; the bot routes
 /// inline callbacks here so the console never needs text commands.
 pub(crate) async fn panel(app:&App,id:i64,section:&str)->Api<(String,Value)>{
-    if !permitted(id){return Ok(("Доступно только владельцу платформы.".into(),keyboard(vec![])));}
+    if !linked_permitted(app,id).await?{return Ok(("Доступно только администратору с привязанным и подтверждённым аккаунтом.".into(),keyboard(vec![])));}
     throttle(app,&format!("owner_panel:{id}"),20).await?;
     if section=="close" {return Ok(("Панель закрыта. Откройте меню кнопкой ниже.".into(),keyboard(vec![vec![btn("Открыть меню","v:menu")]])));}
     if section=="menu" {
@@ -53,12 +51,11 @@ pub(crate) async fn panel(app:&App,id:i64,section:&str)->Api<(String,Value)>{
         let rows=vec![
             vec![btn("Запустить задачи","a:run"),btn("Очистка","a:cleanup")],
             vec![btn("Просроченные удаления","a:purge")],
-            vec![btn("Код для сайта","a:site")],
-            back(),
+                    back(),
         ];
         return Ok(("Действия\nФоновые задачи выполняются по одной серии. Очистка удаляет истёкшие сессии и старые служебные записи. Анонимизация удаляет только аккаунты, у которых истёк семидневный срок.".into(),keyboard(rows)));
     }
-    if section=="site" {return Ok((site_code(app,id).await?,keyboard(vec![back()])));}
+    if section=="site" {return Ok(("Вход по коду сайта отключён. Откройте Velora в Telegram.".into(),keyboard(vec![back()])));}
     if section=="run" {
         let mut ran=0;
         for _ in 0..5 {match core::maintenance::run_due(&app.db).await?{Some(_)=>ran+=1,None=>break}}
@@ -117,7 +114,7 @@ pub(crate) async fn panel(app:&App,id:i64,section:&str)->Api<(String,Value)>{
 fn fmt_minor(n:i128)->String{let sign=if n<0{"−"}else{""};let a=n.unsigned_abs();format!("{sign}{}.{:02}",a/100,a%100)}
 /// Legacy command entry point kept for compatibility; renders the same panel.
 pub(crate) async fn console(app:&App,id:i64,cmd:&str)->Api<String>{
-    if !permitted(id){return Ok("Команда недоступна.".into());}
+    if !linked_permitted(app,id).await?{return Ok("Команда недоступна.".into());}
     let section=match cmd{"/owner_schema"=>"schema","/owner_jobs"=>"jobs",_=>"menu"};
     Ok(panel(app,id,section).await?.0)
 }
