@@ -5,6 +5,9 @@ use axum::extract::Path;
 pub(crate) struct Init { init_data:String }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+pub(crate) struct BankSession { init_data:String, code:Option<String> }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Register { init_data:String, username:String }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -39,7 +42,28 @@ async fn stats(app:&App)->Api<Json<Value>> {
     Ok(Json(v))
 }
 
-pub(crate) async fn page()->Html<&'static str>{Html(include_str!("../../web/mini.html"))}
+fn full_bank_enabled()->bool { std::env::var("VELORA_MINI_FULL_BANK").map(|v|v.eq_ignore_ascii_case("true")||v=="1").unwrap_or(true) }
+pub(crate) async fn page()->Html<String>{
+    let html=include_str!("../../web/mini.html");
+    Html(if full_bank_enabled(){html.replace("<body>","<body data-full-bank=\"true\">")}else{html.to_owned()})
+}
+pub(crate) async fn bank_page(State(app):State<App>)->Api<Html<String>>{
+    enabled(&app)?;
+    if !full_bank_enabled(){return Err(ApiError(StatusCode::SERVICE_UNAVAILABLE,"mini_bank_disabled"));}
+    let html=bank_html(&app).replace("<body class=\"bank\">","<body class=\"bank mini-bank\">")
+      .replace("<script defer src=\"/assets/i18n.js\">","<script defer src=\"https://telegram.org/js/telegram-web-app.js\"></script><script defer src=\"/assets/i18n.js\">")
+      .replace("<section id=\"auth\" class=\"auth rev-auth\">","<section id=\"auth\" class=\"auth rev-auth\" hidden inert>")
+      .replace("<header class=\"top\">","<header class=\"top\">")
+      .replace("<main><div id=\"dashboard\"","<section id=\"mini-bank-gate\" class=\"mini-bank-gate\" hidden><h1>Velora</h1><p id=\"mini-bank-message\" role=\"status\"></p><form id=\"mini-bank-proof\" hidden><label>Код двухфакторной защиты<input id=\"mini-bank-code\" autocomplete=\"one-time-code\" maxlength=\"32\" required></label><button class=\"primary\">Продолжить</button></form><a class=\"soft\" href=\"/mini?view=read\">Вернуться в Velora</a></section><main><div id=\"dashboard\"")
+      .replace("<div class=\"head-actions\">","<div class=\"head-actions\"><a id=\"mini-admin-link\" class=\"icon-btn\" href=\"/mini?view=admin\" hidden aria-label=\"Администрирование\">Admin</a>");
+    Ok(Html(html))
+}
+pub(crate) async fn bank_session(State(app):State<App>,h:HeaderMap,Json(b):Json<BankSession>)->Api<Json<Value>>{
+    enabled(&app)?;
+    if !full_bank_enabled(){return Err(ApiError(StatusCode::SERVICE_UNAVAILABLE,"mini_bank_disabled"));}
+    let bot=telegram::bot_token().ok_or_else(unauthorized)?;
+    Ok(Json(core::telegram::bank_session(&app.db,bearer(&h)?,&b.init_data,&bot,app.mfa_key.as_ref(),b.code.as_deref()).await?))
+}
 pub(crate) async fn js()->impl IntoResponse{([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/mini.js"))}
 pub(crate) async fn css()->impl IntoResponse{([(header::CONTENT_TYPE,"text/css; charset=utf-8")],include_str!("../../web/mini.css"))}
 pub(crate) async fn exchange(State(app):State<App>,Json(b):Json<Init>)->Api<Json<Value>> {
