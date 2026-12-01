@@ -61,7 +61,8 @@ pub(crate) async fn balance(State(app):State<App>,h:HeaderMap,Path(user):Path<St
  tx.commit().await?;Ok(Json(result))
 }
 pub(crate) async fn bank_terms(State(app):State<App>,h:HeaderMap)->Api<Json<Value>>{
- let _=admin::owner_id(&app,admin::owner_token(&h)?).await?;
+ let actor=admin::owner_id(&app,admin::owner_token(&h)?).await?;
+ throttle(&app,&format!("admin:bank-terms:{actor}"),60).await?;
  let raw:String=sqlx::query_scalar("SELECT json_object('fee_minor',CAST((SELECT value FROM settings WHERE key='bank_fee_minor') AS TEXT),'capital_minor',CAST((SELECT value FROM settings WHERE key='bank_capital_minor') AS TEXT),'collateral_minor',CAST((SELECT value FROM settings WHERE key='bank_collateral_minor') AS TEXT),'version',(SELECT value FROM settings WHERE key='bank_tariff_version'))").fetch_one(&app.db).await?;
  json_text(&raw)
 }
@@ -146,7 +147,7 @@ fn bounded_minor(s:&str)->Api<i64>{let n=amount(s)?;if n>1_000_000_000{return Er
 #[serde(tag="kind",rename_all="snake_case",deny_unknown_fields)]
 pub(crate) enum CatalogChange{
  Retail{id:String,version:i64,product_kind:String,label:String,days:i64,rate_bps:i64,min_minor:String,max_minor:String,active:bool},
- Shop{id:String,version:i64,label:String,price_minor:String,stock:i64},
+ Shop{id:String,version:i64,label:String,price_minor:String,stock:i64,expected_stock:Option<i64>},
  Protection{version:i64,premium_bps:i64,coverage_bps:i64,cap_minor:String,days:i64},
  Market{id:String,expected_active:bool,active:bool},
  BankTariff{version:i64,fee_minor:String,capital_minor:String,collateral_minor:String}
@@ -177,7 +178,7 @@ pub(crate) async fn edit_catalog(State(app):State<App>,h:HeaderMap,Json(b):Json<
     if n!=1{return Err(conflict("state_changed"));}(id,caption.to_owned())
    }
   },
-  CatalogChange::Shop{id,version,label:caption,price_minor,stock}=>{
+  CatalogChange::Shop{id,version,label:caption,price_minor,stock,expected_stock}=>{
    let caption=label(&caption)?;let price=bounded_minor(&price_minor)?;
    if !(0..1_000_000_000).contains(&version)||!(0..=1_000_000_000).contains(&stock){return Err(bad("invalid_action"));}
    if version==0{
@@ -187,7 +188,7 @@ pub(crate) async fn edit_catalog(State(app):State<App>,h:HeaderMap,Json(b):Json<
     if n!=1{return Err(conflict("state_changed"));}(id,caption.to_owned())
    }else{
     // Do not change the version of a product that is pending recall or recalled.
-    let n=sqlx::query("UPDATE shop_products SET label=?,price=?,stock=?,version=version+1 WHERE id=? AND version=? AND NOT EXISTS(SELECT 1 FROM recall_state r WHERE r.product=shop_products.id AND r.product_version=shop_products.version AND r.status IN ('pending','approved'))").bind(caption).bind(price).bind(stock).bind(&id).bind(version).execute(&mut *tx).await?.rows_affected();
+    let n=sqlx::query("UPDATE shop_products SET label=?,price=?,stock=?,version=version+1 WHERE id=? AND version=? AND stock=? AND NOT EXISTS(SELECT 1 FROM recall_state r WHERE r.product=shop_products.id AND r.product_version=shop_products.version AND r.status IN ('pending','approved'))").bind(caption).bind(price).bind(stock).bind(&id).bind(version).bind(expected_stock.ok_or_else(||bad("invalid_action"))?).execute(&mut *tx).await?.rows_affected();
     if n!=1{return Err(conflict("state_changed"));}(id,caption.to_owned())
    }
   },
