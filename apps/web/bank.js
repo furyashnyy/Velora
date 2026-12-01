@@ -1,9 +1,10 @@
 'use strict';
 const $=id=>document.getElementById(id); let token='',registering=false,account=null,pending=null,busy=false,epoch=0,quote=null,formation=null,historyItems=[];
+let passwordless=false;
 function dateLabel(s){const d=new Date(s);return Number.isNaN(d.getTime())?s:new Intl.DateTimeFormat(window.VeloraI18n?window.VeloraI18n.locale():'ru-RU',{dateStyle:'medium',timeStyle:'short'}).format(d)}
 const errors={smtp_unavailable:'Сервис отправки почты временно недоступен. Повторите позже.',tariff_changed:'Тариф изменился. Обновите условия.',company_name_taken:'Название уже занято.',invalid_company_name:'Некорректное название компании.',unauthorized:'Неверные данные или сессия истекла.',invalid_credentials_format:'Имя: 3–32 латинских строчных символа, цифры или _. Пароль: от 12 символов.',username_unavailable:'Это имя недоступно.',starter_fund_exhausted:'Стартовый фонд исчерпан.',insufficient_funds:'Недостаточно средств.',recipient_unavailable:'Счёт получателя не найден.',same_account:'Нельзя переводить на тот же счёт.',idempotency_conflict:'Ключ операции уже использован с другими данными.',rate_limited:'Слишком много попыток. Повторите через минуту.',busy:'Сервер занят. Повторите позже.',invalid_amount:'Некорректная сумма.',database_error:'Ошибка сервера. Проверьте историю перед новым переводом.',network_error:'Нет ответа сервера. Повторите тот же запрос.',account_not_found:'Счёт недоступен.',email_unavailable:'На этот email уже есть аккаунт.',account_frozen:'Аккаунт заморожен перед удалением. Отмените удаление, чтобы снова пользоваться банком.',confirmation_mismatch:'Фраза подтверждения введена неверно.',password_incorrect:'Неверный пароль.',mfa_required:'Введите код двухфакторной защиты.',mfa_invalid:'Код двухфакторной защиты не подошёл.',mfa_unavailable:'Двухфакторная защита временно недоступна.'};
 function msg(id,text='',error=false){$(id).textContent=text;$(id).classList.toggle('error',error)}
-async function api(path,method='GET',body,key){const h={};if(token&&token!=='cookie')h.Authorization='Bearer '+token;if(body)h['Content-Type']='application/json';if(key)h['Idempotency-Key']=key;const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),15000);let r,data;try{r=await fetch('/api/v1'+path,{method,headers:h,body:body?JSON.stringify(body):undefined,cache:'no-store',signal:controller.signal,redirect:'error'});data=await r.json()}catch(e){throw new Error(e instanceof SyntaxError?'database_error':'network_error')}finally{clearTimeout(timeout)}if(!r.ok)throw new Error(data.error||'database_error');return data;}
+async function api(path,method='GET',body,key){const h={};if(token&&token!=='cookie')h.Authorization='Bearer '+token;if(body)h['Content-Type']='application/json';if(key)h['Idempotency-Key']=key;const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),15000);let r,data;try{r=await fetch('/api/v1'+path,{method,headers:h,body:body?JSON.stringify(body):undefined,cache:'no-store',credentials:MINI_BANK?'omit':'same-origin',signal:controller.signal,redirect:'error'});data=await r.json()}catch(e){throw new Error(e instanceof SyntaxError?'database_error':'network_error')}finally{clearTimeout(timeout)}if(!r.ok)throw new Error(data.error||'database_error');return data;}
 function err(e){return errors[e.message]||'Операция не выполнена.'}
 function money(v){const n=BigInt(v),a=n<0n?-n:n,en=!window.VeloraI18n||window.VeloraI18n.lang()==='en';return (n<0n?'−':'')+new Intl.NumberFormat(en?'en-US':'ru-RU').format(a/100n)+(en?'.':',')+String(a%100n).padStart(2,'0');}
 function minor(s){s=s.trim().replace(',','.');if(!/^\d{1,11}(\.\d{1,2})?$/.test(s))return null;const [i,f='']=s.split('.');const n=BigInt(i)*100n+BigInt(f.padEnd(2,'0'));return n>0n&&n<=1000000000000n?String(n):null;}
@@ -83,7 +84,7 @@ async function refresh(opts={}){
   await Promise.all([balance,recent,catalog,companies]);
   if(active()){if(er)er.hidden=!homeFailed;if(typeof refreshInboxBadge==='function')refreshInboxBadge();}
 }
-function reset(){clearSession();delete $('balance').dataset.minor;$('balance').textContent='—';$('who').textContent='';if($('home-who'))$('home-who').textContent='';$('account-id').textContent='';$('reserved-balance').hidden=true;for(const id of ['recent','history','currencies','institutions'])$(id).replaceChildren();if(typeof resetMfa==='function')resetMfa();if(typeof resetDeletion==='function')resetDeletion();if(typeof resetWorkspace==='function')resetWorkspace();if(typeof resetPlanning==='function')resetPlanning();if(typeof resetReports==='function')resetReports();if(typeof resetExtensions==='function')resetExtensions();if(typeof resetAtm==='function')resetAtm();if(typeof resetAccess==='function')resetAccess();if(typeof resetEngagement==='function')resetEngagement();if(typeof resetInvestments==='function')resetInvestments();if(typeof resetSupport==='function')resetSupport();if(typeof resetManagement==='function')resetManagement();if(typeof resetMonetary==='function')resetMonetary();if(typeof resetEconomy==='function')resetEconomy();if(typeof resetFx==='function')resetFx();if(typeof resetRegulation==='function')resetRegulation();if(typeof resetNetwork==='function')resetNetwork();if(typeof resetProducts==='function')resetProducts();epoch++;token='';account=null;pending=null;busy=false;quote=null;formation=null;historyItems=[];contactsEpoch=-1;contactsLoaded=0;historyFilter='all';for(const id of ['home-contacts','payment-contacts','history-summary'])$(id).replaceChildren();for(const id of ['history-search','payments-search','catalog-search','inbox-search'])$(id).value='';document.querySelectorAll('[data-history-filter]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.historyFilter==='all')));$('search').value='';$('company-form').reset();$('company-form').hidden=false;$('company-confirm').hidden=true;$('company-review').disabled=true;$('company-send').disabled=false;$('company-cancel').disabled=false;msg('company-message');$('dashboard').hidden=true;$('auth').hidden=MINI_BANK;$('password').value='';$('login-mfa').value='';$('transfer-form').reset();$('review').disabled=false;$('confirm-box').hidden=true;$('transfer-form').hidden=false;$('cancel').disabled=false;$('send').disabled=false;msg('transfer-message');msg('status');registering=false;if(typeof authOpen==='function'){authOpen('welcome');authApplyLang();}if(typeof afterLogout==='function')afterLogout();if(MINI_BANK)miniGate('Сессия банка завершена. Вернитесь в Velora для входа.');}
+function reset(){clearSession();configureSecurity(false);delete $('balance').dataset.minor;$('balance').textContent='—';$('who').textContent='';if($('home-who'))$('home-who').textContent='';$('account-id').textContent='';$('reserved-balance').hidden=true;for(const id of ['recent','history','currencies','institutions'])$(id).replaceChildren();if(typeof resetMfa==='function')resetMfa();if(typeof resetDeletion==='function')resetDeletion();if(typeof resetWorkspace==='function')resetWorkspace();if(typeof resetPlanning==='function')resetPlanning();if(typeof resetReports==='function')resetReports();if(typeof resetExtensions==='function')resetExtensions();if(typeof resetAtm==='function')resetAtm();if(typeof resetAccess==='function')resetAccess();if(typeof resetEngagement==='function')resetEngagement();if(typeof resetInvestments==='function')resetInvestments();if(typeof resetSupport==='function')resetSupport();if(typeof resetManagement==='function')resetManagement();if(typeof resetMonetary==='function')resetMonetary();if(typeof resetEconomy==='function')resetEconomy();if(typeof resetFx==='function')resetFx();if(typeof resetRegulation==='function')resetRegulation();if(typeof resetNetwork==='function')resetNetwork();if(typeof resetProducts==='function')resetProducts();epoch++;token='';account=null;pending=null;busy=false;quote=null;formation=null;historyItems=[];contactsEpoch=-1;contactsLoaded=0;historyFilter='all';for(const id of ['home-contacts','payment-contacts','history-summary'])$(id).replaceChildren();for(const id of ['history-search','payments-search','catalog-search','inbox-search'])$(id).value='';document.querySelectorAll('[data-history-filter]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.historyFilter==='all')));$('search').value='';$('company-form').reset();$('company-form').hidden=false;$('company-confirm').hidden=true;$('company-review').disabled=true;$('company-send').disabled=false;$('company-cancel').disabled=false;msg('company-message');$('dashboard').hidden=true;$('auth').hidden=MINI_BANK;$('password').value='';$('login-mfa').value='';$('transfer-form').reset();$('review').disabled=false;$('confirm-box').hidden=true;$('transfer-form').hidden=false;$('cancel').disabled=false;$('send').disabled=false;msg('transfer-message');msg('status');registering=false;if(typeof authOpen==='function'){authOpen('welcome');authApplyLang();}if(typeof afterLogout==='function')afterLogout();if(MINI_BANK)miniGate('Сессия банка завершена. Вернитесь в Velora для входа.');}
 let authScreen='welcome',authEmail='',authPassword='',authLang='ru';try{authLang=localStorage.getItem('velora-lang')||'ru'}catch{}
 if(!['en','ru'].includes(authLang))authLang='ru';
 const AUTH_I18N={
@@ -162,16 +163,19 @@ function saveSession(value){try{if(MINI_BANK)localStorage.setItem(SESSION_KEY,va
 function clearSession(){try{localStorage.removeItem(SESSION_KEY)}catch{}try{sessionStorage.removeItem(SESSION_KEY)}catch{}}
 async function authEnter(data){
   token=data.token;
+  let me=data.me;
   if(!MINI_BANK&&token!=='cookie'){
-    try{await api('/auth/browser/session','POST',{});token='cookie';await api('/me');}
+    try{await api('/auth/browser/session','POST',{});token='cookie';me=await api('/me');}
     catch(e){token='';clearSession();authError(err(e));return false;}
   }
+  try{me=me||await api('/me');}catch(e){token='';clearSession();if(MINI_BANK)miniGate(err(e));else authError(err(e));return false;}
+  configureSecurity(me.telegram_only===true);
   if(!MINI_BANK)logoutPending(false);
   saveSession(token);epoch++;$('password').value='';$('login-password').value='';$('login-mfa').value='';
   $('auth').hidden=true;$('dashboard').hidden=false;
   $('recent').setAttribute('aria-busy','true');
   const requested=location.hash.slice(1);show(VIEW_TITLES[requested]?requested:'overview',{replace:true});
-  await refresh({me:data.me});
+  await refresh({me});
   if(typeof openRequestFragment==='function')openRequestFragment();
 }
 let oidcPending=false;
@@ -466,7 +470,7 @@ if($('deletion-form'))$('deletion-form').onsubmit=async e=>{
   e.preventDefault();
   if(busy||!token)return;
   const password=$('deletion-password').value,confirmation=$('deletion-confirm').value,code=$('deletion-mfa').value.trim();
-  if(password.length<12){msg('deletion-message','Введите пароль веб-банка.',true);return;}
+  if(passwordless?!/^\d{6}$/.test(password):password.length<12){msg('deletion-message',passwordless?'Введите код из письма.':'Введите пароль веб-банка.',true);return;}
   const phrase='я согласен с удалением моего аккаунта';
   if(confirmation.trim().toLowerCase().replace(/\s+/g,' ')!==phrase){msg('deletion-message','Введите фразу подтверждения без ошибок.',true);return;}
   busy=true;$('deletion-submit').disabled=true;
@@ -489,3 +493,19 @@ if($('deletion-cancel'))$('deletion-cancel').onclick=async()=>{
   }catch(error){msg('deletion-message',err(error),true);}
   finally{busy=false;$('deletion-cancel').disabled=false;}
 };
+
+function configureSecurity(mode){
+ passwordless=mode;
+ const fields=[['mfa-password','Текущий пароль'],['mfa-change-password','Текущий пароль'],['deletion-password','Пароль веб-банка'],['mini-password','Подтвердите пароль веб-банка']];
+ for(const [id,label] of fields){const input=$(id),title=$(id+'-label');if(!input||!title)continue;const changed=(input.type==='text')!==mode;input.type=mode?'text':'password';input.autocomplete=mode?'one-time-code':'current-password';input.inputMode=mode?'numeric':'text';input.maxLength=mode?6:128;if(changed)input.value='';title.textContent=mode?'Код из письма':label;}
+ document.querySelectorAll('[data-step-up]').forEach(b=>b.hidden=!mode);
+ if($('password-change-form'))$('password-change-form').hidden=mode;
+ if($('passwordless-note'))$('passwordless-note').hidden=!mode;
+ if(mode){$('mini-disable').hidden=true;$('telegram-unlink').hidden=true;}
+}
+document.querySelectorAll('[data-step-up]').forEach(b=>b.addEventListener('click',async()=>{
+ if(!passwordless||!token)return;
+ const e=epoch,purpose=b.dataset.stepUp,msgId=purpose.startsWith('mfa')?'mfa-message':purpose==='delete'?'deletion-message':'mini-settings-message';
+ b.disabled=true;try{await api('/security/step-up','POST',{purpose});if(e===epoch)msg(msgId,'Код отправлен на подтверждённую почту. Действует 10 минут.');}
+ catch(error){if(e===epoch)msg(msgId,err(error),true);}finally{b.disabled=false;}
+}));
