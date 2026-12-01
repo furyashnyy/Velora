@@ -1,5 +1,5 @@
 //! Telegram-administrator operations. HTTP entry points are restricted to the
-//! separately authenticated owner console; the actor is a real linked account.
+//! separately authenticated owner console; the actor is an isolated non-interactive administrative principal.
 use super::*;
 use axum::extract::{Path,Query};
 
@@ -10,8 +10,17 @@ async fn writer(app:&App)->Api<Transaction<'_,Sqlite>>{
  sqlx::query("UPDATE writer_gate SET marker=0 WHERE id=1").execute(&mut *tx).await?;Ok(tx)
 }
 async fn reviewer(tx:&mut Transaction<'_,Sqlite>,actor:i64)->Api<String>{
- sqlx::query_scalar("SELECT u.id FROM telegram_links l JOIN users u ON u.id=l.user_id WHERE l.telegram_id=? AND u.deleted_at IS NULL AND u.deletion_due_at IS NULL AND u.email_verified=1 AND NOT EXISTS(SELECT 1 FROM admin_suspensions s WHERE s.user_id=u.id)")
- .bind(actor).fetch_optional(&mut **tx).await?.ok_or(ApiError(StatusCode::FORBIDDEN,"admin_link_required"))
+ if !owner::permitted(actor){return Err(ApiError(StatusCode::FORBIDDEN,"forbidden"));}
+ if let Some(id)=sqlx::query_scalar::<_,String>("SELECT user_id FROM admin_principals WHERE telegram_admin_id=?").bind(actor).fetch_optional(&mut **tx).await?{return Ok(id);}
+ let id=Uuid::new_v4().to_string();
+ let username=format!("sysadm_{}",&id.replace('-', "")[..24]);
+ sqlx::query("INSERT INTO users(id,username,password_hash,telegram_only,email_verified,deleted_at) VALUES(?,?,'$argon2id$disabled-system-principal',1,0,unixepoch())").bind(&id).bind(&username).execute(&mut **tx).await?;
+ sqlx::query("INSERT INTO admin_principals(telegram_admin_id,user_id) VALUES(?,?)").bind(actor).bind(&id).execute(&mut **tx).await?;
+ Ok(id)
+}
+async fn distinct_founder(tx:&mut Transaction<'_,Sqlite>,actor:i64,founder:&str)->Api<()>{
+ let same:i64=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM telegram_links WHERE user_id=? AND telegram_id=?)").bind(founder).bind(actor).fetch_one(&mut **tx).await?;
+ if same!=0{return Err(ApiError(StatusCode::FORBIDDEN,"separate_reviewer_required"));}Ok(())
 }
 async fn prior(tx:&mut Transaction<'_,Sqlite>,key:&str,actor:i64,action:&str,request:&Value)->Api<Option<Value>>{
  let row:Option<(i64,String,String)>=sqlx::query_as("SELECT telegram_admin_id,action,fields FROM admin_operations WHERE operation_id=?").bind(key).fetch_optional(&mut **tx).await?;
@@ -81,7 +90,7 @@ pub(crate) async fn create_bank(State(app):State<App>,h:HeaderMap,Json(b):Json<B
  let reviewer=reviewer(&mut tx,actor).await?;
  let row:Option<(String,String,i64)>=sqlx::query_as("SELECT u.id,a.id,a.balance FROM users u JOIN account_balances a ON a.owner_id=u.id WHERE u.username=? AND u.deleted_at IS NULL AND u.deletion_due_at IS NULL AND a.book='velora' AND a.currency='SIM:VLR' AND a.kind='deposit' AND NOT EXISTS(SELECT 1 FROM admin_suspensions s WHERE s.user_id=u.id)").bind(founder).fetch_optional(&mut *tx).await?;
  let (founder_id,source,balance)=row.ok_or(ApiError(StatusCode::NOT_FOUND,"not_found"))?;
- if reviewer==founder_id{return Err(ApiError(StatusCode::FORBIDDEN,"separate_reviewer_required"));}
+ distinct_founder(&mut tx,actor,&founder_id).await?;
  let (fee,capital,collateral,version):(i64,i64,i64,i64)=sqlx::query_as("SELECT (SELECT value FROM settings WHERE key='bank_fee_minor'),(SELECT value FROM settings WHERE key='bank_capital_minor'),(SELECT value FROM settings WHERE key='bank_collateral_minor'),(SELECT value FROM settings WHERE key='bank_tariff_version')").fetch_one(&mut *tx).await?;
  if version!=b.version{return Err(conflict("tariff_changed"));}
  if balance<fee+capital+collateral{return Err(conflict("insufficient_funds"));}
@@ -122,7 +131,7 @@ pub(crate) async fn review_bank(State(app):State<App>,h:HeaderMap,Path(id):Path<
  let row:Option<(String,String,String)>=sqlx::query_as("SELECT founder,name,status FROM bank_applications WHERE id=?").bind(&id).fetch_optional(&mut *tx).await?;
  let (founder,name,status)=row.ok_or(ApiError(StatusCode::NOT_FOUND,"not_found"))?;
  if status!="under_review"{return Err(conflict("state_changed"));}
- if reviewer==founder{return Err(ApiError(StatusCode::FORBIDDEN,"separate_reviewer_required"));}
+ distinct_founder(&mut tx,actor,&founder).await?;
  sqlx::query("INSERT INTO admin_bank_reviews VALUES(?,?,?,?,?)").bind(&id).bind(&reviewer).bind(actor).bind(&b.decision).bind(reason).execute(&mut *tx).await?;
  sqlx::query("INSERT INTO bank_decisions(application_id,reviewer,decision,reason) VALUES(?,?,?,?)").bind(&id).bind(&reviewer).bind(&b.decision).bind(reason).execute(&mut *tx).await?;
  let result=json!({"ok":true,"status":if b.decision=="approve"{"active"}else{"rejected"}});
