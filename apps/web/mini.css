@@ -284,3 +284,6 @@ body.admin-mode .information p{font-size:12px;line-height:1.5}
 body.admin-mode .information #signout{background:transparent;color:var(--negative);padding:0;font-size:13px}
 body.admin-mode .mini-skeleton i{animation:none;background:var(--surface)}
 @media(max-width:350px){body.admin-mode .shell{padding-inline:12px}.admin-tabs .admin-tab{font-size:11px}.admin-hero{padding:18px}.admin-kpi{padding:12px}}
+
+body.admin-mode #message:not(:empty){position:sticky;top:8px;z-index:4;box-shadow:0 3px 12px #00000018}
+body.admin-mode #content[aria-busy=true] .admin-refresh{opacity:.55}
