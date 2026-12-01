@@ -200,3 +200,13 @@ body.entry-mode .entry button:disabled{background:#4b4b4b;color:#151515;opacity:
 body.app-background *{animation-play-state:paused!important}
 @media(max-height:500px){body.entry-mode .shell{padding-top:10px}body.entry-mode .entry h1{font-size:26px}}
 @media(prefers-reduced-motion:reduce){.vp-card,.vp-card-shine,.mini-skeleton i{animation:none!important}}
+
+/* Native-app text selection: keep the interface non-selectable without
+   blocking editing, keyboard selection or copy/paste in form fields. */
+body{-webkit-user-select:none;user-select:none}
+:is([contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"]),
+:is([contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"]) *{
+  -webkit-user-select:text;user-select:text;
+}
+[contenteditable="false"],[contenteditable="false"] *{-webkit-user-select:none;user-select:none}
+body :is(input,textarea){-webkit-user-select:text;user-select:text}

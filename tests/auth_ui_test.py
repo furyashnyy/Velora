@@ -13,6 +13,22 @@ HTML = """<!doctype html><html lang="ru"><body class="bank">
 def main():
     with sync_playwright() as p:
         browser = p.chromium.launch()
+        # All three public UI stylesheets keep regular UI text non-selectable.
+        for stylesheet in ("style.css", "mini.css", "admin.css"):
+            selection = browser.new_page()
+            selection.set_content("""<body><h1>Velora</h1><button>Continue</button>
+                <input value="abc"><textarea>abc</textarea><textarea readonly>key</textarea>
+                <div contenteditable="true"><span>editable</span></div>
+                <div contenteditable="true"><span contenteditable="false">fixed</span></div>
+                <code class="access-secret">key</code></body>""")
+            selection.add_style_tag(path=ROOT / "apps/web" / stylesheet)
+            assert selection.locator("body").evaluate("(el)=>getComputedStyle(el).userSelect")=="none"
+            for selector in ("input", "textarea", "[contenteditable=true] span:not([contenteditable])"):
+                assert selection.locator(selector).first.evaluate("(el)=>getComputedStyle(el).userSelect")=="text"
+            assert selection.locator("[contenteditable=false]").evaluate("(el)=>getComputedStyle(el).userSelect")=="none"
+            if stylesheet=="style.css":
+                assert selection.locator(".access-secret").evaluate("(el)=>getComputedStyle(el).userSelect")=="all"
+            selection.close()
         # No separate splash or second reveal on the web welcome screen.
         welcome = browser.new_page(viewport={"width":390,"height":844}, reduced_motion="no-preference")
         welcome.set_content(HTML.replace('data-screen="verify"', 'data-screen="welcome"').replace('<form id="form">', '<div class="rev-shell"><div class="rev-wordmark">Velora</div></div><form id="form">'))
@@ -32,6 +48,7 @@ def main():
         page = browser.new_page(viewport={"width":320,"height":700}, reduced_motion="reduce")
         page.set_content(HTML)
         page.add_style_tag(path=CSS)
+        assert page.locator("#velora-preloader").evaluate("(el)=>getComputedStyle(el).display")!="none"
         page.add_script_tag(path=JS)
         page.evaluate("VeloraIntro.finish()")
         page.wait_for_function("document.body.classList.contains('va-ready')")

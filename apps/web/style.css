@@ -2220,3 +2220,19 @@ body.app-background *{animation-play-state:paused!important}
 
 #home-account-list .row-info small{overflow-wrap:anywhere;white-space:normal}
 #home-account-list .row-info{min-width:0}
+
+/* Native-app text selection: keep the interface non-selectable without
+   blocking editing, keyboard selection or copy/paste in form fields. */
+body{-webkit-user-select:none;user-select:none}
+:is([contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"]),
+:is([contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"]) *{
+  -webkit-user-select:text;user-select:text;
+}
+[contenteditable="false"],[contenteditable="false"] *{-webkit-user-select:none;user-select:none}
+body :is(input,textarea){-webkit-user-select:text;user-select:text}
+
+/* Preserve deliberate copy targets: one-time secrets, IDs and API examples. */
+body :is(.link-command,.access-secret,.mfa-secret,.mfa-codes,.vp-account-id code){
+  -webkit-user-select:all;user-select:all;
+}
+body .dev-panel code,body .dev-panel pre{-webkit-user-select:text;user-select:text}
