@@ -1,0 +1,69 @@
+
+/* Continuous card fan: solid materials, physical edges and a single moving camera. */
+.va-scene{position:fixed;inset:0;overflow:hidden;isolation:isolate;pointer-events:none;background:#191c22;z-index:59;display:none}
+body.va-loading .va-scene{display:block;z-index:9998}
+body.va-auth-visible .va-scene{display:block}
+body.va-loading #velora-preloader{background:transparent!important;animation:none!important;pointer-events:auto!important}
+body.va-loading #velora-preloader .vp-box{visibility:hidden}
+body.va-auth-visible.bank #auth{background:transparent!important}
+body.va-auth-visible.bank:has(#mini-bank-gate:not([hidden])) .mini-bank-gate{position:relative;z-index:60;color:#fff;background:transparent}
+body.va-auth-visible.bank:has(#mini-bank-gate:not([hidden]))>.top{position:relative;z-index:60}
+body.entry-mode.va-auth-visible .va-scene{z-index:0}
+body.entry-mode.va-auth-visible .shell{position:relative;z-index:1}
+body.entry-mode.va-loading .va-scene{z-index:9998}
+body.entry-mode.va-auth-visible{background:#191c22!important}
+.va-floor{position:absolute;inset:0;background:#22262e}
+.va-floor::before,.va-floor::after{content:"";position:absolute;background:#292d35;box-shadow:0 12px 30px #0004}
+.va-floor::before{inset:-40% 54% -30% -45%;transform:rotate(-30deg)}
+.va-floor::after{inset:-40% -55% -30% 74%;transform:rotate(-30deg);background:#1d2027}
+.va-camera{position:absolute;inset:0;perspective:1050px;display:grid;place-items:center;transition:filter .42s ease,opacity .42s ease}
+.va-fan{position:relative;width:min(88vw,530px,74dvh);aspect-ratio:1.04;transform-style:preserve-3d;transform:translateY(-2%) rotateX(10deg) rotateY(-8deg) rotateZ(-6deg);animation:va-camera 8s ease-in-out infinite alternate}
+.va-flight{position:absolute;left:50%;top:52%;width:67%;aspect-ratio:1.586;transform-origin:50% 70%;transform-style:preserve-3d;transform:translate(-50%,-50%) translate3d(var(--x),var(--y),var(--z)) rotateZ(var(--angle));animation:va-land .88s cubic-bezier(.16,.76,.22,1) var(--delay) both}
+.va-flight-0{--x:-28%;--y:-29%;--z:0px;--angle:-35deg;--delay:.02s;--start:-105deg;--fly:-74vw}
+.va-flight-1{--x:-15%;--y:-36%;--z:9px;--angle:-18deg;--delay:.10s;--start:70deg;--fly:70vw}
+.va-flight-2{--x:0%;--y:-39%;--z:18px;--angle:0deg;--delay:.18s;--start:-66deg;--fly:-64vw}
+.va-flight-3{--x:17%;--y:-33%;--z:27px;--angle:18deg;--delay:.26s;--start:93deg;--fly:66vw}
+.va-flight-4{--x:8%;--y:9%;--z:44px;--angle:-12deg;--delay:.34s;--start:58deg;--fly:38vw}
+.va-card{position:relative;width:100%;height:100%;border-radius:clamp(9px,2.4vw,16px);color:#fff;background:#343943;border:1px solid #ffffff26;box-shadow:0 3px 0 #11151b,0 6px 0 -2px #11151b,0 13px 20px #0005,0 28px 45px #0004;overflow:hidden;backface-visibility:hidden}
+.va-card b{position:absolute;left:8%;top:12%;font-size:clamp(17px,5vw,32px);letter-spacing:-.07em;font-weight:780;line-height:1}
+.va-card .va-chip{position:absolute;right:13%;top:40%;width:15%;height:auto;filter:drop-shadow(0 1px 1px #0005)}
+.va-card small{position:absolute;right:8%;bottom:8%;font-size:clamp(7px,1.8vw,10px);font-weight:650;letter-spacing:.08em;color:inherit;opacity:.82}
+.va-card-mark{position:absolute;left:8%;bottom:7%;font-size:clamp(15px,4vw,24px);font-weight:800;opacity:.55}
+.va-silver{background:#b3b8c0;color:#242830;box-shadow:0 3px 0 #767b84,0 13px 20px #0005,0 28px 45px #0004}
+.va-blue{background:#374e98}.va-gold{background:#b7a176;color:#29241c;box-shadow:0 3px 0 #786745,0 13px 20px #0005,0 28px 45px #0004}
+.va-ink{background:#3449b9;box-shadow:0 3px 0 #202c77,0 15px 24px #0007,0 28px 45px #0005}
+.va-shade{position:absolute;inset:0;background:#080b13;opacity:0;transition:opacity .42s ease}
+body.va-forms .va-camera{filter:blur(9px);opacity:.79}
+body.va-forms .va-shade{opacity:.42}
+body.va-loading .va-camera{filter:none;opacity:1}body.va-loading .va-shade{opacity:0}
+body.va-loading #auth .rev-shell,body.va-loading #auth .rev-lang,body.va-loading .shell,body.va-loading .mini-bank-gate{visibility:hidden}
+body.va-ready #auth[data-screen="welcome"] .rev-wordmark,body.va-ready #auth[data-screen="welcome"] .rev-panel,body.va-ready #auth[data-screen="welcome"] .rev-lang{animation:va-reveal .38s ease-out both}
+body.va-ready #auth[data-screen="welcome"] .rev-panel{animation-delay:.06s}
+@keyframes va-land{0%{opacity:0;transform:translate(-50%,-50%) translate3d(var(--fly),-65vh,240px) rotateX(-62deg) rotateY(48deg) rotateZ(var(--start))}22%{opacity:1}78%{transform:translate(-50%,-50%) translate3d(var(--x),calc(var(--y) + 3%),calc(var(--z) + 12px)) rotateZ(calc(var(--angle) + 3deg))}100%{opacity:1;transform:translate(-50%,-50%) translate3d(var(--x),var(--y),var(--z)) rotateZ(var(--angle))}}
+@keyframes va-camera{from{transform:translateY(-2%) rotateX(10deg) rotateY(-8deg) rotateZ(-6deg)}to{transform:translateY(0%) rotateX(15deg) rotateY(5deg) rotateZ(-3deg)}}
+@keyframes va-reveal{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@media(max-height:560px){.va-fan{width:min(72vw,330px,63dvh)}}
+body.app-background .va-fan,body.app-background .va-flight{animation-play-state:paused!important}
+@media(prefers-reduced-motion:reduce){.va-fan,.va-flight,body.va-ready #auth[data-screen="welcome"] :is(.rev-wordmark,.rev-panel,.rev-lang){animation:none!important}.va-camera,.va-shade{transition:none}}
+/* Segmented code field, backed by the existing native input. */
+.vo-wrap{display:block;position:relative;min-width:0;width:100%;--vo-count:6;--vo-ink:var(--text,#fff);--vo-fill:var(--field,#343a46);--vo-border:var(--line,#4b5362);--vo-focus:var(--blue,#9ab6ff)}
+#auth .vo-wrap,body.entry-mode .vo-wrap,.mini-bank-gate .vo-wrap{--vo-ink:#fff;--vo-fill:#ffffff19;--vo-border:#ffffff30;--vo-focus:#a8bfff}
+.vo-wrap .vo-cells{display:grid;grid-template-columns:repeat(var(--vo-count),minmax(0,1fr));gap:6px;max-width:100%;pointer-events:none}
+.vo-cell{display:grid;place-items:center;aspect-ratio:1;max-height:58px;min-width:0;border:1px solid var(--vo-border);border-radius:10px;background:var(--vo-fill);color:var(--vo-ink);font:650 clamp(17px,5vw,26px)/1 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.vo-wrap:focus-within .vo-cell.vo-current{border-color:var(--vo-focus);box-shadow:0 0 0 1px var(--vo-focus)}
+.vo-wrap input.vo-native:not(.vo-recovery){position:absolute!important;inset:0!important;width:100%!important;height:100%!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;opacity:.01!important;background:transparent!important;color:transparent!important;caret-color:transparent!important;font-size:16px!important;letter-spacing:0!important;outline:none!important;z-index:1}
+.vo-wrap.vo-text .vo-cells{display:none}
+.vo-wrap.vo-text input{position:static!important;width:100%;min-width:0;letter-spacing:normal!important;font-size:16px!important}
+.vo-tools{display:grid;gap:8px;min-width:0;margin:6px 0}
+.vo-keypad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;max-width:360px;width:100%;margin:auto}
+.vo-tools[hidden],.vo-keypad[hidden],.vo-toggle[hidden],.vo-status:empty{display:none!important}
+.vo-keypad button{display:grid;place-items:center;width:100%;min-width:0;min-height:46px;padding:4px 8px!important;margin:0!important;border:0;border-radius:12px;background:var(--field,#303642);color:var(--text,#fff);font:600 22px/1 system-ui,sans-serif;box-shadow:none;touch-action:manipulation}
+#auth .vo-keypad button,body.entry-mode .vo-keypad button,.mini-bank-gate .vo-keypad button{background:#ffffff19;color:#fff}
+.vo-keypad button:active{transform:scale(.97)}
+.vo-keypad button svg{width:22px;height:22px}
+.vo-tools .vo-toggle{background:transparent;color:var(--blue,#93b5ff);font-size:13px;font-weight:600;min-height:36px;padding:6px!important;margin:0!important;box-shadow:none;text-align:center}
+#auth .vo-toggle,body.entry-mode .vo-toggle,.mini-bank-gate .vo-toggle{color:#abc4ff}
+.vo-status{font-size:12px;color:var(--muted,#b8c0d0);text-align:center;overflow-wrap:anywhere}
+.vo-wrap.vo-eight{--vo-count:8}.vo-wrap.vo-eight .vo-cell{font-size:clamp(14px,4vw,22px)}
+@media(max-width:360px){.vo-wrap .vo-cells{gap:4px}.vo-cell{border-radius:8px}.vo-keypad{gap:5px}.vo-keypad button{min-height:43px}}
+@media(max-height:680px){#auth .vo-keypad button,body.entry-mode .vo-keypad button{min-height:40px}}

@@ -407,12 +407,12 @@ $('company-send').onclick=async()=>{if(!formation||busy)return;busy=true;formati
 (()=>{
   const pre=$('velora-preloader');
   let hideTimer=null;
-  const hidePre=()=>{clearTimeout(hideTimer);hideTimer=setTimeout(()=>{if(pre&&!pre.classList.contains('is-done'))pre.classList.add('is-done')},120)};
+  const hidePre=()=>{if(window.VeloraIntro){window.VeloraIntro.finish();return;}clearTimeout(hideTimer);hideTimer=setTimeout(()=>{if(pre&&!pre.classList.contains('is-done'))pre.classList.add('is-done')},120)};
   window.__veloraHidePreloader=hidePre;
   // The session bootstrap owns the end of the preloader; no fixed-time auto-hide.
   const vv=window.visualViewport;
   if(vv){let raf=0,last=0;const syncVV=()=>{if(raf)return;raf=requestAnimationFrame(()=>{raf=0;const h=Math.round(vv.height);if(h===last)return;last=h;document.documentElement.style.setProperty('--vvh',h+'px');const open=window.innerHeight-h>140;document.body.classList.toggle('kb-open',open);const active=document.querySelector('#auth .rev-screen.is-active input:focus');if(open&&active)active.scrollIntoView({block:'nearest',behavior:'auto'});});};syncVV();vv.addEventListener('resize',syncVV,{passive:true});}
-  window.addEventListener('pageshow',()=>{document.body.classList.remove('page-leaving');if(pre)pre.classList.add('is-done');});
+  window.addEventListener('pageshow',e=>{document.body.classList.remove('page-leaving');if(e.persisted){if(window.VeloraIntro)window.VeloraIntro.finish();else if(pre)pre.classList.add('is-done');}});
   document.addEventListener('pointerdown',e=>{
     const btn=e.target.closest('.primary,.soft,.button,.nav,.product,.tabs button,.icon-btn,.avatar');
     if(!btn||btn.disabled)return;

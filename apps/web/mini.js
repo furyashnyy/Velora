@@ -230,7 +230,7 @@
  document.addEventListener('visibilitychange',()=>document.body.classList.toggle('app-background',document.hidden));
  const pre=$('velora-preloader');
  let preTimer=null;
- const hidePre=()=>{clearTimeout(preTimer);preTimer=setTimeout(()=>{if(pre&&!pre.classList.contains('is-done'))pre.classList.add('is-done')},120);};
+ const hidePre=()=>{if(window.VeloraIntro){window.VeloraIntro.finish();return;}clearTimeout(preTimer);preTimer=setTimeout(()=>{if(pre&&!pre.classList.contains('is-done'))pre.classList.add('is-done')},120);};
  window.__miniReady=hidePre;
  if(initData)$('close').hidden=false;
  try{tg?.ready?.();tg?.expand?.();}catch{}
