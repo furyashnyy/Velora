@@ -215,7 +215,7 @@
   if(!/^\d{6}$/.test(code)){$('gate-status').textContent='Введите шестизначный код.';return;}
   const b=$('gate-confirm');if(b.disabled||gateSending)return;b.disabled=true;$('gate-edit').disabled=true;syncGateResend();$('gate-status').textContent='Проверяем код…';
   try{await request('email/confirm',{email:gateEmail,code});$('email-gate').hidden=true;$('gate-status').textContent='';await enterHome();}
-  catch(e){$('gate-status').textContent=say(e);}
+  catch(e){$('gate-status').textContent=e.message==='invalid_action'?'Неверный или просроченный код. Запросите новый при необходимости.'+(e.requestId?' · ID: '+e.requestId:''):say(e);}
   finally{b.disabled=false;$('gate-edit').disabled=false;syncGateResend();}
  };
  $('gate-signout').onclick=()=>$('signout').click();
