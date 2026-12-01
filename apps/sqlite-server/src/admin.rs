@@ -1,38 +1,19 @@
 use super::*;
 use axum::extract::Path;
 
-fn hash(code: &str) -> Vec<u8> { Sha256::digest(code.as_bytes()).to_vec() }
-
 fn owner_token(h: &HeaderMap) -> Api<&str> {
-    let t = bearer(h)?;
-    if t.len() != 69 || !t.starts_with("vown_") || !t[5..].bytes().all(|b| b.is_ascii_hexdigit()) { return Err(unauthorized()); }
+    let t=bearer(h)?;
+    if t.len()!=70||!t.starts_with("vmini_")||!t[6..].bytes().all(|b|b.is_ascii_hexdigit()){return Err(unauthorized());}
     Ok(t)
 }
 
-async fn owner_id(app: &App, token: &str) -> Api<i64> {
-    let id = core::telegram::owner_identity(&app.db, token).await?;
-    if !owner::permitted(id) { return Err(ApiError(StatusCode::FORBIDDEN, "forbidden")); }
+pub(crate) async fn owner_id(app:&App,token:&str)->Api<i64>{
+    if mini::launch_url(app).is_none(){return Err(ApiError(StatusCode::SERVICE_UNAVAILABLE,"mini_disabled"));}
+    if token.len()!=70||!token.starts_with("vmini_")||!token[6..].bytes().all(|b|b.is_ascii_hexdigit()){return Err(unauthorized());}
+    let id:Option<i64>=sqlx::query_scalar("SELECT l.telegram_id FROM mini_sessions s JOIN telegram_links l ON l.user_id=s.user_id JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>unixepoch() AND u.deleted_at IS NULL AND u.email_verified=1").bind(Sha256::digest(token.as_bytes()).to_vec()).fetch_optional(&app.db).await?;
+    let id=id.ok_or_else(unauthorized)?;
+    if !owner::linked_permitted(app,id).await?{return Err(ApiError(StatusCode::FORBIDDEN,"forbidden"));}
     Ok(id)
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct CodeInput { code: String }
-
-pub(crate) async fn page() -> Html<&'static str> { Html(include_str!("../../web/admin.html")) }
-pub(crate) async fn js() -> impl IntoResponse { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../../web/admin.js")) }
-pub(crate) async fn css() -> impl IntoResponse { ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], include_str!("../../web/admin.css")) }
-
-pub(crate) async fn session(State(app): State<App>, Json(b): Json<CodeInput>) -> Api<Json<Value>> {
-    let code = b.code.trim().to_ascii_uppercase();
-    if code.len() != 8 || !code.bytes().all(|c| c.is_ascii_alphanumeric()) { return Err(ApiError(StatusCode::UNAUTHORIZED, "invalid_code")); }
-    let hash = hash(&code);
-    let tid: Option<i64> = sqlx::query_scalar("SELECT telegram_id FROM owner_codes WHERE code_hash=? AND expires_at>unixepoch()").bind(&hash).fetch_optional(&app.db).await?;
-    let id = tid.ok_or_else(|| ApiError(StatusCode::UNAUTHORIZED, "invalid_code"))?;
-    if !owner::permitted(id) { return Err(unauthorized()); }
-    sqlx::query("DELETE FROM owner_codes WHERE code_hash=?").bind(&hash).execute(&app.db).await?;
-    tracing::info!(telegram_owner_id = id, action = "web_admin_login", "owner web console session");
-    Ok(Json(core::telegram::owner_session(&app.db, id).await?))
 }
 
 pub(crate) async fn overview(State(app): State<App>, h: HeaderMap) -> Api<Json<Value>> {
@@ -118,6 +99,6 @@ pub(crate) async fn action(State(app): State<App>, Path(action): Path<String>, h
         "purge" => json!({"ok": true, "accounts": core::account::purge_due(&app.db).await?}),
         _ => return Err(bad("invalid_action")),
     };
-    tracing::info!(telegram_owner_id = id, action = action.as_str(), "owner web action");
+    tracing::info!(telegram_owner_id = id, action = action.as_str(), "owner Mini App action");
     Ok(Json(result))
 }
