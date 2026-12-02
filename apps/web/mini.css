@@ -359,3 +359,28 @@ body.admin-mode #content .admin-audit-details .row{padding-block:8px}
  .admin-tab svg{height:15px;width:15px}
  body.admin-mode .admin-hero{padding-inline:13px}
 }
+
+/* The operations view uses the same dark surface and one focal amount. */
+body.admin-mode.dark:not(.entry-mode){
+ --admin-bg:#0d0d0f;--admin-surface:#19191c;--admin-quiet:#232326;--admin-tint:#29292f;
+ --line:#303036;--text:#f5f4f3;--muted:#acacb4;--accent:#a9baff;
+ color-scheme:dark;
+}
+body.admin-mode .heading h1{font-size:clamp(26px,7vw,34px);line-height:1.13;letter-spacing:-.045em}
+body.admin-mode:not(.entry-mode) .admin-tabs{background:none;border-bottom:1px solid var(--line);border-radius:0;padding:0 0 7px}
+body.admin-mode .admin-tab{border-radius:99px;color:var(--muted)}
+body.admin-mode .admin-tab[aria-current=page]{background:var(--admin-quiet);color:var(--text)}
+body.admin-mode .admin-hero{
+ background:var(--surface);border:1px solid var(--line);min-height:150px;box-shadow:none;color:var(--text);
+ border-radius:20px;padding:20px;
+}
+body.admin-mode :is(.admin-hero .admin-eyebrow,.admin-hero .admin-version){color:var(--muted)}
+body.admin-mode .admin-hero strong{font-size:clamp(34px,9vw,54px);letter-spacing:-.055em;font-variant-numeric:tabular-nums}
+body.admin-mode .admin-kpis{background:var(--surface);border-radius:18px;padding:5px 8px;gap:0}
+body.admin-mode .admin-kpi{background:transparent;border-radius:0;box-shadow:none;padding:12px 10px}
+body.admin-mode .admin-kpi strong{font-variant-numeric:tabular-nums;letter-spacing:-.04em}
+body.admin-mode .admin-list{border-radius:18px;box-shadow:none}
+body.admin-mode .admin-queue-count{background:transparent;color:var(--muted);font-size:14px}
+body.admin-mode .admin-refresh{border-radius:50%}
+body.admin-mode .admin-save{border-radius:99px}
+@media(min-width:660px){body.admin-mode:not(.entry-mode) .admin-tabs{border-bottom:0;border-right:1px solid var(--line);padding:0 10px 0 0}}

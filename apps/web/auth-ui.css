@@ -141,3 +141,94 @@ body.bank:not(.mini-bank):has(#auth:not([hidden]):is([data-screen="welcome"],:no
 #auth .vo-tools .vo-status{margin:0}
 @media(max-width:360px){.vo-wrap .vo-cell{border-radius:14px}.vo-keypad{width:min(100%,246px);gap:7px}.vo-keypad button,#auth .vo-keypad button,body.entry-mode .entry .vo-keypad button,.mini-bank-gate .vo-keypad button{border-radius:14px;max-height:68px}}
 @media(max-height:680px){.vo-keypad{width:min(100%,228px);gap:6px}.vo-keypad button,#auth .vo-keypad button,body.entry-mode .entry .vo-keypad button,.mini-bank-gate .vo-keypad button{max-height:60px;font-size:23px}}
+
+/* PR #9 surfaces: product artwork on entry, plain native controls once inside. */
+@media(max-width:640px),(hover:none) and (pointer:coarse){
+ body.bank:not(.mini-bank):has(#auth:not([hidden])[data-screen="welcome"]) .va-floor{
+  background:linear-gradient(154deg,#727373 0%,#464747 49%,#101010 82%,#050505 100%);
+ }
+ body.bank:not(.mini-bank):has(#auth:not([hidden])[data-screen="welcome"]) .va-floor::before{
+  display:block;inset:auto;left:50%;top:46%;width:112vmax;max-width:680px;aspect-ratio:1.55;border-radius:20px;
+  transform:translate(-50%,-52%) rotate(-32deg);background:#696a6a;
+  box-shadow:0 -29px 0 #747575,0 -59px 0 #5f6060,0 -89px 0 #797a7a,0 -119px 0 #6a6b6b,0 -149px 0 #7f8080,0 24px 32px #0007;
+ }
+ body.bank:not(.mini-bank):has(#auth:not([hidden])[data-screen="welcome"]) .va-shade{
+  background:linear-gradient(180deg,#0b0b0b25 0%,transparent 34%,transparent 54%,#050505d9 89%,#050505 100%);opacity:1;
+ }
+ body.bank:not(.mini-bank):has(#auth:not([hidden])[data-screen="welcome"]) .va-fan{
+  width:min(99vw,460px,73dvh);transform:translateY(2%) rotate(-12deg);
+ }
+ body.bank:not(.mini-bank):has(#auth:not([hidden])[data-screen="welcome"]) .va-flight:is(.va-flight-0,.va-flight-1,.va-flight-2,.va-flight-3) .va-card{
+  color:#d5d5d5;background:linear-gradient(145deg,#8b8c8c,#494a4a 70%);--va-edge:#373838;
+ }
+ body.bank:not(.mini-bank):has(#auth:not([hidden])[data-screen="welcome"]) .va-flight:not(.va-flight-4) .va-card :is(b,small,.va-chip,.va-card-mark){visibility:hidden}
+ #auth[data-screen="welcome"] .rev-foot{color:#b4b4b8}
+
+ body.bank:not(.mini-bank):has(#auth:not([hidden])[data-screen="welcome"]) .va-card.va-ink{
+  background:linear-gradient(152deg,#2855c9 12%,#364cc5 43%,#8c38b4 74%,#ba328a);
+  --va-edge:#282055;
+ }
+ body.bank:not(.mini-bank):has(#auth:not([hidden])[data-screen="welcome"]) .va-flight-4{
+  --angle:-19deg;--x:0%;--y:11%;width:74%;
+ }
+ #auth[data-screen="welcome"] .rev-wordmark{margin-top:clamp(35px,10dvh,100px);font-size:clamp(47px,13vw,68px);font-weight:770}
+ #auth[data-screen="welcome"] .rev-actions{gap:12px}
+ #auth[data-screen="welcome"] .rev-pill{min-height:51px;border-radius:99px;background:#fafafa;color:#121212}
+ #auth[data-screen="welcome"] .rev-pill.dark{background:#292929;color:#fafafa}
+ body.va-forms:not(.va-loading) .va-camera{visibility:hidden}
+ body.va-forms:not(.va-loading) .va-floor{
+  background:linear-gradient(150deg,#26354f 0%,#151f45 34%,#06090f 67%,#050505 100%);
+ }
+ body.va-forms:not(.va-loading) .va-floor::before{display:none}
+ body.va-forms:not(.va-loading) .va-shade{opacity:0}
+ #auth:not([data-screen="welcome"]) .rev-shell{padding-inline:clamp(16px,4.5vw,25px)}
+ #auth:not([data-screen="welcome"]) .rev-screen{gap:13px}
+ #auth .rev-screen h1{font-size:clamp(28px,8.15vw,36px);line-height:1.08;letter-spacing:-.043em;font-weight:745}
+ #auth .rev-sub{font-size:15px;line-height:1.44;color:#b9bfce}
+ #auth .rev-field{margin-top:13px}
+ #auth .rev-field input:not(.vo-input){background:#ffffff22;border-radius:22px;min-height:55px;box-shadow:none}
+ #auth .rev-back,#auth .rev-lang{background:#0d121c;border-radius:50%;box-shadow:none}
+ #auth .rev-pill.light{background:#f7f7f7;color:#121212;border-radius:99px}
+ #auth .rev-pill:disabled{background:#52545a;color:#121212}
+ #auth :is(.rev-link button,.rev-forgot){color:#91abff}
+}
+@media(max-width:640px) and (max-height:560px){
+ #auth[data-screen="welcome"] .rev-wordmark{margin-top:12px;font-size:42px}
+ #auth[data-screen="welcome"] .rev-pill{min-height:44px}
+}
+
+/* Existing bank navigation and all other sections keep their own theme. */
+body.bank:is([data-view="payments"],[data-view="checkout"],[data-view="settlements"],[data-view="card-new"],[data-view="card-detail"],[data-view="network"]).dark{
+ --bg:#0e0e10;--surface:#19191c;--field:#232326;--line:#303033;--text:#f6f5f4;--muted:#a9a9b0;
+}
+body.bank :is(#transfer-form,#confirm-box,#lookup-payment,#authorize-payment,#rtgs-form,#card-form) :is(input:not([type="checkbox"]),select){
+ min-height:50px;border-radius:15px;box-shadow:none;outline-offset:3px;
+}
+body.bank #transfer-form #sum{min-height:58px;padding-left:0;background:transparent;letter-spacing:-.06em;font-variant-numeric:tabular-nums}
+body.bank .vpay-transfer:has(#transfer-form){border:1px solid var(--line);border-radius:20px;box-shadow:none}
+body.bank .vpay-transfer #confirm-box h3,body.bank .vpay-transfer #transfer-form h3{font-size:clamp(22px,6vw,27px);line-height:1.16;letter-spacing:-.035em;margin-bottom:7px}
+body.bank #payment-confirm-amount,body.bank #checkout-amount{font-size:clamp(37px,10vw,50px);font-weight:730;letter-spacing:-.065em;font-variant-numeric:tabular-nums}
+body.bank :is(#transfer-form,#confirm-box,#lookup-payment,#authorize-payment,#rtgs-form) :is(.primary,.vpay-primary),
+body.bank #fast-pay-scan{border:0;border-radius:99px;min-height:50px;background:var(--text);color:var(--bg);box-shadow:none;font-weight:680}
+body.bank :is(#transfer-form,#confirm-box,#lookup-payment,#authorize-payment,#rtgs-form) .primary:disabled{opacity:.42}
+body.bank [data-panel="checkout"] .payment-summary{background:transparent!important;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:16px 0 20px;box-shadow:none}
+body.bank #fast-pay-scanner{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:14px}
+body.bank #fast-pay-scanner p{line-height:1.45}
+body.bank #fast-pay-scan{margin-top:10px}
+body.bank [data-panel="card-new"] .vc-preview-stage{
+ background:radial-gradient(ellipse at 50% 77%,#aa84552b 0%,transparent 67%);
+ border:0;box-shadow:none;min-height:clamp(186px,51vw,290px);isolation:isolate;
+}
+body.bank [data-panel="card-new"] .vc-preview-stage::before{
+ content:"";position:absolute;z-index:-1;left:50%;top:48%;width:min(68%,270px);aspect-ratio:1.58;border-radius:13px;
+ background:#79633e;opacity:.5;transform:translate(-55%,-50%) rotate(-10deg);box-shadow:0 12px 26px #0008;
+}
+body.bank #card-form .vc-form-fields{border:0;box-shadow:none}
+body.bank #card-form #card-preview{box-shadow:0 18px 26px #0006,inset 0 0 0 1px #fff3}
+body.bank #card-form #card-preview.lilac{background:linear-gradient(138deg,#76613e,#c9ad76 47%,#e0cba2);color:#211b13}
+body.bank #card-form #card-preview.midnight{background:linear-gradient(138deg,#1b1b1e,#45474b 56%,#1d1d20);color:#f6f5f4}
+body.bank #card-form #issue-card{min-height:50px;box-shadow:none;border:0;border-radius:99px;background:#eae0ca;color:#201a12}
+body.bank #card-form #card-multicurrency-option{border-radius:13px;padding:10px 12px;background:var(--field)}
+body.bank [data-panel="card-detail"] .vc-reveal{min-height:44px;border-radius:99px;box-shadow:none}
+body.bank [data-panel="network"] .network-entry{border:0;border-radius:16px;box-shadow:none}
+body.bank [data-panel="card-new"] .vc-preview-stage{position:relative}

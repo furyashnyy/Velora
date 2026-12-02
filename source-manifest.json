@@ -488,8 +488,8 @@
     },
     {
       "path": "apps/web/auth-ui.css",
-      "bytes": 13853,
-      "sha256": "a515847a9a9b187f4d981383a90c307b947d4cde5ac80224c608a0f645e614c0"
+      "bytes": 20656,
+      "sha256": "8d7c119c600698646aa7817d56922f4f456aba4283098e1a5d3503311839599d"
     },
     {
       "path": "apps/web/auth-ui.js",
@@ -553,13 +553,13 @@
     },
     {
       "path": "apps/web/merchant.css",
-      "bytes": 8120,
-      "sha256": "89eaaed2f1bd3faed6fc78767f5390be1bd4ad6631474564115bced85c290209"
+      "bytes": 13388,
+      "sha256": "fe32cd21fa7ff94d119fe9092d8d0d9e8ad6205991f0b1e8c0aaa3c0af947672"
     },
     {
       "path": "apps/web/merchant.html",
-      "bytes": 7243,
-      "sha256": "31707a36ff7460dde158100d15a146ebfceb7e081c892f46850bd7fe317273f8"
+      "bytes": 7418,
+      "sha256": "c2949e8064c0029b60cb1c0a8197deefa86826472ccbd6e28b9c6fab46e989d1"
     },
     {
       "path": "apps/web/merchant.js",
@@ -578,8 +578,8 @@
     },
     {
       "path": "apps/web/mini.css",
-      "bytes": 32423,
-      "sha256": "01c800bd2725e69ec3f58dc48d7b30ed59ebf5566f148b59421e577404fb6e7c"
+      "bytes": 34180,
+      "sha256": "e3a7808ceabea5e0a567724495dfc5e589297ec8deb19c2413e3b268cddd2ad9"
     },
     {
       "path": "apps/web/mini.html",
@@ -608,13 +608,13 @@
     },
     {
       "path": "apps/web/pay-checkout.css",
-      "bytes": 3194,
-      "sha256": "749e508b1f0b34a282c22692e70e5cce9a7fa4628630c8742f5613fc3cc3c4fe"
+      "bytes": 5429,
+      "sha256": "69796c91f85571f7db47b78f73a3c2396a48c6af3e0fec27a765229099ef330c"
     },
     {
       "path": "apps/web/pay-checkout.html",
-      "bytes": 2455,
-      "sha256": "51a9ff19bd5b9223cc7542bf087acf4f29ed2055a73dffdb5e5ef1140ff4755e"
+      "bytes": 2738,
+      "sha256": "87e7f402f376803888c4fa616037f7ef7f67f585565ddd7018ab7d06ceeb7c37"
     },
     {
       "path": "apps/web/pay-checkout.js",
@@ -623,8 +623,8 @@
     },
     {
       "path": "apps/web/pay-home.html",
-      "bytes": 985,
-      "sha256": "c9da7b2f47ffbf01f9c03f1821dd263304dfdd38f9eb15112838486e1e79729f"
+      "bytes": 982,
+      "sha256": "59da339a29334b576236990c779af461dc5e20ed8b106e50720853ba132f39ab"
     },
     {
       "path": "apps/web/pay-test.html",
