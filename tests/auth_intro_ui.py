@@ -44,7 +44,7 @@ def settings(page):
         cameraPerspective: css('.va-camera').perspective,
         fanAnimation: css('.va-fan').animationName,
         flightAnimations: [...document.querySelectorAll('.va-flight')].map(e => getComputedStyle(e).animationName),
-        hiddenFallback: css('#velora-preloader .vp-box').display,
+        fallbackVisible: document.querySelector('#velora-preloader .vp-box').checkVisibility({visibilityProperty:true}),
         active: document.querySelector('.va-scene').getAnimations({subtree:true})
           .filter(a => a.playState === 'running').map(a => a.animationName || a.transitionProperty),
       };
@@ -79,16 +79,17 @@ def main():
                 assert not welcome.locator("#auth").evaluate("(el) => el.inert")
                 light = settings(welcome)
                 assert light["fanAnimation"] == "none", light
-                assert light["cameraPerspective"] == "none", light
+                assert light["cameraPerspective"] == "1050px", light
                 assert light["flightAnimations"] == ["va-land-light"] * 5, light
-                assert light["hiddenFallback"] == "none", light
+                assert not light["fallbackVisible"], light
                 welcome.wait_for_function("""() => document.querySelector('.va-scene').getAnimations({subtree:true})
                   .every(a => a.playState !== 'running')""")
                 assert not settings(welcome)["active"]
                 screenshot(welcome, "velora-welcome-mobile")
                 welcome.locator('#auth [data-screen="welcome"] [data-auth-go="login"]').click()
                 assert welcome.locator("#auth").get_attribute("data-screen") == "login"
-                assert settings(welcome)["cameraFilter"] == "none"
+                assert settings(welcome)["cameraFilter"] == "blur(9px)"
+                assert all(a == "opacity" for a in settings(welcome)["active"])
                 assert welcome.locator("#login-email").is_visible()
                 screenshot(welcome, "velora-login-mobile")
 
@@ -97,7 +98,7 @@ def main():
                 assert mini.locator(".va-scene").is_visible()
                 wait_ready(mini)
                 assert mini.locator("#entry").is_visible()
-                assert settings(mini)["cameraFilter"] == "none"
+                assert settings(mini)["cameraFilter"] == "blur(9px)"
                 mini.wait_for_function("""() => document.querySelector('.va-scene').getAnimations({subtree:true})
                   .every(a => a.playState !== 'running')""")
                 screenshot(mini, "velora-mini-entry-mobile")
@@ -120,7 +121,7 @@ def main():
                 browser.close()
         finally:
             server.shutdown()
-    print("PASS: real web + Mini App entry, 4x mobile CPU throttle, no resting fan animation or full-screen blur, unchanged desktop 3D, reduced motion")
+    print("PASS: real web + Mini App entry, 4x mobile CPU throttle, main layout and perspective, static form backdrop on mobile, unchanged desktop 3D, reduced motion")
 
 
 if __name__ == "__main__":

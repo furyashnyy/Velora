@@ -488,8 +488,8 @@
     },
     {
       "path": "apps/web/auth-ui.css",
-      "bytes": 20656,
-      "sha256": "8d7c119c600698646aa7817d56922f4f456aba4283098e1a5d3503311839599d"
+      "bytes": 13065,
+      "sha256": "b698eb7d7a8a4e673101a6a7f289b3f90f561052abdf780639d811f5ef641ab7"
     },
     {
       "path": "apps/web/auth-ui.js",
@@ -2188,8 +2188,8 @@
     },
     {
       "path": "tests/auth_intro_ui.py",
-      "bytes": 6363,
-      "sha256": "a6c14f244b6188395d8c31cbe6d84f8dfd27f09506c8a0f4b43ae73fdb15eefb"
+      "bytes": 6520,
+      "sha256": "bafc6e112a7c35c40f2f12db98b7922670da0cc5872cd2a96816113b42a56620"
     },
     {
       "path": "tests/auth_ui_test.py",
