@@ -68,8 +68,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 28560,
-      "sha256": "ef58b9526cbae426c3d49d63e89ef79b98753edc6587963607afcaeae4771ea3"
+      "bytes": 1234,
+      "sha256": "1ec980d6726d8714610d1d24a5f5cea3f1d501444b9788df8282b6a78fef4002"
     },
     {
       "path": "SECURITY.md",
@@ -358,8 +358,8 @@
     },
     {
       "path": "apps/sqlite-server/src/main.rs",
-      "bytes": 37378,
-      "sha256": "8609bb60f96b1d6fdd3f92258beeff1b779075b5af404407d1ac98edcc648387"
+      "bytes": 37840,
+      "sha256": "8a32f0bbedf31a817953b28189fbf10c4e592a529fec603335d7db2f9d2cda03"
     },
     {
       "path": "apps/sqlite-server/src/maintenance.rs",
@@ -542,9 +542,14 @@
       "sha256": "696e19d9506026cb165c53d0dc342405b492f455a3ddd4b8810ccaa32624e503"
     },
     {
+      "path": "apps/web/landing.css",
+      "bytes": 12000,
+      "sha256": "0ed96031aebd1d05c3f21bef502eb69aa3e89f5fbe57bf348040bd7a46239374"
+    },
+    {
       "path": "apps/web/landing.html",
-      "bytes": 3578,
-      "sha256": "10cfc3424c54ef3cab1cb59af93f46bc91518035467f070396942d133072f060"
+      "bytes": 8997,
+      "sha256": "30fb7a02f86a5cee448e4466c83328c6dce0d685f2dc215f940a1dad13ddf60e"
     },
     {
       "path": "apps/web/management.js",
@@ -737,14 +742,19 @@
       "sha256": "be9ced17600306fc8cfb5adc2d3c89c2fe101cca4126032a070b9af2c8e67daa"
     },
     {
+      "path": "docs/COOLIFY.md",
+      "bytes": 11817,
+      "sha256": "10762cf97787acb4c74be4f348e86e21d5af8fdf84c82727fb1a16d284edc9ad"
+    },
+    {
       "path": "docs/DEPLOYMENT_ARNOS.md",
       "bytes": 5680,
       "sha256": "4a2d4246215706e7915aa325fdd53482cdb2ca433bd4347ad06e76d719e0cf98"
     },
     {
       "path": "docs/DEPLOYMENT_COOLIFY.md",
-      "bytes": 5599,
-      "sha256": "f854f75d0214ba7d37714cdf97911202397bddc170081ce59ba594b0bd34ba6e"
+      "bytes": 5613,
+      "sha256": "348eee1187ba8bc6f4d32b893e6bde97c25b26c57de38ab69e16bb1db1842a1e"
     },
     {
       "path": "docs/DEVICES_MOBILE_V012.md",
@@ -2292,6 +2302,11 @@
       "sha256": "4f426a04bdac0710d2771c3cf8e959870bc795d37b03b5890a63f45da0f76ba4"
     },
     {
+      "path": "tests/landing_ui.py",
+      "bytes": 5909,
+      "sha256": "34b8ef53f30f35193e4343c8aff7d39f495fd12b1515a05a8176a64957c36644"
+    },
+    {
       "path": "tests/ledger_checks.sql",
       "bytes": 17148,
       "sha256": "d1b8f118abfd149a24e71211a9e3afe56e82196912274af9d4d3f76f06e63b3d"
@@ -2653,8 +2668,8 @@
     },
     {
       "path": "tests/ui_static.py",
-      "bytes": 61928,
-      "sha256": "199724fb598194ea5322ad10a62d3236cd3803c18961dd20d464316ae673ebdd"
+      "bytes": 62125,
+      "sha256": "65322406fa02c1641b188a6a988afa9441034c298bd7c63f1fefe24081dc27a9"
     },
     {
       "path": "tests/workspace_smoke.py",
