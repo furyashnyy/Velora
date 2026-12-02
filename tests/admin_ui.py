@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""Telegram-owner UI fixtures; exercises real assets without contacting Telegram."""
+
+import json
+import mimetypes
+import os
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+from playwright.sync_api import sync_playwright
+
+root = Path(__file__).resolve().parents[1]
+web = root / 'apps/web'
+out = Path(os.environ.get('VELORA_ADMIN_SCREENSHOTS', root / 'docs/screenshots'))
+out.mkdir(parents=True, exist_ok=True)
+now = '2026-12-01T21:15:00Z'
+init = 'user=%7B%22id%22%3A123%7D&hash=fixture'
+token = 'vown_' + 'a' * 64
+user_id = 'e724670b-614a-46a5-a6f5-610e22293644'
+ticket_id = 'ce0beb53-21ab-4102-9848-e8730a539f0f'
+user = dict(id=user_id, username='roman_north', email='roman@example.test',
+            email_verified=True, suspended=True, balance_minor='380000',
+            sessions=0, mini_sessions=0, api_keys=0, created_at=now,
+            protected=False, deleted=False)
+ticket = dict(id=ticket_id, owner=user['username'], subject='Не пришло уведомление о переводе',
+              status='open', agent=None, updated_at=now, messages=1)
+overview = dict(deposits_minor='124025350', users=267, sessions=31, accounts=459, cards=182,
+                bank_reviews=1, support_queue=1, pending_deletion=2, suspended=1,
+                unverified=8, deleted=3, journals=5324, outbox=340, companies=22, banks=3,
+                version='0.22.0', as_of=now)
+audit = dict(actor=123, username=user['username'], target_kind='user', target_id=user_id,
+             action='support', created_at=now, source=2,
+             fields={'request': {'ticket_id': ticket_id, 'reason': 'Ответ по запросу клиента'},
+                     'result': {'status': 'open'}})
+app = dict(id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name='North Bank', founder='officer',
+           status='under_review', capital_minor='500000', collateral_minor='100000',
+           fee_minor='10000', created_at=now)
+calls = []
+confirmed = []
+
+
+def fixture(route):
+    req = route.request
+    url = urlsplit(req.url)
+    path, query = url.path, parse_qs(url.query)
+    if path == '/mini':
+        return route.fulfill(status=200, content_type='text/html', body=(web / 'mini.html').read_text())
+    if path == '/js/telegram-web-app.js':
+        return route.fulfill(status=200, content_type='application/javascript',
+                             body='window.Telegram={WebApp:{initData:' + json.dumps(init)
+                                  + ',ready(){},expand(){},showConfirm(_q, cb){cb(window.confirmResult!==false)}}}')
+    if path.startswith('/assets/'):
+        f = web / path.rsplit('/', 1)[-1]
+        if f.is_file():
+            return route.fulfill(status=200, content_type=mimetypes.guess_type(f)[0] or 'text/plain', body=f.read_bytes())
+        return route.fulfill(status=404, body='Not found')
+    calls.append((path, query))
+    if path.endswith('/admin/exchange'):
+        assert req.headers.get('authorization') is None
+        assert req.post_data_json == {'init_data': init}
+        body = dict(token=token, scope='owner:admin', expires_in=900)
+    else:
+        assert req.headers.get('authorization') == 'Bearer ' + token, (path, req.headers)
+        page = lambda items: dict(items=items, total=len(items), page=0, size=20)
+        name = path.split('/admin/')[-1]
+        if name == 'overview':
+            body = overview
+        elif name == 'users':
+            body = page([user] if query.get('status') in (['all'], ['suspended']) else [])
+        elif name == 'users/' + user_id:
+            body = {**user, 'accounts': [], 'cards': [], 'cb_roles': []}
+        elif name == 'bank-applications':
+            body = page([app] if query.get('status') in (['all'], ['under_review']) else [])
+        elif name == 'banks':
+            body = page([{'id': 'velora', 'name': 'Velora', 'currency': 'SIM:VLR',
+                         'kind': 'commercial_bank', 'deposit_license': 'active'}])
+        elif name == 'support':
+            body = page([ticket] if query.get('status') in (['all'], ['unassigned'], ['open']) else [])
+        elif name == 'support/' + ticket_id:
+            body = {**ticket, 'messages': [dict(id='1', sender_kind='customer',
+                                               body='Хотел проверить статус перевода.', created_at=now)]}
+        elif name == 'audit':
+            body = page([audit] if query.get('kind') != ['bank'] else [])
+        elif name == 'jobs':
+            body = dict(items=[dict(name='payments', next_run_at=now, last_success_at=now, failures=0)],
+                        dead_letters_24h=0, stored_outbox_events=340)
+        elif name == 'finance':
+            body = dict(transfers=124, rtgs=19, payments=210, cards=182, companies=22, outbox=340,
+                        currencies=[dict(currency='SIM:VLR', balance_minor='124025350'),
+                                    dict(currency='SIM:SAX', balance_minor='1870000')])
+        elif name == 'actions/maintenance':
+            confirmed.append(req.post_data_json)
+            body = dict(ok=True, ran=[])
+        elif name == path and name.endswith('/logout'):
+            body = dict(ok=True)
+        else:
+            raise AssertionError((name, path, query))
+    return route.fulfill(status=200, content_type='application/json', body=json.dumps(body))
+
+
+def visible(p, text):
+    p.locator('#content').get_by_text(text, exact=True).first.wait_for()
+    p.wait_for_function("document.getElementById('content').getAttribute('aria-busy')==='false'")
+
+
+def snap(p, name):
+    assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'), name
+    p.screenshot(path=str(out / ('admin-v2-' + name + '.png')), full_page=True)
+
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH', '/usr/bin/chromium'),
+                                 args=['--no-sandbox'])
+    p = browser.new_page(viewport={'width': 390, 'height': 844}, reduced_motion='reduce')
+    p.set_default_timeout(5000)
+    errors = []
+    p.on('pageerror', lambda e: errors.append(str(e)))
+    p.route('https://velora.test/**', fixture)
+    p.route('https://telegram.org/js/telegram-web-app.js', fixture)
+    p.goto('https://velora.test/mini?view=admin')
+    visible(p, 'Очередь работы')
+    assert p.locator('#navigation').is_hidden()
+    for width in (320, 350, 390, 768, 1024):
+        p.set_viewport_size({'width': width, 'height': 844})
+        assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'), width
+    snap(p, 'overview-desktop')
+    p.set_viewport_size({'width': 390, 'height': 844})
+    snap(p, 'overview-mobile')
+    p.locator('#theme').click()
+    snap(p, 'overview-light-mobile')
+    p.locator('#theme').click()
+    nav = p.get_by_role('navigation', name='Разделы управления')
+    p.get_by_role('button', name='Заблокированные аккаунты', exact=False).click()
+    visible(p, '@roman_north')
+    assert calls[-1][1]['status'] == ['suspended']
+    assert nav.get_by_role('button', name='Пользователи').get_attribute('aria-current') == 'page'
+    snap(p, 'users-mobile')
+    p.get_by_label('Статус аккаунта').select_option('active')
+    visible(p, 'Нет пользователей.')
+    assert calls[-1][1] == {'page': ['0'], 'status': ['active']}
+    nav.get_by_role('button', name='Обзор').click()
+    visible(p, 'Очередь работы')
+    p.get_by_role('button', name='Заявки на регистрацию банков', exact=False).click()
+    visible(p, 'North Bank')
+    assert calls[-1][1]['status'] == ['under_review']
+    snap(p, 'applications-mobile')
+    nav.get_by_role('button', name='Обзор').click()
+    visible(p, 'Очередь работы')
+    p.get_by_role('button', name='Обращения клиентов', exact=False).click()
+    visible(p, ticket['subject'])
+    assert calls[-1][1]['status'] == ['unassigned']
+    snap(p, 'support-mobile')
+    nav.get_by_role('button', name='Журнал').click()
+    visible(p, 'Действие поддержки')
+    p.get_by_label('Имя объекта или ID администратора').fill('123')
+    p.get_by_role('button', name='Найти').click()
+    visible(p, 'Действие поддержки')
+    assert calls[-1][1] == {'page': ['0'], 'kind': ['all'], 'q': ['123']}
+    p.get_by_text('Действие поддержки', exact=True).click()
+    visible(p, 'Ответ по запросу клиента')
+    snap(p, 'audit-mobile')
+    p.get_by_role('button', name='Открыть обращение').click()
+    visible(p, 'Хотел проверить статус перевода.')
+    snap(p, 'ticket-mobile')
+    nav.get_by_role('button', name='Журнал').click()
+    visible(p, 'Действие поддержки')
+    p.get_by_label('Объект действия').select_option('bank')
+    visible(p, 'По этим условиям записей нет.')
+    assert calls[-1][1] == {'page': ['0'], 'kind': ['bank'], 'q': ['123']}
+    nav.get_by_role('button', name='Финансы').click()
+    visible(p, 'Средства на счетах по валютам')
+    snap(p, 'finance-mobile')
+    nav.get_by_role('button', name='Система').click()
+    visible(p, 'Проверка срока платежей')
+    snap(p, 'system-mobile')
+    p.evaluate('window.confirmResult=false')
+    p.get_by_role('button', name='Запустить фоновые задачи', exact=False).click()
+    assert not confirmed
+    p.evaluate('window.confirmResult=true')
+    p.get_by_role('button', name='Запустить фоновые задачи', exact=False).click()
+    p.get_by_text('Обработано задач: 0.', exact=True).wait_for()
+    assert confirmed == [{'confirm': True}]
+    assert not errors, errors
+    p.close()
+    browser.close()
+
+print('PASS: owner Mini App, dashboard shortcuts, filter/search, audit drill-down, maintenance confirmation and mobile layouts')

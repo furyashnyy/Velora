@@ -14,6 +14,7 @@ pub mod telegram;
 pub mod inbox;
 pub mod settlement;
 pub mod business;
+pub mod card_transfers;
 pub mod requests;
 pub mod network;
 pub mod atm;

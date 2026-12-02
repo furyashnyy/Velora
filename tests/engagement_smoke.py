@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Live v0.11 API and Telegram SQL protocol test. Disposable DB only; no real bot token needed."""
 import os, uuid, secrets, concurrent.futures
-from smoke import req, ok, make
+from smoke import send_to_card, req, ok, make
 import sqlite_fixture as fixture
 
 def balance(token): return int(ok('/me',token=token)['accounts'][0]['balance_minor'])
@@ -16,7 +16,7 @@ def main():
     assert req('/notifications/read',{'event_id':123},a)[0]==400
     post('/notifications/read',a,{'event_id':ai});post('/notifications/read',a,{'event_id':ai})
     assert ok('/notifications',token=a)['unread']==0 and ok('/notifications',token=b)['unread']==1
-    post('/transfers',a,{'from_id':aa['id'],'to_id':bb['id'],'amount_minor':'100'},str(uuid.uuid4()))
+    send_to_card(a,aa['id'],b,100)
     assert ok('/notifications',token=a)['unread']==1 and ok('/notifications',token=b)['unread']==2
     post('/notifications/read',b,{'event_id':None});assert ok('/notifications',token=b)['unread']==0
     coffee=next(p for p in ok('/shop/products')['items'] if p['id']=='coffee')

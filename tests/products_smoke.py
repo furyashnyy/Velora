@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Live integration tests; ONLY a disposable server/DB. Optional reduced tariff fixture."""
-from smoke import req, ok, make
+from smoke import send_to_card, req, ok, make
 import concurrent.futures
 import os
 import uuid
@@ -45,7 +45,7 @@ def main():
     print('PASS: card ownership, concurrent issuance, replay, state versions, closed state and issuance limit')
 
     for t, acc in [(b, bb), (c, cc)]:
-        ok('/transfers', {'from_id': acc['id'], 'to_id': aa['id'], 'amount_minor': str(balance(t))}, t, key())
+        send_to_card(t,acc['id'],a,balance(t))
     q = ok('/companies/quote', token=a)
     cid = ok('/companies', {'name': 'Smoke ' + uuid.uuid4().hex, 'tariff_version': q['version']}, a, key())['id']
     route = '/companies/' + cid + '/movements'

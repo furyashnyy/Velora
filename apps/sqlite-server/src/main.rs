@@ -31,6 +31,8 @@ mod products;
 mod network;
 mod pay_test;
 mod pay_hooks;
+mod service_hosts;
+mod pay_checkout;
 use axum::{Router, Json, extract::{State, Request}, http::{HeaderMap, StatusCode, header}, middleware::{self, Next}, response::{IntoResponse, Response, Html}, routing::{get, post}};
 use serde::Deserialize;
 use serde_json::{Value,json};
@@ -42,7 +44,7 @@ use uuid::Uuid;
 use velora_money::parse_amount;
 use velora_sqlite_core as core;
 #[derive(Clone)]
-struct App { db:SqlitePool,hosts:Arc<Vec<String>>,password_slots:Arc<Semaphore>,bank_host:Option<String>,landing_host:Option<String>,mfa_key:Option<[u8;32]> }
+struct App { db:SqlitePool,hosts:Arc<Vec<String>>,password_slots:Arc<Semaphore>,bank_host:Option<String>,landing_host:Option<String>,services:service_hosts::ServiceHosts,mfa_key:Option<[u8;32]> }
 #[derive(Debug)]struct ApiError(StatusCode,&'static str);
 type Api<T>=Result<T,ApiError>;
 impl IntoResponse for ApiError {fn into_response(self)->Response{let mut r=(self.0,Json(json!({"error":self.1}))).into_response();r.extensions_mut().insert(diagnostics::ErrorCode(self.1));r}}
@@ -80,27 +82,42 @@ async fn throttle(app:&App,key:&str,max:i64)->Api<()>{if !core::security::thrott
 async fn limit(app:&App,h:&HeaderMap,key:&str,max:i64)->Api<()>{let u=actor(app,h).await?;throttle(app,&format!("{key}:{u}"),max).await}
 #[derive(Deserialize)]#[serde(deny_unknown_fields)]struct Credentials{username:String,password:String}
 #[derive(Deserialize)]#[serde(deny_unknown_fields)]struct LoginCredentials{username:String,password:String,code:Option<String>}
-#[derive(Deserialize)]#[serde(deny_unknown_fields)]struct Transfer{from_id:Uuid,to_id:Uuid,amount_minor:String}
+#[derive(Deserialize)]#[serde(deny_unknown_fields)]struct TransferQuote{from_id:Uuid,card_number:String,amount_minor:String}
+#[derive(Deserialize)]#[serde(deny_unknown_fields)]struct Transfer{quote_id:Uuid}
 async fn register(State(app):State<App>,Json(c):Json<Credentials>)->Api<Json<Value>>{let _p=password_permit(&app)?;Ok(Json(core::auth::register_user(&app.db,&c.username,c.password).await?))}
 async fn login(State(app):State<App>,Json(c):Json<LoginCredentials>)->Api<Json<Value>>{let _p=password_permit(&app)?;Ok(Json(core::auth::login(&app.db,app.mfa_key.as_ref(),&c.username,c.password,c.code.as_deref()).await?))}
 async fn logout(State(app):State<App>,h:HeaderMap)->Api<Json<Value>>{if !core::logout(&app.db,&session_hash(&h)?).await?{return Err(unauthorized());}ok()}
 async fn me(State(app):State<App>,h:HeaderMap)->Api<Json<Value>>{Ok(Json(core::reads::accounts(&app.db,&session_hash(&h)?).await?))}
 async fn history(State(app):State<App>,h:HeaderMap)->Api<Json<Value>>{Ok(Json(core::reads::history(&app.db,&session_hash(&h)?).await?))}
 async fn catalog(State(app):State<App>)->Api<Json<Value>>{Ok(Json(core::reads::catalog(&app.db).await?))}
-async fn transfer(State(app):State<App>,h:HeaderMap,Json(t):Json<Transfer>)->Api<Json<Value>>{limit(&app,&h,"transfer",60).await?;if t.from_id==t.to_id{return Err(bad("same_account"));}let v=core::transfer(&app.db,&session_hash(&h)?,idem(&h)?,t.from_id,t.to_id,amount(&t.amount_minor)?).await?;Ok(Json(json!({"id":v.id,"status":"settled","replayed":v.replayed})))}
+async fn transfer_quote(State(app):State<App>,h:HeaderMap,Json(t):Json<TransferQuote>)->Api<Json<Value>>{
+    limit(&app,&h,"transfer-quote",12).await?;
+    throttle(&app,"transfer-quote:all",300).await?;
+    Ok(Json(core::card_transfers::quote(&app.db,&session_hash(&h)?,t.from_id,&t.card_number,amount(&t.amount_minor)?).await?))
+}
+async fn transfer(State(app):State<App>,h:HeaderMap,Json(t):Json<Transfer>)->Api<Json<Value>>{
+    limit(&app,&h,"transfer",60).await?;
+    let v=core::card_transfers::send(&app.db,&session_hash(&h)?,idem(&h)?,t.quote_id).await?;
+    Ok(Json(json!({"id":v.id,"status":"settled","replayed":v.replayed})))
+}
 async fn health(State(app): State<App>) -> StatusCode { if sqlx::query_scalar::<_,i32>("SELECT 1").fetch_one(&app.db).await.is_ok() { StatusCode::OK } else { StatusCode::SERVICE_UNAVAILABLE } }
 fn bank_html(app: &App) -> String {
     let html=include_str!("../../web/bank.html");
     let html=if oidc::enabled(app){html.replace("id=\"oidc-login\" hidden","id=\"oidc-login\"")}else{html.to_owned()};
+    let html=service_hosts::rewrite_links(app,html);
     match &app.landing_host { Some(host)=>html.replace("href=\"/\"",&format!("href=\"https://{host}/\"")), None=>html }
 }
 async fn landing(State(app): State<App>, headers: HeaderMap) -> Html<String> {
     let host=headers.get(header::HOST).and_then(|v|v.to_str().ok()).unwrap_or("").to_ascii_lowercase();
     if app.bank_host.as_deref()==Some(host.as_str()) { return Html(bank_html(&app)); }
     let html=include_str!("../../web/landing.html");
-    Html(match &app.bank_host { Some(host)=>html.replace("href=\"/bank\"",&format!("href=\"https://{host}/bank\"")), None=>html.to_owned() })
+    Html(service_hosts::rewrite_links(&app,match service_hosts::bank_url(&app,"/bank") { Some(url)=>html.replace("href=\"/bank\"",&format!("href=\"{url}\"")), None=>html.to_owned() }))
 }
 async fn bank(State(app): State<App>) -> Html<String> { Html(bank_html(&app)) }
+async fn pay_home(State(app):State<App>) -> Html<String> {
+    let page=include_str!("../../web/pay-home.html");
+    Html(match service_hosts::bank_url(&app,"/bank"){Some(url)=>page.replace("href=\"/bank\"",&format!("href=\"{url}\"")),None=>page.to_owned()})
+}
 async fn pay_test_page() -> Html<&'static str> { Html(include_str!("../../web/pay-test.html")) }
 async fn pay_test_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/pay-test.js")) }
 async fn terminal_page() -> Html<&'static str> { Html(include_str!("../../web/terminal.html")) }
@@ -118,8 +135,25 @@ async fn js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/javascript; c
 async fn product_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/products.js")) }
 async fn regulation_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/regulation.js")) }
 async fn investments_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/investments.js")) }
-async fn developers() -> Html<&'static str> { Html(include_str!("../../web/developers.html")) }
-async fn openapi() -> impl IntoResponse { ([(header::CONTENT_TYPE,"application/json; charset=utf-8")],include_str!("../../web/openapi.json")) }
+async fn developers(State(app): State<App>) -> Html<String> {
+    let mut html=service_hosts::rewrite_links(&app,include_str!("../../web/developers.html").to_owned());
+    if let Some(url)=service_hosts::bank_url(&app,"/api/v1/catalog"){
+        html=html.replace("href=\"/api/v1/catalog\"",&format!("href=\"{url}\"")).replace("http://localhost:8080/api/v1/catalog",&url);
+    }
+    Html(html)
+}
+async fn openapi(State(app):State<App>) -> Api<Json<Value>> {
+    let Json(mut spec)=json_text(include_str!("../../web/openapi.json"))?;
+    if let Some(url)=service_hosts::bank_url(&app,"/api/v1"){spec["servers"]=json!([{"url":url}]);}
+    if let Some(paths)=spec.get_mut("paths").and_then(Value::as_object_mut){
+        for (path,item) in paths{
+            let host=if path.starts_with("/device/"){app.services.terminal.as_deref()}
+                else if path.starts_with("/pay/"){app.services.pay.as_deref()}else{None};
+            if let Some(host)=host { item["servers"]=json!([{"url":format!("https://{host}/api/v1")}]); }
+        }
+    }
+    Ok(Json(spec))
+}
 async fn engagement_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/engagement.js")) }
 async fn support_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/support.js")) }
 async fn management_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/management.js")) }
@@ -148,6 +182,7 @@ async fn frozen(State(app): State<App>, req: Request, next: Next) -> Response {
 async fn policy(State(app): State<App>, req: Request, next: Next) -> Response {
     let host=req.headers().get(header::HOST).and_then(|v|v.to_str().ok()).unwrap_or("").to_ascii_lowercase();
     if req.uri().path()!="/healthz" && !app.hosts.contains(&host) { return StatusCode::MISDIRECTED_REQUEST.into_response(); }
+    if let Some(response)=service_hosts::guard(&app,&host,req.method(),req.uri()) { return response; }
     let is_mini=matches!(req.uri().path(),"/mini"|"/mini/bank");
     if req.uri().path().starts_with("/api/v1/") && !matches!(*req.method(),axum::http::Method::GET|axum::http::Method::HEAD|axum::http::Method::OPTIONS) && (browser::session_cookie(req.headers()).is_some() && !req.headers().contains_key(header::AUTHORIZATION) || (req.uri().path().starts_with("/api/v1/auth/browser/")||req.uri().path()=="/api/v1/auth/telegram/finish")) && !browser::same_origin(req.headers(),&host){return (StatusCode::FORBIDDEN,Json(json!({"error":"forbidden"}))).into_response();}
     let mut res=next.run(req).await;
@@ -202,7 +237,7 @@ async fn main()->Result<(),Box<dyn std::error::Error>>{
  })?;
  if init{db.close().await;return Ok(());}
     let hosts:Vec<String>=std::env::var("ALLOWED_HOSTS")?.split(',').map(|s|s.trim().to_ascii_lowercase()).filter(|s|!s.is_empty()).collect();
-    if hosts.is_empty() || hosts.iter().any(|s|!s.bytes().all(|b|b.is_ascii_alphanumeric() || matches!(b,b'.'|b'-'|b':'))) { return Err("invalid ALLOWED_HOSTS".into()); }
+    if hosts.is_empty() || hosts.iter().any(|s|!service_hosts::valid_authority(s)) || hosts.iter().collect::<std::collections::BTreeSet<_>>().len()!=hosts.len() { return Err("invalid ALLOWED_HOSTS".into()); }
     let optional_host=|key: &str| -> Result<Option<String>,Box<dyn std::error::Error>> {
         let host=std::env::var(key).unwrap_or_default().trim().to_ascii_lowercase();
         if host.is_empty() { return Ok(None); }
@@ -212,13 +247,21 @@ async fn main()->Result<(),Box<dyn std::error::Error>>{
     let bank_host=optional_host("BANK_HOST")?;
     let landing_host=optional_host("LANDING_HOST")?;
     if bank_host.is_some()!=landing_host.is_some() || (bank_host.is_some() && bank_host==landing_host) {return Err("configure two distinct hosts or neither".into());}
+    let services=service_hosts::ServiceHosts{pay:optional_host("PAY_HOST")?,merchant:optional_host("MERCHANT_HOST")?,terminal:optional_host("TERMINAL_HOST")?,developers:optional_host("DEVELOPERS_HOST")?};
+    if bank_host.is_none() && [&services.pay,&services.merchant,&services.terminal,&services.developers].into_iter().any(Option::is_some){return Err("dedicated service hosts require BANK_HOST and LANDING_HOST".into());}
+    let mut role_hosts=std::collections::BTreeSet::new();
+    for host in [&bank_host,&landing_host,&services.pay,&services.merchant,&services.terminal,&services.developers].into_iter().flatten(){
+        if !role_hosts.insert(host.as_str()){return Err("bank, landing and service hosts must be distinct".into());}
+    }
 let password_slots=bounded_env("VELORA_PASSWORD_SLOTS",1,1,8)?;
- let app=App{db,hosts:Arc::new(hosts),password_slots:Arc::new(Semaphore::new(password_slots as usize)),bank_host,landing_host,mfa_key:mfa::configured_key()?};
+ let app=App{db,hosts:Arc::new(hosts),password_slots:Arc::new(Semaphore::new(password_slots as usize)),bank_host,landing_host,services,mfa_key:mfa::configured_key()?};
  tracing::info!(event="startup_config",smtp_configured=mail::configured(),mini_configured=mini::launch_url(&app).is_some(),oidc_configured=oidc::enabled(&app),mfa_configured=app.mfa_key.is_some(),http_logging=diagnostics::enabled("VELORA_LOG_HTTP"),navigation_logging=diagnostics::enabled("VELORA_LOG_NAVIGATION"),"Velora runtime configuration");
  let pay_targets=pay_hooks::configure(&app.db).await?;pay_hooks::spawn(app.db.clone(),pay_targets)?;
  telegram::spawn(app.clone());maintenance::spawn(app.db.clone());account::spawn_purge(app.db.clone());
     let router=Router::new()
     .route("/api/v1/diagnostics/page",post(diagnostics::page))
+    .route("/api/v1/service-links",get(service_hosts::links))
+    .route("/pay",get(pay_home))
     .route("/api/v1/mini/page-event",post(diagnostics::page))
     .route("/assets/mfa.js",get(mfa::js))
     .route("/api/v1/security/step-up",post(email::step_up))
@@ -301,7 +344,15 @@ let password_slots=bounded_env("VELORA_PASSWORD_SLOTS",1,1,8)?;
     .route("/assets/access.js",get(access_js))
     .route("/assets/atm.js",get(atm_js))
     .route("/atm",get(bank))
-    .route("/merchant",get(bank))
+    .route("/assets/pay-checkout.js",get(pay_checkout::js))
+    .route("/assets/pay-checkout.css",get(pay_checkout::css))
+    .route("/api/v1/pay/checkout/{id}",get(pay_checkout::detail))
+    .route("/api/v1/pay/checkout/{id}/qr.svg",get(pay_checkout::qr))
+    .route("/api/v1/network/payments/{id}/authorize-card",post(network::authorize_number))
+    .route("/merchant",get(network::merchant_page))
+    .route("/assets/merchant.css",get(network::merchant_css))
+    .route("/assets/merchant.js",get(network::merchant_js))
+    .route("/api/v1/network/merchant-payments",get(network::merchant_payments))
     .route("/api/v1/atm",get(atm::snapshot))
     .route("/api/v1/history/export",get(atm::statement))
     .route("/api/v1/atm/movements",post(atm::movement))
@@ -312,7 +363,7 @@ let password_slots=bounded_env("VELORA_PASSWORD_SLOTS",1,1,8)?;
     .route("/api/v1/developer/keys",get(access::keys).post(access::issue))
     .route("/api/v1/developer/keys/{id}/revoke",post(access::revoke_key))
     .route("/api/v1/developer/accounts",get(access::accounts))
-    .route("/api/v1/developer/history",get(access::history)).route("/pay/test",get(pay_test_page)).route("/pay/test/{id}",get(pay_test_page)).route("/assets/pay-test.js",get(pay_test_js)).route("/pay/{id}",get(bank)).route("/api/v1/pay/test/sessions",post(pay_test::create)).route("/api/v1/pay/test/sessions/{id}",get(pay_test::detail)).route("/api/v1/pay/test/sessions/{id}/confirm",post(pay_test::confirm)).route("/terminal",get(terminal_page)).route("/assets/terminal.js",get(terminal_js)).route("/api/v1/network/terminals/{id}/credential",get(devices::status).post(devices::issue)).route("/api/v1/network/terminals/{id}/credential/revoke",post(devices::revoke)).route("/api/v1/device/info",get(devices::info)).route("/api/v1/device/payments",get(devices::list).post(devices::create)).route("/api/v1/device/payments/{id}",get(devices::detail)).route("/api/v1/device/payments/{id}/{action}",post(devices::step)).route("/",get(landing)).route("/bank",get(bank)).route("/assets/style.css",get(css)).route("/assets/auth-ui.css",get(auth_ui_css)).route("/assets/auth-ui.js",get(auth_ui_js)).route("/assets/i18n.js",get(i18n_js)).route("/assets/velora-mark.svg",get(mark)).route("/assets/bank.js",get(js)).route("/healthz",get(health)).route("/api/v1/catalog",get(catalog)).route("/api/v1/auth/register",post(register)).route("/api/v1/auth/login",post(login)).route("/api/v1/auth/logout",post(logout)).route("/api/v1/me",get(me)).route("/api/v1/history",get(history)).route("/api/v1/transfers",post(transfer)).route("/api/v1/companies",get(companies::list).post(companies::establish)).route("/api/v1/companies/quote",get(companies::quote)).route("/assets/products.js",get(product_js)).route("/api/v1/cards",get(products::cards).post(products::issue)).route("/api/v1/cards/{id}",get(products::card_detail)).route("/api/v1/cards/{id}/status",post(products::card_change)).route("/api/v1/companies/{id}/movements",get(products::company_history).post(products::company_move)).route("/api/v1/licenses",get(products::licenses)).route("/api/v1/bank-applications",get(products::bank_list).post(products::bank_submit)).route("/api/v1/bank-applications/quote",get(products::bank_quote)).route("/api/v1/bank-applications/{id}/cancel",post(products::bank_cancel)).route("/assets/network.js",get(network_js)).route("/api/v1/network/quote",get(network::quote)).route("/api/v1/network/merchants",get(network::merchants).post(network::register)).route("/api/v1/network/terminals",post(network::terminal)).route("/api/v1/network/payments",get(network::list).post(network::create)).route("/api/v1/network/payments/{id}",get(network::detail)).route("/api/v1/network/payments/{id}/authorize",post(network::authorize)).route("/api/v1/network/payments/{id}/{action}",post(network::transition)).route("/assets/regulation.js",get(regulation_js)).route("/api/v1/permissions",get(regulation::permissions)).route("/api/v1/regulator/applications",get(regulation::queue)).route("/api/v1/regulator/applications/{id}/decision",post(regulation::decide)).route("/api/v1/banks",get(regulation::banks)).route("/api/v1/progression",get(regulation::progression).post(regulation::claim)).route("/api/v1/accounts",post(regulation::open)).route("/api/v1/settlements",post(regulation::settle)).route("/assets/fx.js",get(fx_js)).route("/api/v1/fx/markets",get(fx::markets)).route("/api/v1/fx/markets/{market}",get(fx::book)).route("/api/v1/fx/benchmarks",get(fx::benchmarks)).route("/api/v1/fx/markets/{market}/candles",get(fx::candles)).route("/api/v1/fx/wallets",post(fx::open)).route("/api/v1/fx/orders",get(fx::orders).post(fx::place)).route("/api/v1/fx/orders/{id}/cancel",post(fx::cancel)).route("/assets/economy.js",get(economy_js)).route("/api/v1/retail/terms",get(economy::terms)).route("/api/v1/retail/contracts",get(economy::contracts).post(economy::open)).route("/api/v1/retail/contracts/{id}/close",post(economy::close)).route("/api/v1/retail/contracts/{id}/repay",post(economy::repay)).route("/api/v1/retail/repayments",get(economy::repayments)).route("/api/v1/shop/products",get(economy::shop)).route("/api/v1/shop/purchases",get(economy::purchases).post(economy::buy)).route("/api/v1/jobs",get(economy::jobs).post(economy::create_job)).route("/api/v1/jobs/{id}/{action}",post(economy::job_action)).route("/assets/monetary.js",get(monetary_js)).route("/api/v1/central-banks",get(monetary::list)).route("/api/v1/central-banks/{cb}",get(monetary::detail)).route("/api/v1/central-banks/{cb}/governance",get(monetary::governance).post(monetary::submit)).route("/api/v1/central-banks/{cb}/proposals/{id}/decision",post(monetary::decide)).route("/assets/management.js",get(management_js)).route("/api/v1/managed-banks",get(management::list)).route("/api/v1/managed-banks/{bank}",get(management::detail)).route("/api/v1/managed-banks/{bank}/{action}",post(management::change)).route("/assets/investments.js",get(investments_js)).route("/assets/support.js",get(support_js)).route("/api/v1/investments",get(investments::snapshot)).route("/api/v1/investments/{action}",post(investments::change)).route("/api/v1/support",get(support::snapshot)).route("/api/v1/support/tickets/{id}",get(support::detail)).route("/api/v1/support/actions/{action}",post(support::change)).route("/developers",get(developers)).route("/developers/openapi.json",get(openapi)).route("/assets/engagement.js",get(engagement_js)).route("/api/v1/notifications",get(engagement::inbox)).route("/api/v1/notifications/read",post(engagement::mark)).route("/api/v1/loyalty",get(engagement::loyalty)).route("/api/v1/loyalty/{id}/claim",post(engagement::claim)).route("/api/v1/telegram",get(telegram::status)).route("/api/v1/telegram/begin",post(telegram::begin)).route("/api/v1/telegram/confirm",post(telegram::confirm)).route("/api/v1/telegram/unlink",post(telegram::unlink)).layer(axum::extract::DefaultBodyLimit::max(16*1024)).layer(middleware::from_fn_with_state(app.clone(),policy)).layer(middleware::from_fn_with_state(app.clone(),frozen)).layer(middleware::from_fn_with_state(app.clone(),diagnostics::http)).with_state(app);
+    .route("/api/v1/developer/history",get(access::history)).route("/pay/test",get(pay_test_page)).route("/pay/test/{id}",get(pay_test_page)).route("/assets/pay-test.js",get(pay_test_js)).route("/pay/{id}",get(pay_checkout::page)).route("/api/v1/pay/test/sessions",post(pay_test::create)).route("/api/v1/pay/test/sessions/{id}",get(pay_test::detail)).route("/api/v1/pay/test/sessions/{id}/confirm",post(pay_test::confirm)).route("/terminal",get(terminal_page)).route("/assets/terminal.js",get(terminal_js)).route("/api/v1/network/terminals/{id}/credential",get(devices::status).post(devices::issue)).route("/api/v1/network/terminals/{id}/credential/revoke",post(devices::revoke)).route("/api/v1/device/info",get(devices::info)).route("/api/v1/device/payments",get(devices::list).post(devices::create)).route("/api/v1/device/payments/{id}",get(devices::detail)).route("/api/v1/device/payments/{id}/{action}",post(devices::step)).route("/",get(landing)).route("/bank",get(bank)).route("/assets/style.css",get(css)).route("/assets/auth-ui.css",get(auth_ui_css)).route("/assets/auth-ui.js",get(auth_ui_js)).route("/assets/i18n.js",get(i18n_js)).route("/assets/velora-mark.svg",get(mark)).route("/assets/bank.js",get(js)).route("/healthz",get(health)).route("/api/v1/catalog",get(catalog)).route("/api/v1/auth/register",post(register)).route("/api/v1/auth/login",post(login)).route("/api/v1/auth/logout",post(logout)).route("/api/v1/me",get(me)).route("/api/v1/history",get(history)).route("/api/v1/transfers",post(transfer)).route("/api/v1/transfers/quote",post(transfer_quote)).route("/api/v1/companies",get(companies::list).post(companies::establish)).route("/api/v1/companies/quote",get(companies::quote)).route("/assets/products.js",get(product_js)).route("/api/v1/cards",get(products::cards).post(products::issue)).route("/api/v1/cards/{id}",get(products::card_detail)).route("/api/v1/cards/{id}/status",post(products::card_change)).route("/api/v1/companies/{id}/movements",get(products::company_history).post(products::company_move)).route("/api/v1/licenses",get(products::licenses)).route("/api/v1/bank-applications",get(products::bank_list).post(products::bank_submit)).route("/api/v1/bank-applications/quote",get(products::bank_quote)).route("/api/v1/bank-applications/{id}/cancel",post(products::bank_cancel)).route("/assets/network.js",get(network_js)).route("/api/v1/network/quote",get(network::quote)).route("/api/v1/network/merchants",get(network::merchants).post(network::register)).route("/api/v1/network/terminals",post(network::terminal)).route("/api/v1/network/payments",get(network::list).post(network::create)).route("/api/v1/network/payments/{id}",get(network::detail)).route("/api/v1/network/payments/{id}/authorize",post(network::authorize)).route("/api/v1/network/payments/{id}/{action}",post(network::transition)).route("/assets/regulation.js",get(regulation_js)).route("/api/v1/permissions",get(regulation::permissions)).route("/api/v1/regulator/applications",get(regulation::queue)).route("/api/v1/regulator/applications/{id}/decision",post(regulation::decide)).route("/api/v1/banks",get(regulation::banks)).route("/api/v1/progression",get(regulation::progression).post(regulation::claim)).route("/api/v1/accounts",post(regulation::open)).route("/api/v1/settlements",post(regulation::settle)).route("/assets/fx.js",get(fx_js)).route("/api/v1/fx/markets",get(fx::markets)).route("/api/v1/fx/markets/{market}",get(fx::book)).route("/api/v1/fx/benchmarks",get(fx::benchmarks)).route("/api/v1/fx/markets/{market}/candles",get(fx::candles)).route("/api/v1/fx/wallets",post(fx::open)).route("/api/v1/fx/orders",get(fx::orders).post(fx::place)).route("/api/v1/fx/orders/{id}/cancel",post(fx::cancel)).route("/assets/economy.js",get(economy_js)).route("/api/v1/retail/terms",get(economy::terms)).route("/api/v1/retail/contracts",get(economy::contracts).post(economy::open)).route("/api/v1/retail/contracts/{id}/close",post(economy::close)).route("/api/v1/retail/contracts/{id}/repay",post(economy::repay)).route("/api/v1/retail/repayments",get(economy::repayments)).route("/api/v1/shop/products",get(economy::shop)).route("/api/v1/shop/purchases",get(economy::purchases).post(economy::buy)).route("/api/v1/jobs",get(economy::jobs).post(economy::create_job)).route("/api/v1/jobs/{id}/{action}",post(economy::job_action)).route("/assets/monetary.js",get(monetary_js)).route("/api/v1/central-banks",get(monetary::list)).route("/api/v1/central-banks/{cb}",get(monetary::detail)).route("/api/v1/central-banks/{cb}/governance",get(monetary::governance).post(monetary::submit)).route("/api/v1/central-banks/{cb}/proposals/{id}/decision",post(monetary::decide)).route("/assets/management.js",get(management_js)).route("/api/v1/managed-banks",get(management::list)).route("/api/v1/managed-banks/{bank}",get(management::detail)).route("/api/v1/managed-banks/{bank}/{action}",post(management::change)).route("/assets/investments.js",get(investments_js)).route("/assets/support.js",get(support_js)).route("/api/v1/investments",get(investments::snapshot)).route("/api/v1/investments/{action}",post(investments::change)).route("/api/v1/support",get(support::snapshot)).route("/api/v1/support/tickets/{id}",get(support::detail)).route("/api/v1/support/actions/{action}",post(support::change)).route("/developers",get(developers)).route("/developers/openapi.json",get(openapi)).route("/assets/engagement.js",get(engagement_js)).route("/api/v1/notifications",get(engagement::inbox)).route("/api/v1/notifications/read",post(engagement::mark)).route("/api/v1/loyalty",get(engagement::loyalty)).route("/api/v1/loyalty/{id}/claim",post(engagement::claim)).route("/api/v1/telegram",get(telegram::status)).route("/api/v1/telegram/begin",post(telegram::begin)).route("/api/v1/telegram/confirm",post(telegram::confirm)).route("/api/v1/telegram/unlink",post(telegram::unlink)).layer(axum::extract::DefaultBodyLimit::max(16*1024)).layer(middleware::from_fn_with_state(app.clone(),policy)).layer(middleware::from_fn_with_state(app.clone(),frozen)).layer(middleware::from_fn_with_state(app.clone(),diagnostics::http)).with_state(app);
     let listener=tokio::net::TcpListener::bind(std::env::var("APP_BIND").unwrap_or_else(|_|"127.0.0.1:8080".into())).await?;
     tracing::info!("Velora simulation listening");
     axum::serve(listener,router).with_graceful_shutdown(shutdown_signal()).await?;

@@ -2236,3 +2236,9 @@ body :is(.link-command,.access-secret,.mfa-secret,.mfa-codes,.vp-account-id code
   -webkit-user-select:all;user-select:all;
 }
 body .dev-panel code,body .dev-panel pre{-webkit-user-select:text;user-select:text}
+
+/* Virtual-card transfer and opt-in receiving currencies. */
+#transfer-source,#payment-confirm-bank,#card-bank,#rtgs-destination { width: 100%; min-width: 0; }
+#card-multicurrency-option:not([hidden]) { display: grid; gap: 5px; }
+#card-multicurrency-option span { display: flex; align-items: center; gap: 9px; }
+#card-multicurrency-option input[type="checkbox"] { width: 18px; height: 18px; padding: 0; margin: 0; flex: 0 0 18px; accent-color: var(--accent); }

@@ -2,7 +2,13 @@
 (()=>{
  const scene=document.querySelector('.va-scene'),body=document.body;
  if(scene){
-  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches,start=performance.now();
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  const light=matchMedia('(max-width:640px), (hover:none) and (pointer:coarse)');
+  // Include paint time before deferred JS, rather than starting a second wait.
+  // This also avoids a layout query while the first cards are being painted.
+  const cssReady=performance.getEntriesByType('resource').find(entry=>entry.name.endsWith('/assets/auth-ui.css'))?.responseEnd;
+  const start=performance.now();
+  const mobileStart=Number.isFinite(cssReady)&&cssReady>0?cssReady:start;
   let finished=false,timer;
   const welcomeAuth=document.getElementById('auth');
   const webWelcome=()=>body.classList.contains('bank')&&!body.classList.contains('mini-bank')&&!!welcomeAuth&&!welcomeAuth.hidden&&(!welcomeAuth.dataset.screen||welcomeAuth.dataset.screen==='welcome');
@@ -28,7 +34,10 @@
    if(finished||timer)return;
    // The welcome fan already animates in place; do not wait for a splash.
    if(webWelcome())complete();
-   else timer=setTimeout(complete,Math.max(0,(reduced?0:1270)-(performance.now()-start)));
+   else {
+    const mobile=light.matches;
+    timer=setTimeout(complete,Math.max(0,(reduced.matches?0:mobile?660:1270)-(performance.now()-(mobile?mobileStart:start))));
+   }
   }};
  }
  const numeric=new Set(['email-code','reset-code','gate-code','mfa-confirm-code']),mfa=new Set(['login-mfa','mini-bank-code','mini-mfa','mfa-change-code','password-mfa','key-mfa','deletion-mfa']),dynamic=new Set(['mfa-password','mfa-change-password','deletion-password','mini-password']);

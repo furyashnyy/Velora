@@ -38,6 +38,10 @@ services:
       SMTP_TLS: ${SMTP_TLS:-true}
       BANK_HOST: ${BANK_HOST:-}
       LANDING_HOST: ${LANDING_HOST:-}
+      PAY_HOST: ${PAY_HOST:-}
+      MERCHANT_HOST: ${MERCHANT_HOST:-}
+      TERMINAL_HOST: ${TERMINAL_HOST:-}
+      DEVELOPERS_HOST: ${DEVELOPERS_HOST:-}
     volumes:
       - sqlite_data:/var/lib/velora
     expose: ["8080"]

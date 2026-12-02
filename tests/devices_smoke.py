@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Live integration for scoped device credentials; disposable DB only."""
-from smoke import req,ok,make
+from smoke import send_to_card, req,ok,make
 from uuid import uuid4
 from concurrent.futures import ThreadPoolExecutor
 
 def k(): return str(uuid4())
 def main():
     owner,oa,_=make();buyer,ba,_=make();d1,a1,_=make();d2,a2,_=make()
-    for t,a in [(d1,a1),(d2,a2)]:ok('/transfers',{'from_id':a['id'],'to_id':oa['id'],'amount_minor':a['balance_minor']},t,k())
+    for t,a in [(d1,a1),(d2,a2)]:send_to_card(t,a['id'],owner,a['balance_minor'])
     q=ok('/companies/quote',token=owner);cid=ok('/companies',{'name':'POS '+uuid4().hex,'tariff_version':q['version']},owner,k())['id']
     q=ok('/network/quote',token=owner);mid=ok('/network/merchants',{'company_id':cid,'tariff_version':q['version']},owner,k())['id']
     tids=[ok('/network/terminals',{'merchant_id':mid,'tariff_version':q['version'],'name':name},owner,k())['id'] for name in ['POS A','POS B']]

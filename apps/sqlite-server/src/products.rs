@@ -2,7 +2,15 @@ use super::*;
 use axum::extract::Path;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct Issue { design:String,network:String,currency:String }
+pub(crate) struct Issue {
+    design:String,
+    #[serde(default="default_card_network")] network:String,
+    #[serde(default="default_card_currency")] currency:String,
+    bank:Option<String>,
+    #[serde(default)] multicurrency:bool,
+}
+fn default_card_network()->String { "velora".into() }
+fn default_card_currency()->String { "SIM:VLR".into() }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct CardChange { status:String,version:i64 }
@@ -18,7 +26,7 @@ pub(crate) async fn cards(State(app):State<App>,h:HeaderMap)->Api<Json<Value>> {
 Ok(Json(core::business::cards(&app.db,&session_hash(&h)?).await?))
 }
 pub(crate) async fn issue(State(app):State<App>,h:HeaderMap,Json(b):Json<Issue>)->Api<Json<Value>> {
-limit(&app,&h,"card",30).await?; Ok(Json(core::business::issue_card(&app.db,&session_hash(&h)?,idem(&h)?,&b.design,&b.network,&b.currency).await?))
+limit(&app,&h,"card",30).await?; Ok(Json(core::business::issue_card_in_bank(&app.db,&session_hash(&h)?,idem(&h)?,&b.design,&b.network,&b.currency,b.bank.as_deref().unwrap_or("velora"),b.multicurrency).await?))
 }
 pub(crate) async fn card_detail(State(app):State<App>,Path(id):Path<Uuid>,h:HeaderMap)->Api<Json<Value>> {
 Ok(Json(core::business::card_detail(&app.db,&session_hash(&h)?,id).await?))

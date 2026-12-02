@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Live integration test against a disposable database. No real money."""
-from smoke import req, ok, make
+from smoke import send_to_card, transfer_body, req, ok, make
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
@@ -20,7 +20,7 @@ def main():
     donor1, d1, _ = make()
     donor2, d2, _ = make()
     for t, a in [(donor1, d1), (donor2, d2)]:
-        ok('/transfers', {'from_id': a['id'], 'to_id': ma['id'], 'amount_minor': a['balance_minor']}, t, key())
+        send_to_card(t,a['id'],merchant,a['balance_minor'])
     q = ok('/companies/quote', token=merchant)
     cid = ok('/companies', {'name': 'Shop '+uuid4().hex, 'tariff_version': q['version']}, merchant, key())['id']
     def corporate():
@@ -47,6 +47,13 @@ def main():
     pid = ok('/network/payments', invoice, merchant, k)['id']
     assert ok('/network/payments', invoice, merchant, k)['id'] == pid
     assert req('/network/payments', {**invoice,'amount_minor':'2501'}, merchant, k)[0] == 409
+    merchant_list = '/network/merchant-payments'
+    assert req(merchant_list)[0] == 401
+    assert ok(merchant_list + '?summary=true', token=buyer)['items'] == []
+    own = ok(merchant_list + '?search=' + pid + '&status=pending&terminal=' + tid + '&summary=true', token=merchant)
+    assert [row['id'] for row in own['items']] == [pid]
+    assert own['summary'] == {'captured_minor': '0', 'authorized_minor': '0'}
+    assert req(merchant_list + '?status=unknown', token=merchant)[0] == 400
     route = '/network/payments/'+pid
     assert req(route)[0] == 401
     assert ok(route, token=buyer)['amount_minor'] == '2500'
@@ -67,7 +74,7 @@ def main():
     assert req(route, token=donor1)[0]==404
     assert req(route+'/capture', token=buyer, method='POST')[0]==404
     # Held funds cannot be transferred from the deposit.
-    assert req('/transfers', {'from_id':ba['id'],'to_id':ma['id'],'amount_minor':str(start[0])},buyer,key())[0]==409
+    assert req('/transfers',transfer_body(buyer,ba['id'],merchant,start[0]),buyer,key())[0]==409
     with ThreadPoolExecutor(2) as pool:
         results=list(pool.map(lambda _:ok(route+'/capture',token=merchant,method='POST'),range(2)))
     assert sorted(x['replayed'] for x in results)==[False,True]

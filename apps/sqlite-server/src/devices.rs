@@ -28,7 +28,7 @@ Ok(Json(core::devices::command(&app.db,bearer(&h)?,"detail",None,Some(p),None,No
 }
 pub(crate) async fn create(State(app):State<App>,h:HeaderMap,Json(b):Json<Invoice>)->Api<Json<Value>> {
 let mut result=core::devices::command(&app.db,bearer(&h)?,"create",Some(idem(&h)?),None,Some(amount(&b.amount_minor)?),Some(&b.description)).await?;
-let id=result["id"].as_str().ok_or_else(||bad("invalid_projection"))?.to_owned();result["checkout_path"]=json!(format!("/pay/{id}"));Ok(Json(result))
+let id=result["id"].as_str().ok_or_else(||bad("invalid_projection"))?.to_owned();let path=format!("/pay/{id}");result["checkout_url"]=json!(service_hosts::pay_url(&app,&path));result["checkout_path"]=json!(path);Ok(Json(result))
 }
 pub(crate) async fn step(State(app):State<App>,Path((p,act)):Path<(Uuid,String)>,h:HeaderMap)->Api<Json<Value>> {
 if !matches!(act.as_str(),"capture"|"cancel"){return Err(bad("invalid_action"));}Ok(Json(core::devices::command(&app.db,bearer(&h)?,&act,None,Some(p),None,None).await?))

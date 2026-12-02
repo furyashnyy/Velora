@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Live v0.15 scenarios. Fresh disposable database only: recall permanently stops a test product version."""
 import os, uuid, concurrent.futures
-from smoke import req, ok, make
+from smoke import send_to_card, req, ok, make
 from regulation_smoke import balance
 import sqlite_fixture as fixture
 
 def k(): return str(uuid.uuid4())
 def call(t,op,body,key=None): return ok('/extensions/'+op,body,t,key or k())
 def snap(t): return ok('/extensions',token=t)
-def transfer(t,src,dst,n): return ok('/transfers',{'from_id':src,'to_id':dst,'amount_minor':str(n)},t,k())
+
 def company_balance(t,c): return int(next(x['balance_minor'] for x in ok('/companies',token=t)['items'] if x['id']==c))
 
 def main():
@@ -64,12 +64,12 @@ def main():
     fixture.wait_for(lambda: next(x for x in snap(b)['policies'] if x['id']==policy2)['status']=='expired')
     assert next(x for x in snap(b)['policies'] if x['id']==policy2)['status']=='expired'
     # Company payouts are proportional to actual holdings and keep recorded initial capital.
-    for t,src in [(r,ra),(s,sa)]: transfer(t,src['id'],aa['id'],90000)
+    for t,src in [(r,ra),(s,sa)]: send_to_card(t,src['id'],a,90000)
     q=ok('/companies/quote',token=a); cid=ok('/companies',{'name':'Distribution '+uuid.uuid4().hex,'tariff_version':q['version']},a,k())['id']
     # fund fee and capital floor through transparent transfers; test uses no balance edits
     # a may need more funding for the listing fee; use daily grant and a separate donor.
     donor,da,_=make(); donor2,da2,_=make(); donor3,da3,_=make()
-    for t,src in [(donor,da),(donor2,da2),(donor3,da3)]: transfer(t,src['id'],aa['id'],100000)
+    for t,src in [(donor,da),(donor2,da2),(donor3,da3)]: send_to_card(t,src['id'],a,100000)
     ok('/companies/'+cid+'/movements',{'direction':'contribution','counterparty':aa['id'],'amount_minor':'210000'},a,k())
     quote=ok('/investments',token=a); ok('/investments/issue',{'reference':cid,'quantity':100,'tariff_version':quote['tariff_version']},a,k())
     offer=ok('/investments/primary',{'reference':cid,'quantity':10,'price_minor':'100'},a,k())['id']

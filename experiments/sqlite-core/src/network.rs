@@ -44,8 +44,11 @@ pub(crate) async fn step_in_tx(tx:&mut Transaction<'_,Sqlite>,u:Option<&str>,pid
  let p:Payment=sqlx::query_as("SELECT status,amount,expires_at<=unixepoch() AS expired,buyer,card_id,merchant_owner,merchant_account FROM payment_context WHERE id=?").bind(pid).fetch_optional(&mut **tx).await?.ok_or(Error::NotFound)?;
  let c=card.map(|v|v.to_string());let next=match action{"authorize"=>"authorized","capture"=>"captured","refund"=>"refunded","cancel"=>"cancelled","expire"=>"expired",_=>return Err(Error::Invalid)};
  if action=="authorize"{
-  let u=u.ok_or(Error::Unauthorized)?;let c=c.as_deref().ok_or(Error::Invalid)?;if expected!=Some(p.amount){return Err(Error::Invalid);}if p.buyer.as_deref()==Some(u)&&p.card_id.as_deref()==Some(c){return Ok(result(pid,&p.status,true));}
-  if p.status!="pending"||p.expired!=0{return Err(Error::Final);}let account:String=sqlx::query_scalar("SELECT a.id FROM virtual_cards vc JOIN accounts a ON a.id=vc.account_id WHERE vc.id=? AND vc.owner_id=? AND vc.status='active' AND vc.expires_at>unixepoch() AND a.owner_id=vc.owner_id AND a.kind='deposit' AND a.book='velora' AND a.currency='SIM:VLR'").bind(c).bind(u).fetch_optional(&mut **tx).await?.ok_or(Error::CardUnavailable)?;
+  let u=u.ok_or(Error::Unauthorized)?;let c=c.as_deref().ok_or(Error::Invalid)?;
+  let allowed:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users u WHERE u.id=? AND u.deleted_at IS NULL AND u.deletion_requested_at IS NULL AND NOT EXISTS(SELECT 1 FROM admin_suspensions s WHERE s.user_id=u.id))").bind(u).fetch_one(&mut **tx).await?;
+  if !allowed{return Err(Error::Unauthorized);}
+  if expected!=Some(p.amount){return Err(Error::Invalid);}if p.buyer.as_deref()==Some(u)&&p.card_id.as_deref()==Some(c){return Ok(result(pid,&p.status,true));}
+  if p.status!="pending"||p.expired!=0{return Err(Error::Final);}let account:String=sqlx::query_scalar("SELECT a.id FROM virtual_cards vc JOIN accounts a ON a.id=vc.account_id WHERE vc.id=? AND vc.owner_id=? AND vc.status='active' AND vc.expires_at>unixepoch() AND a.owner_id=vc.owner_id AND a.kind='deposit' AND a.book='velora' AND a.currency='SIM:VLR' AND NOT EXISTS(SELECT 1 FROM admin_card_locks l WHERE l.card_id=vc.id)").bind(c).bind(u).fetch_optional(&mut **tx).await?.ok_or(Error::CardUnavailable)?;
   let active:i64=sqlx::query_scalar("SELECT count(*) FROM institution_licenses WHERE institution_id='velora' AND kind IN ('acquiring','card_issuance') AND status='active'").fetch_one(&mut **tx).await?;if active!=2{return Err(Error::LicenseUnavailable);}if balance(tx,&account).await?<p.amount{return Err(Error::InsufficientFunds);}
  }else{
   if c.is_some()||expected.is_some(){return Err(Error::Invalid);}match action{"expire"=>{if u.is_some()||p.expired==0||!matches!(p.status.as_str(),"pending"|"authorized"){return Err(Error::Final);}},"cancel"=>{if u.is_none()||(u!=Some(p.merchant_owner.as_str())&&u!=p.buyer.as_deref()){return Err(Error::NotFound);}},_=>{if u!=Some(p.merchant_owner.as_str()){return Err(Error::NotFound);}}}
@@ -60,3 +63,47 @@ pub async fn expire(pool:&SqlitePool)->Result<usize>{let mut tx=writer(pool).awa
 pub(crate) async fn expire_tx(tx:&mut Transaction<'_,Sqlite>)->Result<usize>{let ids:Vec<String>=sqlx::query_scalar("SELECT id FROM payment_intents WHERE status IN ('pending','authorized') AND expires_at<=unixepoch() ORDER BY expires_at,id LIMIT 100").fetch_all(&mut **tx).await?;for p in &ids{step_in_tx(tx,None,p,"expire",None,None).await?;}Ok(ids.len())}
 pub async fn list(pool:&SqlitePool,t:&[u8])->Result<Value>{let mut tx=pool.begin().await?;let u=actor(&mut tx,t).await?;let v=value(&mut tx,include_str!("../queries/payment_list.sql"),&u).await?;tx.commit().await?;Ok(v)}
 pub async fn detail(pool:&SqlitePool,t:&[u8],pid:Uuid)->Result<Value>{let mut tx=pool.begin().await?;let u=actor(&mut tx,t).await?;let raw:Option<String>=sqlx::query_scalar(include_str!("../queries/payment_detail.sql")).bind(u).bind(pid.to_string()).fetch_optional(&mut *tx).await?;tx.commit().await?;serde_json::from_str(&raw.ok_or(Error::NotFound)?).map_err(|_|Error::Invalid)}
+
+/// Resolve a VelCard within its owner's authenticated checkout and authorize atomically.
+pub async fn authorize_number(pool:&SqlitePool,t:&[u8],pid:Uuid,number:&str,expected:i64)->Result<Value>{
+    let number=crate::card_transfers::normalize_number(number).ok_or(Error::CardUnavailable)?;
+    let mut tx=writer(pool).await?;
+    let u=actor(&mut tx,t).await?;
+    let card:String=sqlx::query_scalar(
+        "SELECT vc.id FROM virtual_card_numbers n JOIN virtual_cards vc ON vc.id=n.card_id WHERE n.number=? AND vc.owner_id=?")
+        .bind(number).bind(&u).fetch_optional(&mut *tx).await?.ok_or(Error::CardUnavailable)?;
+    let card=Uuid::parse_str(&card).map_err(|_|Error::Invalid)?;
+    let v=step_in_tx(&mut tx,Some(&u),&pid.to_string(),"authorize",Some(card),Some(expected)).await?;
+    tx.commit().await?;
+    Ok(v)
+}
+
+/// Paginated read model for a seller; never includes purchases by the seller.
+pub async fn merchant_payments(
+    pool: &SqlitePool, token: &[u8], terminal: Option<Uuid>, status: Option<&str>,
+    search: Option<&str>, before: Option<(i64, Uuid)>, limit: u32, with_summary: bool,
+) -> Result<Value> {
+    let mut tx = pool.begin().await?;
+    let owner = actor(&mut tx, token).await?;
+    let raw: String = sqlx::query_scalar(include_str!("../queries/merchant_payments.sql"))
+        .bind(owner)
+        .bind(terminal.map(|id| id.to_string()))
+        .bind(status)
+        .bind(search)
+        .bind(before.map(|(at, _)| at))
+        .bind(before.map(|(_, id)| id.to_string()))
+        .bind(i64::from(limit.clamp(1, 50)) + 1)
+        .bind(with_summary)
+        .fetch_one(&mut *tx).await?;
+    tx.commit().await?;
+    let mut value: Value = serde_json::from_str(&raw).map_err(|_| Error::Invalid)?;
+    let items = value["items"].as_array_mut().ok_or(Error::Invalid)?;
+    let cursor = if items.len() > limit.clamp(1, 50) as usize {
+        items.pop();
+        let last = items.last().ok_or(Error::Invalid)?;
+        json!(format!("{}:{}", last["created_epoch"].as_i64().ok_or(Error::Invalid)?,
+            last["id"].as_str().ok_or(Error::Invalid)?))
+    } else { Value::Null };
+    value["next_cursor"] = cursor;
+    Ok(value)
+}

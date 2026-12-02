@@ -11,7 +11,9 @@ JSON, same-origin, Authorization: Bearer TOKEN. Суммы в minor units стр
 | POST | /api/v1/auth/logout | bearer | отозвать токен |
 | GET | /api/v1/me | bearer | username и собственные счета |
 | GET | /api/v1/history | bearer | последние 100 проводок клиента |
-| POST | /api/v1/transfers | bearer | from_id, to_id, amount_minor, обязательный Idempotency-Key UUID |
+| POST | /api/v1/transfers/quote | bearer | `from_id`, `card_number` (только синтетическая 17-значная Velora), `amount_minor`; предлагает варианты банка с временными `quote_id` |
+| POST | /api/v1/transfers | bearer | `quote_id`, обязательный `Idempotency-Key` UUID; повтор с тем же ключом и котировкой возвращает тот же результат |
+| POST | /api/v1/settlements | bearer | `from_id`, `to_id`, `amount_minor`, обязательный `Idempotency-Key` UUID; только между собственными VLR-счетами |
 
 Пример перевода (подставить идентификаторы двух своих тестовых аккаунтов, значения не реальные):
 ```json
@@ -154,3 +156,11 @@ Bearer-only: `GET /planning`, `POST /planning/{action}`, `POST /planning/notes`,
 | POST | /api/v1/security/mfa/change | Bearer + password, code, action=rotate/disable; recovery_codes, reauthenticate |
 
 `POST /auth/login`, `/security/password`, `/developer/keys`, `/telegram/mini` (enable) принимают необязательное `code` (6 цифр или 32 hex) и требуют его при включённой MFA. 403 `mfa_required`/`mfa_invalid`, 409 `mfa_state_changed`, 503 `mfa_unavailable`. Код не является сессией и не может использоваться повторно. Ни seed, ни recovery codes не выдаются из status endpoint; список кодов — только при confirm/rotate. Подробнее [MFA_V020.md](MFA_V020.md).
+
+
+### Переводы по номеру карты (SQLite)
+
+1. Клиент проверяет номер у `POST /api/v1/transfers/quote`. В ответе номер маскируется до последних четырёх цифр, имя владельца и идентификаторы его счетов не выдаются. Доступны только банки с активной подходящей картой и счётом нужной валюты.
+2. Пользователь выбирает банк и подтверждает его вариант. Любой подтверждённый вариант расходует всю группу котировки. Котировка действует пять минут; перевод повторно проверяет владельца, карточные ограничения, лицензии и баланс.
+3. Обычная карта закреплена за одним счётом. Параметры выпуска `bank` (по умолчанию Velora) и `multicurrency: true` расширяют выбор: резервируемый коммерческий банк доступен для подходящей VLR-карты, а мультивалютный режим у VLR-карты Velora позволяет получать средства на уже открытые валютные счета Velora без обмена. Режим не меняет счёт списания при оплате картой.
+4. Миграция 0034 назначает новые уникальные номера существующим виртуальным картам. Старые отображаемые номера рассчитывались в браузере и не годятся для перевода. Актуальный номер доступен владельцу в реквизитах карты.

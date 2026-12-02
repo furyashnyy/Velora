@@ -36,7 +36,11 @@ class Adapter(unittest.TestCase):
 class Config(unittest.TestCase):
  def test_routes_preserved(self):
     extract=lambda p: re.findall(r'\.route\("([^\"]+)",\s*((?:get|post)\([^)]*\)(?:\.post\([^)]*\))?)\)',p.read_text())
-    old=extract(ROOT/'apps/backend/src/main.rs');new=extract(APP/'src/main.rs');self.assertGreater(len(old),130);self.assertEqual(old,new)
+    old=extract(ROOT/'apps/backend/src/main.rs');new=extract(APP/'src/main.rs');self.assertGreater(len(old),130)
+    self.assertTrue(set(old).issubset(new),set(old).difference(new))
+    self.assertEqual(len(new),len({path for path,_ in new}))
+    for path in ('/merchant','/terminal','/pay/{id}','/api/v1/transfers/quote','/api/v1/network/merchant-payments'):
+      self.assertIn(path,dict(new))
  def test_default_workspace(self):
     ws=tomllib.loads((ROOT/'Cargo.toml').read_text())['workspace'];self.assertIn('apps/sqlite-server',ws['members']);self.assertNotIn('apps/backend',ws['members']);self.assertIn('experiments/sqlite-core',ws['members'])
     for p in [APP/'Cargo.toml',CORE/'Cargo.toml']:self.assertNotIn('postgres',tomllib.loads(p.read_text())['dependencies']['sqlx']['features'])

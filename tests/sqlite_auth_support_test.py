@@ -93,7 +93,7 @@ class AuthSupport(unittest.TestCase):
         self.linked()
         for n in range(1,7):self.mini(n)
         self.assertEqual(self.payload('mini_settings',(self.u,))['active_sessions'],3);self.assertEqual(self.payload('mini_settings',(self.v,))['active_sessions'],0)
-        with self.assertRaises(sqlite3.IntegrityError):self.db.execute('INSERT INTO mini_sessions(token_hash,user_id,expires_at) VALUES(?,?,unixepoch()+901)',(b'z'*32,self.u))
+        with self.assertRaises(sqlite3.IntegrityError):self.db.execute('INSERT INTO mini_sessions(token_hash,user_id,expires_at) VALUES(?,?,unixepoch()+2592001)',(b'z'*32,self.u))
     def test_mini_replay(self):
         h=b'h'*32;self.db.execute('INSERT INTO mini_proofs VALUES(?,unixepoch()+600)',(h,));self.assertEqual(self.db.execute('INSERT INTO mini_proofs VALUES(?,unixepoch()+600) ON CONFLICT DO NOTHING',(h,)).rowcount,0)
     def test_mini_unlink_cascade(self):

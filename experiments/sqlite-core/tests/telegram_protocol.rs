@@ -4,6 +4,8 @@ use sha2::{Sha256,Digest};
 use serde_json::Value;
 use std::time::{SystemTime,UNIX_EPOCH};
 use uuid::Uuid;
+// These fixtures share one process-wide password hashing permit in the default configuration.
+static PASSWORD_FIXTURE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 struct Temp(std::path::PathBuf);
 impl Temp{fn new()->Self{let p=std::env::temp_dir().join(format!("velora-tg-{}",Uuid::new_v4()));std::fs::create_dir(&p).unwrap();Self(p)}}
 impl Drop for Temp{fn drop(&mut self){let _=std::fs::remove_dir_all(&self.0);}}
@@ -19,6 +21,7 @@ fn proof(bot:&str,tid:i64,query:&str,age:u64)->String{
 }
 #[tokio::test]
 async fn signed_exchange_link_revoke_and_replay(){
+ let _fixture=PASSWORD_FIXTURE.lock().await;
  let dir=Temp::new();let db=core::open(&dir.0.join("db.sqlite3")).await.unwrap();
  let pass="fixture-password-long";let a=auth::register_user(&db,"alice",pass.into()).await.unwrap();let b=auth::register_user(&db,"bob",pass.into()).await.unwrap();let ha=hash(&a);let hb=hash(&b);
  let bot="local-test-fixture-not-a-real-bot-token";let tid=12345678;let p=proof(bot,tid,"one",0);
@@ -47,6 +50,7 @@ async fn signed_exchange_link_revoke_and_replay(){
 
 #[tokio::test]
 async fn passwordless_verified_email_bank_and_step_up(){
+ let _fixture=PASSWORD_FIXTURE.lock().await;
  let dir=Temp::new();let db=core::open(&dir.0.join("db.sqlite3")).await.unwrap();
  let bot="local-test-fixture-not-a-real-bot-token";let tid=9876543;
  let init=proof(bot,tid,"new-account",0);
@@ -110,6 +114,7 @@ async fn separate_admin_exchange_rejects_replay_and_wrong_identity(){
 }
 #[tokio::test]
 async fn suspension_prevents_new_bank_and_mini_sessions_without_deleting_account(){
+ let _fixture=PASSWORD_FIXTURE.lock().await;
  let dir=Temp::new();let db=core::open(&dir.0.join("db.sqlite3")).await.unwrap();
  let pass="fixture-password-long";let a=auth::register_user(&db,"suspend_test",pass.into()).await.unwrap();let h=hash(&a);
  let uid:String=sqlx::query_scalar("SELECT user_id FROM sessions WHERE token_hash=?").bind(&h).fetch_one(&db).await.unwrap();

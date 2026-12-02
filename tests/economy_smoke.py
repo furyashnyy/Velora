@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Live v0.7 API integration scenarios. Fresh disposable database only."""
 import os, uuid, concurrent.futures
-from smoke import req, ok, make
+from smoke import send_to_card, req, ok, make
 
 def k(): return str(uuid.uuid4())
 def bal(token): return int(ok('/me',token=token)['accounts'][0]['balance_minor'])
@@ -35,7 +35,7 @@ def main():
     p=post('/shop/purchases',a,body,key);assert post('/shop/purchases',a,body,key)['id']==p['id'];assert bal(a)==start-98-2*int(coffee['price_minor'])
     assert len(ok('/shop/purchases',token=a)['items'])==1 and not ok('/shop/purchases',token=b)['items']
     # Fund the employer by transparent transfers and its own daily grant; no database balance edits.
-    for t,account in [(b,bb),(c,cc)]: post('/transfers',t,{'from_id':account['id'],'to_id':aa['id'],'amount_minor':'80000'},k())
+    for t,account in [(b,bb),(c,cc)]: send_to_card(t,account['id'],a,80000)
     post('/progression',a); q=ok('/companies/quote',token=a)
     company=post('/companies',a,{'name':'Job test '+uuid.uuid4().hex,'tariff_version':q['version']},k())['id']
     def corporate(): return int(next(x for x in ok('/companies',token=a)['items'] if x['id']==company)['balance_minor'])

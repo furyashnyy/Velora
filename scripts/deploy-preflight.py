@@ -21,7 +21,7 @@ def authority(value):
     # Match the backend's current host model: DNS/IPv4, optional port, no IPv6 literal.
     if not re.fullmatch(r'[a-zA-Z0-9.-]+(?::[0-9]{1,5})?',value):return False
     host,sep,port=value.partition(':')
-    if not all(re.fullmatch(r'[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?',x) for x in host.split('.')):return False
+    if len(host)>253 or not all(re.fullmatch(r'[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?',x) for x in host.split('.')):return False
     return not sep or 1<=int(port)<=65535
 
 def check(env):
@@ -35,6 +35,14 @@ def check(env):
     bank,landing=(env.get(k,'').lower() for k in ('BANK_HOST','LANDING_HOST'))
     if bool(bank)!=bool(landing) or (bank and bank==landing):fail('BANK_HOST/LANDING_HOST','set both distinct hosts or neither')
     if bank and (bank not in hosts or landing not in hosts):fail('BANK_HOST/LANDING_HOST','must be in ALLOWED_HOSTS')
+    role_hosts={v for v in (bank,landing) if v}
+    for key in ('PAY_HOST','MERCHANT_HOST','TERMINAL_HOST','DEVELOPERS_HOST'):
+        host=env.get(key,'').lower()
+        if not host:continue
+        if not bank or not landing:fail(key,'requires BANK_HOST and LANDING_HOST')
+        if not authority(host) or host not in hosts:fail(key,'must be a hostname in ALLOWED_HOSTS')
+        if host in role_hosts:fail(key,'must use a distinct hostname')
+        role_hosts.add(host)
     for k,lo,hi in [('VELORA_PASSWORD_SLOTS',1,8)]:
         if k in env and (not re.fullmatch(r'[0-9]{1,3}',env[k]) or not lo<=int(env[k])<=hi):fail(k,f'expected {lo}–{hi}')
     key=env.get('VELORA_MFA_KEY','')

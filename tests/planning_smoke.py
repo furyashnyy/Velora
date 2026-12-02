@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Disposable integration: personal budgets, contacts, notes, category summaries, no ledger mutation."""
 import os,uuid
-from smoke import req,ok,make
+from smoke import send_to_card, req,ok,make
 import sqlite_fixture as fixture
 
 def main():
@@ -31,7 +31,7 @@ def main():
     assert req('/planning/recipient/'+str(uuid.uuid4()),token=a)[0]==400
     assert req('/planning/contact_set',{'reference':aid,'label':'Сам'},a)[0]==400
     assert ok('/me',token=a)==initial
-    ok('/transfers',{'from_id':aid,'to_id':bid,'amount_minor':'300'},a,str(uuid.uuid4()))
+    send_to_card(a,aid,b,300)
     budget=snapshot()['budgets'][0];assert budget['used_minor']=='300' and budget['limit_minor']=='250'
     posting=ok('/reports/history?event=transfer',token=a)['items'][0];jid=posting['id'];ref={'journal_id':jid,'account_id':aid}
     body={'reference':aid,'journal_id':jid,'label':'Подарки','note':'Тестовая заметка'}

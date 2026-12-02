@@ -41,6 +41,25 @@ body.va-loading #auth .rev-shell,body.va-loading #auth .rev-lang,body.va-loading
 @keyframes va-camera{from{transform:translateY(-2%) rotateX(10deg) rotateY(-8deg) rotateZ(-6deg)}to{transform:translateY(0%) rotateX(15deg) rotateY(5deg) rotateZ(-3deg)}}
 @media(max-height:560px){.va-fan{width:min(72vw,330px,63dvh)}}
 body.app-background .va-fan,body.app-background .va-flight{animation-play-state:paused!important}
+/* Keep the main branch's card materials, perspective, layout and form backdrop.
+   Mobile only: interpolate transform/opacity once, then stop the card camera.
+   The existing blur is applied only to the stationary background on this path. */
+@media(max-width:640px),(hover:none) and (pointer:coarse){
+ .va-camera{transition:none}
+ .va-fan{animation:none}
+ .va-flight{animation:va-land-light .48s cubic-bezier(.16,.76,.22,1) var(--mobile-delay) backwards}
+ .va-flight-0{--mobile-delay:0ms;--launch-x:-32vw;--launch-twist:-36deg}
+ .va-flight-1{--mobile-delay:45ms;--launch-x:28vw;--launch-twist:37deg}
+ .va-flight-2{--mobile-delay:90ms;--launch-x:-22vw;--launch-twist:-26deg}
+ .va-flight-3{--mobile-delay:135ms;--launch-x:26vw;--launch-twist:37deg}
+ .va-flight-4{--mobile-delay:180ms;--launch-x:18vw;--launch-twist:26deg}
+ body.va-forms:not(.va-loading) .va-flight{animation:none}
+}
+@keyframes va-land-light{
+ from{opacity:0;transform:translate(-50%,-50%) translate3d(var(--launch-x),-25dvh,var(--z)) rotateZ(var(--launch-twist)) scale(.88)}
+ 32%{opacity:1}
+ to{opacity:1;transform:translate(-50%,-50%) translate3d(var(--x),var(--y),var(--z)) rotateZ(var(--angle))}
+}
 @media(prefers-reduced-motion:reduce){.va-fan,.va-flight{animation:none!important}.va-camera,.va-shade{transition:none}}
 /* Segmented code field, backed by the existing native input. */
 .vo-wrap{display:block;position:relative;min-width:0;width:100%;--vo-count:6;--vo-ink:var(--text,#fff);--vo-fill:var(--field,#343a46);--vo-border:var(--line,#4b5362);--vo-focus:var(--blue,#9ab6ff)}

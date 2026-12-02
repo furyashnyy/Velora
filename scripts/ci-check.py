@@ -22,7 +22,7 @@ def gates(args):
     env=os.environ.copy();env.update(CARGO_INCREMENTAL='0',CARGO_PROFILE_DEV_DEBUG='0',CARGO_PROFILE_TEST_DEBUG='0',CARGO_BUILD_JOBS=str(args.jobs))
     # Never supply application secrets to build or test subprocesses.
     for k in list(env):
-        if k.startswith(('TELEGRAM_','DATABASE_','MIGRATION_','POSTGRES_','RUNTIME_DB_','VELORA_','ALLOW_DISPOSABLE_')) or k in ('APP_ENV','APP_BIND','ALLOWED_HOSTS','BANK_HOST','LANDING_HOST','GH_TOKEN','GITHUB_TOKEN','TEST_BASE_URL'):env.pop(k)
+        if k.startswith(('TELEGRAM_','DATABASE_','MIGRATION_','POSTGRES_','RUNTIME_DB_','VELORA_','ALLOW_DISPOSABLE_')) or k in ('APP_ENV','APP_BIND','ALLOWED_HOSTS','BANK_HOST','LANDING_HOST','PAY_HOST','MERCHANT_HOST','TERMINAL_HOST','DEVELOPERS_HOST','GH_TOKEN','GITHUB_TOKEN','TEST_BASE_URL'):env.pop(k)
     results=[]
     def run(name,cmd,timeout=1800):
         start=time.monotonic();print('=== '+name+' ===',flush=True)

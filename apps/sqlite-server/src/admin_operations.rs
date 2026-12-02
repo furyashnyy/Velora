@@ -106,14 +106,19 @@ pub(crate) async fn create_bank(State(app):State<App>,h:HeaderMap,Json(b):Json<B
  tx.commit().await?;Ok(Json(result))
 }
 #[derive(Deserialize)]
-pub(crate) struct Page{page:Option<u32>}
+pub(crate) struct Page{page:Option<u32>,status:Option<String>}
+const APPLICATION_FILTER:&str="(?1='all' OR a.status=?1)";
 pub(crate) async fn applications(State(app):State<App>,h:HeaderMap,Query(q):Query<Page>)->Api<Json<Value>>{
  let actor=admin::owner_id(&app,admin::owner_token(&h)?).await?;
  throttle(&app,&format!("admin:applications:{actor}"),60).await?;
- let page=q.page.unwrap_or(0);if page>100000{return Err(bad("invalid_action"));}
- let rows:Vec<String>=sqlx::query_scalar("SELECT json_object('id',a.id,'name',a.name,'founder',u.username,'status',a.status,'fee_minor',CAST(a.fee AS TEXT),'capital_minor',CAST(a.capital AS TEXT),'collateral_minor',CAST(a.collateral AS TEXT),'created_at',strftime('%Y-%m-%dT%H:%M:%SZ',a.created_at,'unixepoch')) FROM bank_applications a JOIN users u ON u.id=a.founder ORDER BY (a.status='under_review') DESC,a.created_at DESC,a.id LIMIT 20 OFFSET ?").bind(i64::from(page)*20).fetch_all(&app.db).await?;
+ let page=q.page.unwrap_or(0);let status=q.status.as_deref().unwrap_or("all");
+ if page>100000||!matches!(status,"all"|"under_review"|"active"|"rejected"|"cancelled"){return Err(bad("invalid_action"));}
+ let mut tx=app.db.begin().await?;
+ let total:i64=sqlx::query_scalar(&format!("SELECT count(*) FROM bank_applications a WHERE {APPLICATION_FILTER}")).bind(status).fetch_one(&mut *tx).await?;
+ let page=admin::clamp_page(page,total,20);
+ let rows:Vec<String>=sqlx::query_scalar(&format!("SELECT json_object('id',a.id,'name',a.name,'founder',u.username,'status',a.status,'fee_minor',CAST(a.fee AS TEXT),'capital_minor',CAST(a.capital AS TEXT),'collateral_minor',CAST(a.collateral AS TEXT),'created_at',strftime('%Y-%m-%dT%H:%M:%SZ',a.created_at,'unixepoch')) FROM bank_applications a JOIN users u ON u.id=a.founder WHERE {APPLICATION_FILTER} ORDER BY (a.status='under_review') DESC,a.created_at DESC,a.id LIMIT 20 OFFSET ?2")).bind(status).bind(i64::from(page)*20).fetch_all(&mut *tx).await?;
+ tx.commit().await?;
  let items=rows.iter().map(|r|json_text(r).map(|v|v.0)).collect::<Api<Vec<_>>>()?;
- let total:i64=sqlx::query_scalar("SELECT count(*) FROM bank_applications").fetch_one(&app.db).await?;
  Ok(Json(json!({"items":items,"total":total,"size":20,"page":page})))
 }
 #[derive(Deserialize)]
@@ -303,15 +308,19 @@ pub(crate) async fn roles(State(app):State<App>,h:HeaderMap,Path(user):Path<Stri
  tx.commit().await?;Ok(Json(result))
 }
 #[derive(Deserialize)]
-pub(crate) struct TicketQuery{page:Option<u32>,q:Option<String>}
+pub(crate) struct TicketQuery{page:Option<u32>,q:Option<String>,status:Option<String>}
+const TICKET_FILTER:&str="(instr(lower(t.subject),lower(?1))>0 OR instr(lower(u.username),lower(?1))>0 OR t.id=?1)
+ AND (?2='all' OR t.status=?2 OR (?2='unassigned' AND t.status='open' AND t.agent_id IS NULL))";
 pub(crate) async fn tickets(State(app):State<App>,h:HeaderMap,Query(q):Query<TicketQuery>)->Api<Json<Value>>{
  let actor=admin::owner_id(&app,admin::owner_token(&h)?).await?;
  throttle(&app,&format!("admin:support:{actor}"),60).await?;
- let page=q.page.unwrap_or(0);let q=q.q.as_deref().unwrap_or("").trim();
- if page>100000||q.chars().count()>128{return Err(bad("invalid_action"));}
- let filter="instr(lower(t.subject),lower(?1))>0 OR instr(lower(u.username),lower(?1))>0 OR t.id=?1";
- let rows:Vec<String>=sqlx::query_scalar(&format!("SELECT json_object('id',t.id,'subject',t.subject,'owner',u.username,'status',t.status,'agent',(SELECT username FROM users WHERE id=t.agent_id),'updated_at',strftime('%Y-%m-%dT%H:%M:%SZ',t.updated_at,'unixepoch'),'messages',(SELECT count(*) FROM support_messages WHERE ticket=t.id)) FROM support_tickets t JOIN users u ON u.id=t.owner_id WHERE {filter} ORDER BY (t.status='open') DESC,t.updated_at DESC,t.id LIMIT 20 OFFSET ?2")).bind(q).bind(i64::from(page)*20).fetch_all(&app.db).await?;
- let total:i64=sqlx::query_scalar(&format!("SELECT count(*) FROM support_tickets t JOIN users u ON u.id=t.owner_id WHERE {filter}")).bind(q).fetch_one(&app.db).await?;
+ let page=q.page.unwrap_or(0);let status=q.status.as_deref().unwrap_or("all");let q=q.q.as_deref().unwrap_or("").trim();
+ if page>100000||q.chars().count()>128||!matches!(status,"all"|"open"|"closed"|"unassigned"){return Err(bad("invalid_action"));}
+ let mut tx=app.db.begin().await?;
+ let total:i64=sqlx::query_scalar(&format!("SELECT count(*) FROM support_tickets t JOIN users u ON u.id=t.owner_id WHERE {TICKET_FILTER}")).bind(q).bind(status).fetch_one(&mut *tx).await?;
+ let page=admin::clamp_page(page,total,20);
+ let rows:Vec<String>=sqlx::query_scalar(&format!("SELECT json_object('id',t.id,'subject',t.subject,'owner',u.username,'status',t.status,'agent',(SELECT username FROM users WHERE id=t.agent_id),'updated_at',strftime('%Y-%m-%dT%H:%M:%SZ',t.updated_at,'unixepoch'),'messages',(SELECT count(*) FROM support_messages WHERE ticket=t.id)) FROM support_tickets t JOIN users u ON u.id=t.owner_id WHERE {TICKET_FILTER} ORDER BY (t.status='open') DESC,t.updated_at DESC,t.id LIMIT 20 OFFSET ?3")).bind(q).bind(status).bind(i64::from(page)*20).fetch_all(&mut *tx).await?;
+ tx.commit().await?;
  let items=rows.iter().map(|r|json_text(r).map(|v|v.0)).collect::<Api<Vec<_>>>()?;
  Ok(Json(json!({"items":items,"total":total,"size":20,"page":page})))
 }

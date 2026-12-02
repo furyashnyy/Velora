@@ -1,0 +1,33 @@
+WITH owned AS (
+  SELECT p.id,p.terminal_id,p.amount,p.description,p.expires_at,p.created_at,
+         CASE WHEN p.status IN ('pending','authorized') AND p.expires_at<=unixepoch()
+              THEN 'expired' ELSE p.status END AS status,
+         p.changed_at,c.name AS merchant,t.name AS terminal
+  FROM companies c
+  JOIN merchants m ON m.company_id=c.id
+  JOIN payment_terminals t ON t.merchant_id=m.id
+  JOIN payment_intents p ON p.terminal_id=t.id
+  WHERE c.founder=?1
+), page AS (
+  SELECT * FROM owned
+  WHERE (?2 IS NULL OR terminal_id=?2)
+    AND (?3 IS NULL OR status=?3)
+    AND (?4 IS NULL OR instr(lower(description),lower(?4))>0 OR instr(id,lower(?4))>0)
+    AND (?5 IS NULL OR created_at<?5 OR (created_at=?5 AND id<?6))
+  ORDER BY created_at DESC,id DESC
+  LIMIT ?7
+)
+SELECT json_object(
+  'items',json(COALESCE((SELECT json_group_array(json_object(
+    'id',id,'terminal_id',terminal_id,'amount_minor',CAST(amount AS TEXT),
+    'description',description,'status',status,'merchant',merchant,'terminal',terminal,
+    'created_at',strftime('%Y-%m-%dT%H:%M:%SZ',created_at,'unixepoch'),'created_epoch',created_at,
+    'expires_at',strftime('%Y-%m-%dT%H:%M:%SZ',expires_at,'unixepoch')
+  )) FROM page),'[]')),
+  'summary',CASE WHEN ?8=1 THEN (
+    SELECT json_object(
+      'captured_minor',CAST(COALESCE(SUM(CASE WHEN status='captured' AND changed_at>=unixepoch()-2592000 THEN amount END),0) AS TEXT),
+      'authorized_minor',CAST(COALESCE(SUM(CASE WHEN status='authorized' THEN amount END),0) AS TEXT)
+    ) FROM owned
+  ) ELSE NULL END
+);

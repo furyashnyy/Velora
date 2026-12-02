@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101012">
+  <title>Velora Pay · Кабинет продавца</title>
+  <link rel="icon" href="/assets/velora-mark.svg">
+  <link rel="stylesheet" href="/assets/merchant.css">
+  <script defer src="/assets/merchant.js"></script>
+</head>
+<body>
+  <section id="gate" class="gate">
+    <div class="gate-story">
+      <a class="brand" data-service="bank" href="/bank"><span class="mark">V</span><strong>Velora <span>Pay</span></strong></a>
+      <div class="gate-art" aria-hidden="true"><div class="gate-card"><strong>velora.</strong><i></i><small>PAY</small></div></div>
+      <small>Финансовая симуляция. Только виртуальные VLR.</small>
+    </div>
+    <div class="gate-form">
+      <form id="login">
+        <h1>Кабинет продавца</h1>
+        <p class="muted">Используйте почту и пароль аккаунта Velora.</p>
+        <label>Почта<input id="login-email" type="email" autocomplete="username" maxlength="254" required></label>
+        <label>Пароль<input id="login-password" type="password" autocomplete="current-password" maxlength="128" required></label>
+        <label id="login-code-field" hidden>Код подтверждения<input id="login-code" type="text" autocomplete="one-time-code" maxlength="32"></label>
+        <button id="login-submit" class="primary" type="submit">Войти</button>
+        <p id="auth-message" class="message" role="status"></p>
+        <a data-service="bank" href="/bank">Открыть интернет-банк</a>
+      </form>
+    </div>
+  </section>
+
+  <div id="workspace" class="workspace" hidden>
+    <aside class="sidebar">
+      <a class="brand" href="/merchant"><span class="mark">V</span><strong>Velora <span>Pay</span></strong></a>
+      <nav aria-label="Кабинет продавца">
+        <button type="button" data-view="overview"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg> Обзор</button>
+        <button type="button" data-view="payments"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 8h14m-4-4 4 4-4 4m4 4H5m4-4-4 4 4 4"/></svg> Платежи</button>
+        <button type="button" data-view="terminals"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="3"/><path d="M8 8h8m-8 5h8m-8 4h3"/></svg> Кассы</button>
+      </nav>
+      <div class="sidebar-footer">
+        <a data-service="bank" href="/bank">Интернет-банк <span aria-hidden="true">↗</span></a>
+        <a data-service="terminal" href="/terminal">Интерфейс кассы <span aria-hidden="true">↗</span></a>
+        <p class="mode"><span></span> Симуляция · VLR</p>
+      </div>
+    </aside>
+    <main>
+      <header class="top">
+        <div><p class="eyebrow">КАБИНЕТ ПРОДАВЦА</p><p id="account-name"></p></div>
+        <button id="logout" type="button" class="secondary">Выйти</button>
+      </header>
+      <p id="global-message" class="message" role="status"></p>
+      <section id="view-overview" class="view">
+        <div class="section-title"><div><h1>Обзор</h1><p class="muted">Ваши торговые точки и платежи Velora.</p></div><button id="overview-create" class="primary" type="button" data-open="invoice">Создать счёт</button></div>
+        <div class="stats" id="stats">
+          <article class="stat stat-highlight"><span>Оплачено за 30 дней</span><strong id="stat-volume">—</strong><small>Без платежей со статусом «Возврат»</small></article>
+          <article class="stat"><span>Деньги в резерве</span><strong id="stat-held">—</strong><small>Ожидают списания продавцом</small></article>
+          <article class="stat"><span>Торговые точки</span><strong id="stat-merchants">—</strong><small id="stat-terminals">Кассы</small></article>
+        </div>
+        <section class="panel">
+          <div class="panel-heading"><div><h2>Последние платежи</h2><p class="muted">Счета, созданные вашими кассами.</p></div><button type="button" data-show="payments" class="secondary">Все платежи</button></div>
+          <div id="recent-payments" class="records" aria-live="polite"></div>
+        </section>
+      </section>
+      <section id="view-payments" class="view" hidden>
+        <div class="section-title"><div><h1>Платежи</h1><p class="muted">Создавайте счета, проверяйте оплату и оформляйте возвраты.</p></div><button class="primary" type="button" data-open="invoice">Создать счёт</button></div>
+        <section class="panel">
+          <form id="filters" class="filters">
+            <label>Найти<input id="filter-search" type="search" maxlength="120" placeholder="Назначение или ID счёта"></label>
+            <label>Статус<select id="filter-status"><option value="">Все статусы</option><option value="pending">Ожидает оплаты</option><option value="authorized">В резерве</option><option value="captured">Оплачено</option><option value="refunded">Возврат</option><option value="cancelled">Отменён</option><option value="expired">Срок истёк</option></select></label>
+            <label>Касса<select id="filter-terminal"></select></label>
+            <button type="submit" class="secondary">Найти</button>
+          </form>
+          <div id="all-payments" class="records" aria-live="polite"></div>
+          <button id="more" class="secondary more" type="button" hidden>Показать ещё</button>
+        </section>
+      </section>
+      <section id="view-terminals" class="view" hidden>
+        <div class="section-title"><div><h1>Точки и кассы</h1><p class="muted">Подключайте компании, добавляйте кассы и управляйте доступом устройств.</p></div><button id="new-terminal" class="primary" type="button" data-open="terminal">Новая касса</button></div>
+        <section class="panel">
+          <div class="panel-heading"><div><h2>Торговые точки</h2><p class="muted">На каждую компанию можно подключить одну точку.</p></div><button id="new-merchant" class="secondary" type="button" data-open="merchant">Подключить точку</button></div>
+          <div id="merchants"></div>
+        </section>
+      </section>
+      <footer class="main-footer">Velora Pay · Только виртуальные платежи</footer>
+    </main>
+  </div>
+
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <div class="dialog-head"><h2 id="dialog-title"></h2><button id="dialog-close" class="close" type="button" aria-label="Закрыть">×</button></div>
+    <div id="dialog-content"></div>
+    <p id="dialog-message" class="message" role="status"></p>
+  </dialog>
+</body>
+</html>

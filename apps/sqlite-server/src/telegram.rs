@@ -27,8 +27,13 @@ async fn reply(app:&App,id:i64,text:&str) -> Api<String> {
     if cmd=="/start" || cmd=="/help" {
         return Ok("Velora — симуляция банка.\n\nОстатки, уведомления и Mini App — кнопками ниже.\nТолько вымышленные деньги, никаких реальных счетов.\n\nКоманда /id покажет ваш Telegram ID и наличие административного доступа.\nНикогда не отправляйте пароли и настоящие реквизиты.".into());
     }
+    if cmd=="/pay" {
+        return Ok(if mini::fast_pay_url(app).is_some(){
+            "Откройте сканер, наведите камеру на QR Velora Fast Pay и проверьте сумму и продавца перед подтверждением. Только виртуальные VLR.".into()
+        }else{"Сканер Velora Fast Pay пока недоступен.".into()});
+    }
     if cmd=="/app" {
-        return Ok(if mini::launch_url(app).is_some(){"Откройте Mini App кнопкой ниже. Сначала привяжите Telegram и включите доступ в профиле веб-банка. Только чтение, без переводов.".into()}else{"Mini App не настроен сервером.".into()});
+        return Ok(if mini::launch_url(app).is_some(){"Откройте Mini App кнопкой ниже. Войдите в свой аккаунт. Переводы и платежи доступны после подтверждения доступа к банку.".into()}else{"Mini App не настроен сервером.".into()});
     }
     if cmd=="/link" {
 
@@ -56,6 +61,7 @@ fn menu_markup(app:&App,id:i64)->Value {
         json!([{"text":"Помощь","callback_data":"v:help"}]),
     ];
     if let Some(url)=mini::launch_url(app){rows.push(json!([{"text":"Открыть Velora","web_app":{"url":url}}]));}
+    if let Some(url)=mini::fast_pay_url(app){rows.push(json!([{"text":"Velora Fast Pay · Сканировать QR","web_app":{"url":url}}]));}
     if owner::permitted(id){rows.push(json!([{"text":"Админ-панель","callback_data":"a:menu"}]));if let Some(url)=owner::admin_url(app){rows.push(json!([{"text":"Администрирование · Mini App","web_app":{"url":url}}]));}}
     json!({"inline_keyboard":rows})
 }
@@ -179,7 +185,7 @@ pub(crate) fn spawn(app:App) {
                 }
                 let Some((id,text))=private_message(update) else {continue;};
                 // Do not log user messages or command arguments (link codes, credentials).
-                let command=match text.split_whitespace().next().unwrap_or(""){"/start"=>"start","/help"=>"help","/owner"=>"owner","/owner_status"=>"owner_status","/owner_schema"=>"owner_schema","/owner_jobs"=>"owner_jobs","/balance"=>"balance","/accounts"=>"accounts","/notifications"=>"notifications","/link"=>"link","/unlink"=>"unlink",_=>"other"};
+                let command=match text.split_whitespace().next().unwrap_or(""){"/start"=>"start","/help"=>"help","/pay"=>"fast_pay","/owner"=>"owner","/owner_status"=>"owner_status","/owner_schema"=>"owner_schema","/owner_jobs"=>"owner_jobs","/balance"=>"balance","/accounts"=>"accounts","/notifications"=>"notifications","/link"=>"link","/unlink"=>"unlink",_=>"other"};
                 tracing::info!(event="telegram_command",telegram_user_id=id,command,admin_allowed=owner::permitted(id),"Telegram private command");
                 let Some(text)=normalized_command(text,&username) else {continue;};
                 let answer=match reply(&app,id,&text).await {
@@ -190,7 +196,7 @@ pub(crate) fn spawn(app:App) {
                 let answer:String=answer.chars().take(4000).collect();
                 let mut payload=json!({"chat_id":id,"text":answer,"protect_content":std::env::var("TELEGRAM_PROTECT_CONTENT").is_ok_and(|v|v.eq_ignore_ascii_case("true")||v=="1")});
                 let key=text.split_whitespace().next().unwrap_or("");
-                let markup=if matches!(key,"/start"|"/help"|"/id"){Some(menu_markup(&app,id))}else if key=="/app"{Some(if owner::permitted(id){menu_markup(&app,id)}else{app_markup(&app)})}else if key.starts_with("/owner"){Some(menu_markup(&app,id))}else{None};
+                let markup=if matches!(key,"/start"|"/help"|"/id"){Some(menu_markup(&app,id))}else if key=="/app"{Some(if owner::permitted(id){menu_markup(&app,id)}else{app_markup(&app)})}else if key=="/pay"{mini::fast_pay_url(&app).map(|url|json!({"inline_keyboard":[[{"text":"Сканировать QR","web_app":{"url":url}}]]}))}else if key.starts_with("/owner"){Some(menu_markup(&app,id))}else{None};
                 if let Some(markup)=markup{payload["reply_markup"]=markup;}
                 match bot_call(&client,&base,"sendMessage",payload).await {
                     Ok(_)=>tracing::info!("Telegram reply delivered"),
@@ -203,7 +209,7 @@ pub(crate) fn spawn(app:App) {
 }
 #[cfg(test)]
 mod tests {use super::*;#[test] fn rejects_groups_and_forged_sender(){let now=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();let mut v=json!({"message":{"chat":{"id":12,"type":"private"},"from":{"id":12,"is_bot":false},"date":now,"text":"/help"}});assert_eq!(private_message(&v),Some((12,"/help")));v["message"]["from"]["id"]=json!(13);assert!(private_message(&v).is_none());v["message"]["from"]["id"]=json!(12);v["message"]["chat"]["type"]=json!("group");assert!(private_message(&v).is_none());}
-#[test] fn rejects_foreign_callbacks(){let now=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();let mut v=json!({"callback_query":{"id":"cb-1","from":{"id":12,"is_bot":false},"message":{"chat":{"id":12,"type":"private"},"date":now},"data":"v:balance"}});assert!(callback_update(&v).is_some());v["callback_query"]["from"]["id"]=json!(13);assert!(callback_update(&v).is_none());v["callback_query"]["from"]["id"]=json!(12);v["callback_query"]["message"]["chat"]["type"]=json!("group");assert!(callback_update(&v).is_none());v["callback_query"]["message"]["chat"]["type"]=json!("private");v["callback_query"]["data"]=json!("x".repeat(65));assert!(callback_update(&v).is_none());}}
+#[test] fn rejects_foreign_callbacks(){let now=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();let mut v=json!({"callback_query":{"id":"cb-1","from":{"id":12,"is_bot":false},"message":{"message_id":1,"chat":{"id":12,"type":"private"},"date":now},"data":"v:balance"}});assert!(callback_update(&v).is_some());v["callback_query"]["from"]["id"]=json!(13);assert!(callback_update(&v).is_none());v["callback_query"]["from"]["id"]=json!(12);v["callback_query"]["message"]["chat"]["type"]=json!("group");assert!(callback_update(&v).is_none());v["callback_query"]["message"]["chat"]["type"]=json!("private");v["callback_query"]["data"]=json!("x".repeat(65));assert!(callback_update(&v).is_none());}}
 
 #[cfg(test)]
 mod transport_tests {

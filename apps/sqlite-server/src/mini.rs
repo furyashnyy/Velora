@@ -28,6 +28,11 @@ pub(crate) fn launch_url(app:&App)->Option<String>{
     if !app.hosts.contains(&authority)||app.bank_host.as_ref().is_some_and(|b|b!=&authority){return None;}
     Some(u.join("/mini").ok()?.to_string())
 }
+/// Fast Pay only uses the authenticated full banking session (including any account MFA).
+pub(crate) fn fast_pay_url(app:&App)->Option<String>{
+    if !full_bank_enabled(){return None;}
+    Some(format!("{}?view=fast-pay",launch_url(app)?))
+}
 fn enabled(app:&App)->Api<()>{launch_url(app).map(|_|()).ok_or_else(||{tracing::warn!(event="mini_config_invalid",bot_token_valid=telegram::bot_token().is_some(),origin_present=std::env::var("TELEGRAM_MINI_ORIGIN").is_ok_and(|s|!s.trim().is_empty()),"Check TELEGRAM_MINI_ORIGIN (HTTPS origin only), BANK_HOST and ALLOWED_HOSTS");ApiError(StatusCode::SERVICE_UNAVAILABLE,"mini_disabled")})}
 fn owner_token(token:&str)->bool{token.len()==69&&token.starts_with("vown_")&&token[5..].bytes().all(|b|b.is_ascii_hexdigit())}
 async fn stats(app:&App)->Api<Json<Value>> {

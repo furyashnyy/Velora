@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the actual shared code-entry component and the loader in Chromium."""
 from pathlib import Path
+from os import environ
 from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 CSS = ROOT / "apps/web/auth-ui.css"
@@ -12,7 +13,7 @@ HTML = """<!doctype html><html lang="ru"><body class="bank">
 <div id="dashboard" hidden><label>Step up<input id="mfa-password" type="password" maxlength="128" autocomplete="current-password"></label></div></body></html>"""
 def main():
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        browser = p.chromium.launch(executable_path=environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE"))
         # All three public UI stylesheets keep regular UI text non-selectable.
         for stylesheet in ("style.css", "mini.css", "admin.css"):
             selection = browser.new_page()
@@ -39,7 +40,7 @@ def main():
         welcome.add_script_tag(path=JS)
         assert welcome.locator("#auth").evaluate("(el)=>el.inert")
         assert welcome.locator(".rev-wordmark").is_visible()
-        assert welcome.locator(".va-flight").evaluate("(el)=>getComputedStyle(el).animationName")=="va-land"
+        assert welcome.locator(".va-flight").evaluate("(el)=>getComputedStyle(el).animationName")=="va-land-light"
         welcome.evaluate("VeloraIntro.finish()")
         assert welcome.evaluate("document.body.classList.contains('va-ready')")
         assert not welcome.locator("#auth").evaluate("(el)=>el.inert")

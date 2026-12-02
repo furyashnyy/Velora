@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Live integration for v0.16 reports, scoped access and migration grants. Disposable only."""
 import csv, io, os, urllib.request, uuid, time
-from smoke import req, ok, make, BASE
+from smoke import send_to_card, req, ok, make, BASE
 import sqlite_fixture as fixture
 
 def main():
@@ -17,7 +17,7 @@ def main():
     initial=ok('/reports/summary?days=30',token=a)['totals'][0]
     assert initial['net_minor']==aa['balance_minor']
     for n in ('101','202','303'):
-        ok('/transfers',{'from_id':aa['id'],'to_id':bb['id'],'amount_minor':n},a,str(uuid.uuid4()))
+        send_to_card(a,aa['id'],b,n)
     result=ok(endpoint+params,token=a); seen=set(); cursor=result['next_cursor']
     while True:
         for x in result['items']:
