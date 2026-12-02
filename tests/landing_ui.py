@@ -7,6 +7,7 @@ is used if CHROMIUM_PATH is unset. No public host or Telegram is contacted.
 import os
 from pathlib import Path
 import socket
+import sqlite3
 import subprocess
 from tempfile import TemporaryDirectory
 import time
@@ -38,6 +39,10 @@ def run():
             "PAY_HOST": "pay.example.test",
         }
         subprocess.run([SERVER, "--init"], cwd=directory, env=env, check=True)
+        with sqlite3.connect(env["SQLITE_PATH"]) as db:
+            db.execute("INSERT INTO currencies(code,name) VALUES (?,?)", ("SIM:AUR", "Аур <тест> & рубеж"))
+            db.execute("INSERT INTO institutions(id,name,kind,currency) VALUES (?,?,?,?)",
+                       ("cb-aur-test", "ЦБ Аурии <пример>", "central_bank", "SIM:AUR"))
         with subprocess.Popen([SERVER], cwd=directory, env=env, stdout=subprocess.DEVNULL) as server:
             try:
                 for _ in range(100):
@@ -57,6 +62,9 @@ def run():
 
                 html, media = get("/", "landing.example.test")
                 assert media == "text/html"
+                assert '<strong>AUR</strong>' in html and 'Аур &lt;тест&gt; &amp; рубеж' in html
+                assert 'ЦБ Аурии &lt;пример&gt;' in html and 'ЦБ Аурии <пример>' not in html
+                assert "CURRENCY_REGISTRY" not in html
                 for host, path in [("bank", "/bank"), ("pay", "/pay"), ("bank", "/merchant"), ("bank", "/developers")]:
                     assert f'href="https://{host}.example.test{path}"' in html
                 bank, _ = get("/", "bank.example.test")
@@ -73,6 +81,7 @@ def run():
                         response = page.goto(base, wait_until="load")
                         assert response and response.ok and "style-src 'self'" in response.headers["content-security-policy"]
                         assert page.get_by_role("heading", level=1).is_visible()
+                        assert page.locator(".currency-list").get_by_text("Аур <тест> & рубеж", exact=True).count() == 1
                         assert page.locator("main section").count() == 5
                         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"horizontal overflow: {width}"
                         assert page.locator(".hero").evaluate("el => getComputedStyle(el).maxWidth !== 'none' || el.clientWidth < innerWidth")
@@ -95,6 +104,11 @@ def run():
                         assert faq.evaluate("el => el.parentElement.open")
                         assert page.get_by_text("Нет. Velora моделирует", exact=False).is_visible()
                         page.close()
+                    with_motion = runner.new_page(viewport={"width": 390, "height": 844}, reduced_motion="no-preference")
+                    assert with_motion.goto(base).ok
+                    assert with_motion.locator(".card-front").evaluate("el => getComputedStyle(el).animationName") == "mobile-front"
+                    with_motion.get_by_role("link", name="Открыть Velora").hover()
+                    with_motion.close()
                     runner.close()
             finally:
                 server.terminate()

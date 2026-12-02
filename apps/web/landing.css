@@ -147,3 +147,40 @@ h2 { margin-top: 13px; font-size: clamp(41px,5.3vw,68px); }
 @media (prefers-reduced-motion: reduce) {
   .pill { transition: none; }
 }
+
+.registry { min-width: 0; }
+.registry > .kicker { margin-bottom: 12px; }
+.currency-list li { grid-template-columns: auto minmax(4ch,.43fr) minmax(0,1fr); gap: 12px; }
+.currency-list li div { min-width: 0; text-align: left; }
+.currency-list li b, .currency-list li small { display: block; overflow-wrap: anywhere; }
+.currency-list li b { font-size: 14px; }
+.world p.registry-note { font-size: 13px; }
+.registry .text-link { margin-top: 16px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+  .hero-copy { animation: hero-arrive .55s cubic-bezier(.18,.65,.22,1) both; }
+  .art-caption { animation: hero-arrive .7s cubic-bezier(.18,.65,.22,1) both; }
+  .pill { transition-property: background-color, color, border-color, transform; }
+  .pill:active { transform: scale(.98); }
+  .faq details[open] p { animation: detail-arrive .2s ease-out both; }
+  @keyframes hero-arrive { from { transform: translateY(12px); opacity: .8; } }
+  @keyframes detail-arrive { from { transform: translateY(-4px); opacity: .72; } }
+
+  /* Optional and progressive: older browsers show all sections normally. */
+  @supports (animation-timeline: view()) {
+    .feature > *, .world > * {
+      animation: section-arrive linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 55%;
+    }
+    @keyframes section-arrive { from { transform: translateY(12px); opacity: .82; } }
+  }
+}
+
+@media (max-width: 819px) and (prefers-reduced-motion: no-preference) {
+  .card-front { animation: mobile-front .5s ease-out both; }
+  .card-back { animation: mobile-back .5s ease-out both; }
+  @keyframes mobile-front { from { transform: translate(-45%,-34%) rotate(-9deg) skewX(-5deg); } }
+  @keyframes mobile-back { from { transform: translate(-61%,-59%) rotate(12deg) skewX(-2deg); } }
+}

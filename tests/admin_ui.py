@@ -120,6 +120,7 @@ with sync_playwright() as pw:
     p.goto('https://velora.test/mini?view=admin')
     visible(p, 'Очередь работы')
     assert p.locator('#navigation').is_hidden()
+    assert p.locator('.admin-workspace').evaluate('el => getComputedStyle(el).animationName') == 'none'
     for width in (320, 350, 390, 768, 1024):
         p.set_viewport_size({'width': width, 'height': 844})
         assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'), width
@@ -158,7 +159,23 @@ with sync_playwright() as pw:
     assert calls[-1][1] == {'page': ['0'], 'kind': ['all'], 'q': ['123']}
     p.get_by_text('Действие поддержки', exact=True).click()
     visible(p, 'Ответ по запросу клиента')
+    p.evaluate("Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{throw Error('disabled')}}})")
+    p.get_by_role('button', name='Скопировать сводку страницы').click()
+    visible(p, 'Копирование недоступно. Скопируйте выделенный текст вручную.')
+    summary = json.loads(p.get_by_label('Сводка записей').input_value())
+    assert summary == [{'time': now, 'action': 'support', 'target_kind': 'user'}], summary
     snap(p, 'audit-mobile')
+    p.get_by_role('button', name='Открыть профиль').click()
+    p.get_by_role('button', name='Журнал этого пользователя').click()
+    visible(p, 'Действие поддержки')
+    assert calls[-1][1] == {'page': ['0'], 'kind': ['user'], 'q': [user_id]}
+    p.get_by_role('button', name='Сбросить фильтры').click()
+    visible(p, 'Действие поддержки')
+    assert calls[-1][1] == {'page': ['0'], 'kind': ['all']}
+    p.get_by_label('Имя объекта или ID администратора').fill('123')
+    p.get_by_role('button', name='Найти').click()
+    visible(p, 'Действие поддержки')
+    p.get_by_text('Действие поддержки', exact=True).click()
     p.get_by_role('button', name='Открыть обращение').click()
     visible(p, 'Хотел проверить статус перевода.')
     snap(p, 'ticket-mobile')

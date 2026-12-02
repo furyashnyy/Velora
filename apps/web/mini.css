@@ -384,3 +384,17 @@ body.admin-mode .admin-queue-count{background:transparent;color:var(--muted);fon
 body.admin-mode .admin-refresh{border-radius:50%}
 body.admin-mode .admin-save{border-radius:99px}
 @media(min-width:660px){body.admin-mode:not(.entry-mode) .admin-tabs{border-bottom:0;border-right:1px solid var(--line);padding:0 10px 0 0}}
+
+/* Owner console: audit tools and short tab-entry motion after authentication. */
+.admin-audit-count{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:8px 0}
+.admin-audit-count .muted{margin:0}
+.admin-audit-count button,.admin-audit-export button,.admin-history-shortcut{min-height:44px;font-size:13px;border-radius:12px}
+.admin-audit-export{display:grid;justify-items:start;gap:8px;margin:12px 0 0;padding:13px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.admin-audit-export-note{margin:0;color:var(--muted);font-size:12px}
+.admin-audit-export textarea{width:100%;font:12px/1.5 ui-monospace,monospace;resize:vertical}
+.admin-audit-export textarea[hidden]{display:none}
+.admin-history-shortcut{margin:0 0 10px 6px}
+@media(prefers-reduced-motion:no-preference){
+ .admin-workspace-enter{animation:adminWorkspaceEnter .19s ease-out both}
+ @keyframes adminWorkspaceEnter{from{opacity:.83;transform:translateY(4px)}to{opacity:1;transform:none}}
+}

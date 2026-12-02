@@ -37,3 +37,12 @@ footer{padding:0 7px}
 .pay-intro .primary{margin-top:28px}
 
 .pay-arrow{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+
+/* Only the public payment page: short opening feedback, no animation on amount updates. */
+@media (prefers-reduced-motion: no-preference) {
+  .pay-shell { animation: pay-arrive .26s cubic-bezier(.2,.72,.25,1) both; }
+  .method details[open] figure { animation: pay-arrive .18s ease-out both; }
+  .primary, .refresh, .method summary { transition: background-color .16s ease, color .16s ease, transform .16s ease; }
+  .primary:active, .refresh:active, .method summary:active { transform: scale(.985); }
+  @keyframes pay-arrive { from { opacity: .8; transform: translateY(7px); } }
+}

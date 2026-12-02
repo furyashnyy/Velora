@@ -16,16 +16,28 @@ async function api(path,method='GET',body,key){const h={};if(token&&token!=='coo
 function err(e){const message=errors[e.message]||(e.message==='request_timeout'?'Сервер не ответил вовремя.':'Операция не выполнена.');return message+(typeof e.requestId==='string'&&/^[a-f0-9-]{36}$/i.test(e.requestId)?' · ID: '+e.requestId:'')}
 function money(v){const n=BigInt(v),a=n<0n?-n:n,en=!window.VeloraI18n||window.VeloraI18n.lang()==='en';return (n<0n?'−':'')+new Intl.NumberFormat(en?'en-US':'ru-RU').format(a/100n)+(en?'.':',')+String(a%100n).padStart(2,'0');}
 function minor(s){s=s.trim().replace(',','.');if(!/^\d{1,11}(\.\d{1,2})?$/.test(s))return null;const [i,f='']=s.split('.');const n=BigInt(i)*100n+BigInt(f.padEnd(2,'0'));return n>0n&&n<=1000000000000n?String(n):null;}
-const balanceTweens=new WeakMap();
-function animateBalance(el,from,to){
-  const prev=balanceTweens.get(el);if(prev)cancelAnimationFrame(prev);
-  if(from===to||typeof from!=='bigint'){el.textContent=money(String(to));return;}
-  const start=performance.now(),dur=520,delta=Number(to-from);
-  const step=now=>{const p=Math.min(1,(now-start)/dur),e=1-Math.pow(1-p,3);el.textContent=money(String(from+BigInt(Math.round(delta*e))));if(p<1)balanceTweens.set(el,requestAnimationFrame(step));else balanceTweens.delete(el);};
-  balanceTweens.set(el,requestAnimationFrame(step));
+const bankMotion=window.matchMedia('(prefers-reduced-motion: reduce)'),bankAnimations=new WeakMap();
+function bankAnimate(el,keyframes,duration){
+  bankAnimations.get(el)?.cancel();
+  if(bankMotion.matches||typeof el.animate!=='function')return;
+  const anim=el.animate(keyframes,{duration,easing:'cubic-bezier(.2,.7,.25,1)'});
+  bankAnimations.set(el,anim);
+  anim.onfinish=()=>{if(bankAnimations.get(el)===anim)bankAnimations.delete(el);};
+}
+function writeBalance(el,amount){
+  const next=money(amount);
+  if(el.textContent===next)return;
+  const changed=el.dataset.minor!==undefined;
+  el.textContent=next;el.dataset.minor=String(amount);
+  if(changed&&!$('dashboard').hidden&&document.body.dataset.view==='overview')bankAnimate(el,[{opacity:.55,transform:'translateY(3px)'},{opacity:1,transform:'none'}],210);
 }
 function uuid(){return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;}
-function show(view){if(typeof mfaView==='function')mfaView(view);if(view==='account-deletion'&&typeof loadDeletion==='function')loadDeletion();if(typeof loadWorkspaceView==='function')loadWorkspaceView(view);if(view==='planning'&&typeof loadPlanning==='function')loadPlanning();if(view==='reports'&&typeof loadReports==='function')loadReports();if(typeof loadExtensionView==='function')loadExtensionView(view);if(typeof loadAtmView==='function')loadAtmView(view);if(view!=='sessions'&&$('password-change-form'))$('password-change-form').reset();if(view!=='telegram'&&$('mini-mfa'))$('mini-mfa').value='';if(view!=='api-keys'&&$('key-secret')){$('key-mfa').value='';$('key-secret').hidden=true;$('key-secret').textContent='';}if(typeof loadAccessView==='function')loadAccessView(view);document.querySelectorAll('[data-panel]').forEach(x=>{const match=x.dataset.panel===view;const wasHidden=x.hidden;x.hidden=!match;if(match&&wasHidden){x.classList.remove('panel-enter');void x.offsetWidth;x.classList.add('panel-enter');}});document.querySelectorAll('[data-view]').forEach(x=>{x.classList.toggle('active',x.dataset.view===({templates:'payments',planning:'history',reports:'history',checkout:'payments',network:'business',settlements:'payments',banks:'catalog',regulator:'profile',progression:'profile',fx:'catalog',retail:'catalog',shop:'catalog',jobs:'catalog',monetary:'catalog',management:'profile',investments:'catalog',support:'profile',notifications:'overview',loyalty:'catalog',telegram:'profile',sessions:'profile','api-keys':'profile',atm:'payments',protection:'catalog',distributions:'catalog',requests:'payments'}[view]||view));if(x.dataset.view===({templates:'payments',planning:'history',reports:'history',checkout:'payments',network:'business',settlements:'payments',banks:'catalog',regulator:'profile',progression:'profile',fx:'catalog',retail:'catalog',shop:'catalog',jobs:'catalog',monetary:'catalog',management:'profile',investments:'catalog',support:'profile',notifications:'overview',loyalty:'catalog',telegram:'profile',sessions:'profile','api-keys':'profile',atm:'payments',protection:'catalog',distributions:'catalog',requests:'payments'}[view]||view))x.setAttribute('aria-current','page');else x.removeAttribute('aria-current')});const vt=$('view-title');const nextTitle={overview:'Главная',payments:'Переводы',templates:'Шаблоны',history:'История',planning:'Личные финансы',reports:'Аналитика',catalog:'Рынки',details:'Реквизиты',business:'Бизнес',cards:'Карты','bank-applications':'Свой банк',profile:'Профиль',checkout:'Оплата',network:'Эквайринг',banks:'Банки',settlements:'Перевод',progression:'Прогресс',regulator:'Регулятор',fx:'Обмен валют',retail:'Вклады и кредиты',shop:'Магазин',jobs:'Работа',monetary:'ЦБ',management:'Мой банк',investments:'Инвестиции',support:'Поддержка',notifications:'Уведомления',loyalty:'Кешбэк',telegram:'Telegram',sessions:'Безопасность','api-keys':'API-ключи',atm:'Банкоматы',protection:'Страхование',distributions:'Выплаты',requests:'Запросы'}[view];if(vt.textContent!==nextTitle){vt.textContent=nextTitle;vt.classList.remove('title-enter');void vt.offsetWidth;vt.classList.add('title-enter');}if(typeof loadEngagementView==='function')loadEngagementView(view);if(typeof loadInvestmentsView==='function')loadInvestmentsView(view);if(typeof loadSupportView==='function')loadSupportView(view);if(typeof loadManagementView==='function')loadManagementView(view);if(typeof loadMonetaryView==='function')loadMonetaryView(view);if(typeof loadEconomyView==='function')loadEconomyView(view);if(typeof loadFxView==='function')loadFxView(view);if(typeof loadProductView==='function')loadProductView(view);if(typeof loadNetworkView==='function')loadNetworkView(view);if(typeof loadRegulationView==='function')loadRegulationView(view);}
+function show(view){if(typeof mfaView==='function')mfaView(view);if(view==='account-deletion'&&typeof loadDeletion==='function')loadDeletion();if(typeof loadWorkspaceView==='function')loadWorkspaceView(view);if(view==='planning'&&typeof loadPlanning==='function')loadPlanning();if(view==='reports'&&typeof loadReports==='function')loadReports();if(typeof loadExtensionView==='function')loadExtensionView(view);if(typeof loadAtmView==='function')loadAtmView(view);if(view!=='sessions'&&$('password-change-form'))$('password-change-form').reset();if(view!=='telegram'&&$('mini-mfa'))$('mini-mfa').value='';if(view!=='api-keys'&&$('key-secret')){$('key-mfa').value='';$('key-secret').hidden=true;$('key-secret').textContent='';}if(typeof loadAccessView==='function')loadAccessView(view);document.querySelectorAll('#dashboard [data-panel]').forEach(panel=>{
+  const active=panel.dataset.panel===view,wasHidden=panel.hidden;
+  panel.hidden=!active;
+  if(active&&wasHidden&&!$('dashboard').hidden)bankAnimate(panel,[{opacity:.76,transform:'translateY(7px)'},{opacity:1,transform:'none'}],230);
+  if(!active)bankAnimations.get(panel)?.cancel();
+});if(typeof loadEngagementView==='function')loadEngagementView(view);if(typeof loadInvestmentsView==='function')loadInvestmentsView(view);if(typeof loadSupportView==='function')loadSupportView(view);if(typeof loadManagementView==='function')loadManagementView(view);if(typeof loadMonetaryView==='function')loadMonetaryView(view);if(typeof loadEconomyView==='function')loadEconomyView(view);if(typeof loadFxView==='function')loadFxView(view);if(typeof loadProductView==='function')loadProductView(view);if(typeof loadNetworkView==='function')loadNetworkView(view);if(typeof loadRegulationView==='function')loadRegulationView(view);}
 function row(parent,title,sub,amount,positive=false){const div=document.createElement('div');div.className='row';const icon=document.createElement('span');icon.className='row-symbol';icon.setAttribute('aria-hidden','true');icon.textContent=title==='Стартовый грант'?'+':title==='Исходящий перевод'?'↗':title==='Входящий перевод'?'↙':title.slice(0,1).toUpperCase();const a=document.createElement('div');a.className='row-info';const b=document.createElement('span');b.textContent=title;const sm=document.createElement('small');sm.textContent=sub;a.append(b,sm);const c=document.createElement('strong');c.textContent=amount;if(positive)c.className='positive';div.append(icon,a,c);parent.append(div);}
 function historyLabel(x){const n=BigInt(x.amount_minor);return ({admin_balance_credit:'Административное пополнение',admin_balance_debit:'Административное списание',insurance_premium:'Страховая премия',insurance_payout:'Страховая выплата',share_distribution:'Выплата по долям',money_request:'Оплата запроса',grant:'Стартовый грант',daily_grant:'Ежедневный грант',rtgs:'Банковский перевод',company_fee:'Регистрация компании',company_capital:'Взнос в капитал',company_contribution:'Пополнение компании',company_payment:'Выплата компании',bank_application_fee:'Сбор за заявку банка',bank_capital_hold:'Резерв капитала',bank_collateral_hold:'Резерв залога',fx_hold:'Резерв заявки',fx_release:'Освобождение резерва',fx_trade:'Обмен валют',savings_open:'Открытие вклада',savings_close:'Возврат вклада',savings_interest:'Проценты по вкладу',loan_issue:'Выдача кредита',loan_principal:'Погашение долга',loan_interest:'Проценты по кредиту',cashback:'Кешбэк',atm_withdraw:'Снятие в виртуальный кошелёк',atm_deposit:'Возврат из виртуального кошелька',share_primary:'Первичное размещение долей',share_secondary:'Сделка с долями',shop_purchase:'Покупка в магазине',job_pay:'Оплата задания',payment_hold:'Резерв оплаты',payment_release:'Освобождение резерва',payment_refund:'Возврат покупки',bank_capital_release:'Возврат капитала',bank_collateral_release:'Возврат залога'})[x.type]||(n>0n?'Входящий перевод':'Исходящий перевод');}
 function homeTransactionIcon(row,item,amount){
@@ -99,7 +111,7 @@ function filterSection(id,selector,root){
 filterSection('payments-search','.network-entry','[data-panel="payments"]');
 const filterCatalog=filterSection('catalog-search','.network-entry','[data-panel="catalog"]');
 $('catalog-search').addEventListener('input',()=>{
- filterCatalog();const groups=[...document.querySelectorAll('.vs-group')];
+ filterCatalog();const groups=[...document.querySelectorAll('[data-panel="catalog"] .vs-group')];
  for(const group of groups)group.hidden=![...group.querySelectorAll('.vs-entry')].some(b=>!b.hidden);
  $('catalog-empty').hidden=groups.some(g=>!g.hidden);
 });
@@ -156,12 +168,12 @@ function renderHomeWallets(accounts,primary){
       const btn=document.createElement('button');btn.type='button';btn.setAttribute('aria-label',homeCurrency(g));btn.setAttribute('aria-pressed','false');btn.addEventListener('click',()=>goHomeCurrency(index));homeDots.append(btn);
     }
   }
-  const amount=$('balance'),anim=balanceTweens.get(amount);if(anim)cancelAnimationFrame(anim);balanceTweens.delete(amount);
+  const amount=$('balance');
   if(!next.length){first.dataset.currency='';first.querySelector('.vx-eyebrow').textContent='Личный счёт';amount.textContent='—';delete amount.dataset.minor;$('home-primary-currency').textContent='';$('reserved-balance').hidden=true;$('reserved-balance').textContent='';homeDots.hidden=true;homeSelected=null;homeRail.scrollLeft=0;return;}
   for(const [index,g] of next.entries()){
     const slide=homeRail.children[index],value=slide.querySelector('.vx-amount span'),reserve=slide.querySelector('.vx-reserved');
     slide.dataset.currency=g.currency;slide.querySelector('.vx-eyebrow').textContent=g.accounts.length>1?'Все счета в валюте':'Личный счёт';
-    value.textContent=money(g.balance);slide.querySelector('.vx-amount i').textContent=homeCurrency(g);reserve.hidden=g.reserved===0n;reserve.textContent=g.reserved===0n?'':'В резерве '+money(g.reserved)+' '+homeCurrency(g);
+    writeBalance(value,g.balance);slide.querySelector('.vx-amount i').textContent=homeCurrency(g);reserve.hidden=g.reserved===0n;reserve.textContent=g.reserved===0n?'':'В резерве '+money(g.reserved)+' '+homeCurrency(g);
     for(const a of g.accounts)row(details,homeCurrency(g)+' · '+a.bank,a.id,money(a.balance_minor)+' '+homeCurrency(g));
   }
   homeDots.hidden=next.length<2;
@@ -520,7 +532,7 @@ $('company-send').onclick=async()=>{if(!formation||busy)return;busy=true;formati
   window.addEventListener('pageshow',e=>{document.body.classList.remove('page-leaving');if(e.persisted){if(window.VeloraIntro)window.VeloraIntro.finish();else if(pre)pre.classList.add('is-done');}});
   document.addEventListener('pointerdown',e=>{
     const btn=e.target.closest('.primary,.soft,.button,.nav,.product,.tabs button,.icon-btn,.avatar');
-    if(!btn||btn.disabled)return;
+    if(!btn||btn.disabled||btn.closest('#dashboard'))return;
     const r=btn.getBoundingClientRect(),d=Math.max(r.width,r.height),s=document.createElement('span');
     s.className='v-ripple';s.style.width=s.style.height=d+'px';
     s.style.left=(e.clientX-r.left-d/2)+'px';s.style.top=(e.clientY-r.top-d/2)+'px';
@@ -530,7 +542,7 @@ $('company-send').onclick=async()=>{if(!formation||busy)return;busy=true;formati
     const a=e.target.closest('a[href]');
     if(!a||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||a.target==='_blank'||a.hasAttribute('download'))return;
     const href=a.getAttribute('href');
-    if(!href||href.startsWith('#')||href.startsWith('/api/')||!href.startsWith('/'))return;
+    if(!href||href.startsWith('#')||href.startsWith('/api/')||!href.startsWith('/')||a.closest('#dashboard'))return;
     e.preventDefault();document.body.classList.add('page-leaving');
     setTimeout(()=>{location.href=a.href;},190);
   });
@@ -538,21 +550,24 @@ $('company-send').onclick=async()=>{if(!formation||busy)return;busy=true;formati
 
 /* ---- Grouped navigation: primary sections with sub-tabs and a back button ---- */
 const NAV_GROUPS=[
- {root:'overview',label:'Главная',items:[['overview','Обзор'],['profile','Профиль'],['details','Реквизиты'],['telegram','Telegram'],['sessions','Сессии'],['api-keys','API-ключи'],['account-deletion','Удаление аккаунта']]},
+ {root:'overview',label:'Главная',items:[['overview','Обзор'],['details','Счета']]},
  {root:'payments',label:'Платежи',items:[['payments','Новый перевод'],['templates','Шаблоны'],['requests','Запросы'],['checkout','Оплата счёта'],['settlements','Межбанк']]},
- {root:'cards',label:'Карты',items:[['cards','Карты'],['catalog','Сервисы'],['fx','Валюта'],['retail','Вклады и кредиты'],['investments','Инвестиции'],['loyalty','Награды'],['protection','Страхование'],['shop','Магазин'],['jobs','Работа'],['business','Бизнес'],['banks','Банки'],['progression','Развитие'],['management','Управление'],['monetary','Центральные банки'],['regulator','Регулятор'],['distributions','Выплаты'],['bank-applications','Заявки на банк']]},
+ {root:'cards',label:'Карты',items:[['cards','Карты'],['catalog','Сервисы'],['retail','Вклады и кредиты'],['loyalty','Награды'],['protection','Страхование']]},
  {root:'history',label:'История',items:[['history','Операции'],['reports','Аналитика'],['planning','Бюджеты']]},
- {root:'notifications',label:'Чаты',items:[['notifications','Уведомления'],['support','Поддержка']]}
+ {root:'profile',label:'Настройки',items:[['profile','Аккаунт'],['telegram','Telegram'],['sessions','Безопасность'],['notifications','Уведомления'],['support','Поддержка'],['account-deletion','Удаление аккаунта']]},
+ {root:'economy',label:'Экономика',items:[['economy','Обзор'],['fx','Валютная биржа'],['business','Компании'],['monetary','Центральные банки']]}
 ];
 const VIEW_TITLES={
-  overview:'Главная',history:'История',reports:'Аналитика',planning:'Бюджеты',notifications:'Уведомления',
+  overview:'Главная',economy:'Экономика',history:'История',reports:'Аналитика',planning:'Бюджеты',notifications:'Уведомления',
   payments:'Новый перевод',templates:'Шаблоны',requests:'Запросы денег',checkout:'Оплата счёта',atm:'Банкоматы',settlements:'Межбанк',network:'Платёжная сеть',
   catalog:'Сервисы',fx:'Валютная биржа',retail:'Вклады и кредиты',shop:'Luma Market',jobs:'Работа',protection:'Страхование',details:'Реквизиты',
   cards:'Карты','card-new':'Новая карта','card-detail':'Карта','bank-applications':'Заявки на банк',
   business:'Бизнес',banks:'Банки',progression:'Развитие',management:'Управление',monetary:'Центральные банки',regulator:'Регулятор',distributions:'Выплаты',investments:'Инвестиции',
-  profile:'Профиль',telegram:'Telegram',sessions:'Сессии','api-keys':'API-ключи',support:'Поддержка',loyalty:'Награды','account-deletion':'Удаление аккаунта'
+  profile:'Настройки',telegram:'Telegram',sessions:'Сессии','api-keys':'API-ключи',support:'Поддержка',loyalty:'Награды','account-deletion':'Удаление аккаунта'
 };
-const VIEW_GROUP={'card-new':'cards','card-detail':'cards',atm:'payments',network:'payments'};
+const VIEW_GROUP={'card-new':'cards','card-detail':'cards',atm:'payments',network:'payments','api-keys':'profile',
+ investments:'economy',shop:'economy',jobs:'economy',banks:'economy',management:'economy','bank-applications':'economy',
+ regulator:'economy',progression:'economy',distributions:'economy'};
 function navGroup(view){const root=VIEW_GROUP[view];if(root)return NAV_GROUPS.find(g=>g.root===root);return NAV_GROUPS.find(g=>g.items.some(x=>x[0]===view))||NAV_GROUPS[0]}
 function syncNav(view){
   if(!$('subnav')||!$('view-title'))return;
@@ -567,7 +582,7 @@ function syncNav(view){
       b.addEventListener('click',()=>show(id));nav.append(b);
     }
   }
-  for(const b of nav.children)b.classList.toggle('active',b.dataset.go===view);
+  for(const b of nav.children){const on=b.dataset.go===view;b.classList.toggle('active',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}
   /* back visibility follows real navigation history */
   document.querySelectorAll('.nav[data-view]').forEach(b=>{const on=b.dataset.view===group.root;b.classList.toggle('active',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
 }
@@ -584,6 +599,7 @@ show=function(view,opts){
   opts=opts||{};document.body.dataset.view=view;
   const previous=currentView;
   legacyShow(view);syncNav(view);
+  if(token&&view!==previous&&!opts.fromHistory)window.scrollTo({top:0,behavior:'instant'});
   if(opts.fromHistory){navDepth=Math.max(0,navDepth-1);}
   else if(opts.replace){if(history.state?.view!==view)history.replaceState({view},'','#'+view);}
   else if(view!==previous||!history.state){history.pushState({view},'','#'+view);navDepth+=1;}

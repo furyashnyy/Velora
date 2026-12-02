@@ -160,6 +160,30 @@
   const b=adminButton('',go,'admin-quick-link'),data=node('span',null,'admin-identity');
   data.append(node('strong',label),node('small',detail));b.append(data,node('span',countValue(count),'admin-queue-count'),node('span','›','admin-chevron'));return b;
  }
+ function adminAuditSnapshot(box,items){
+  // Include only non-identifying summary fields. Never export actor IDs, names, targets,
+  // search queries, reasons or raw request/result payloads.
+  const snapshot=JSON.stringify(items.map(e=>({time:e.created_at,action:e.action,target_kind:e.target_kind})),null,2);
+  const wrap=node('div',null,'admin-audit-export');
+  const copy=adminButton('Скопировать сводку страницы',async()=>{
+   try{
+    await navigator.clipboard.writeText(snapshot);
+    if(wrap.isConnected)notice.textContent='Сводка скопирована.';
+   }catch{
+    if(!wrap.isConnected)return;
+    fallback.hidden=false;fallback.focus({preventScroll:true});fallback.select();
+    notice.textContent='Копирование недоступно. Скопируйте выделенный текст вручную.';
+   }
+  },'secondary');
+  const notice=node('p','Без имён, идентификаторов и причин. Только записи текущей страницы.','admin-audit-export-note');
+  notice.setAttribute('role','status');
+  const fallback=node('textarea');fallback.hidden=true;fallback.readOnly=true;fallback.rows=5;
+  fallback.setAttribute('aria-label','Сводка записей');fallback.value=snapshot;
+  wrap.append(copy,notice,fallback);box.append(wrap);
+ }
+ function adminShowTargetAudit(kind,id){
+  adminGo('audit',()=>{auditKind=kind;auditQuery=id;auditPage=0;});
+ }
  function adminAuditRow(event){
   const e=event,block=node('details',null,'admin-audit-event'),summary=node('summary');
   const label=adminLabels[e.action]||auditNames[e.action]||e.action;
@@ -229,6 +253,7 @@
   }else if(adminSection==='users'){
    if(selectedUser){
     box.append(adminButton('‹ Все пользователи',()=>{selectedUser=null;load('admin')},'admin-back'));
+    box.append(adminButton('Журнал этого пользователя',()=>adminShowTargetAudit('user',d.id),'secondary admin-history-shortcut'));
     const hero=node('div',null,'admin-hero admin-profile-hero');hero.append(node('span',status(d),'admin-eyebrow'),node('strong','@'+d.username,'admin-user-title'),node('span',amount(d.balance_minor,'SIM:VLR')+' · средства в VLR','admin-version'));box.append(hero);
     adminMetricList(box,'Профиль',[['ID аккаунта',d.id],['Почта',d.email],['Telegram ID',d.telegram],['Создан',date(d.created_at)],['Сессии банка',d.sessions],['Сессии Mini App',d.mini_sessions],['Активные API-ключи',d.api_keys]]);
     box.append(node('h2','Счета и остатки','admin-section-title'));
@@ -289,6 +314,7 @@
     for(const b of d.items||[]){const item=adminButton('',()=>{selectedBank=b.id;load('admin')},'admin-user-row');const avatar=node('span',code(b.currency),'admin-avatar admin-bank-avatar');const identity=node('span',null,'admin-identity');identity.append(node('strong',b.name),node('small',(b.kind==='central_bank'?'Центральный банк':'Коммерческий банк')+' · '+(licenseNames[b.deposit_license]||code(b.currency))));item.append(avatar,identity,node('span','›','admin-chevron'));list.append(item);}if(!d.items?.length)list.append(node('p','Банки не найдены.','admin-note'));box.append(list);adminPager(box,bankPage,d.total||0,d.size||20,p=>{bankPage=p;load('admin')});
    }else{
     box.append(adminButton('‹ Все банки',()=>{selectedBank=null;load('admin')},'admin-back'));
+    box.append(adminButton('Журнал этого банка',()=>adminShowTargetAudit('bank',d.id),'secondary admin-history-shortcut'));
     const hero=node('div',null,'admin-hero');hero.append(node('span',d.kind==='central_bank'?'Центральный банк':'Коммерческий банк','admin-eyebrow'),node('strong',d.name,'admin-user-title'),node('span',code(d.currency)+' · '+(licenseNames[d.deposit_license]||'Без депозитной лицензии'),'admin-version'));box.append(hero);
     adminMetricList(box,'Финансовое состояние',[['ID банка',d.id],['Основатель',d.founder],['Средства клиентов',optionalMoney(d.deposit_minor,d.currency)],['Резервы',optionalMoney(d.reserve_minor,d.currency),'Средства в центральном банке'],['Капитал',optionalMoney(d.equity_minor,d.currency)],['Клиентские счета',d.customers]]);
     const form=adminForm(box,'Редактировать банк','Название изменится во всей системе. Приостановка депозитной лицензии ограничивает операции, для которых эта лицензия обязательна.');
@@ -444,9 +470,13 @@
    auditPage=d.page??auditPage;
    const tools=node('div',null,'admin-list-tools');adminFilter(tools,'Объект действия',adminAuditFilters,auditKind,v=>{auditKind=v;auditPage=0;load('admin')});
    adminSearch(tools,auditQuery,'Имя объекта или ID администратора',q=>{auditQuery=q;auditPage=0;load('admin')});box.append(tools);
-   box.append(node('p','Записей: '+countValue(d.total),'muted'));const list=node('div',null,'admin-list admin-audit-list');
+   const controls=node('div',null,'admin-audit-count');
+   controls.append(node('p','Записей: '+countValue(d.total),'muted'));
+   if(auditKind!=='all'||auditQuery)controls.append(adminButton('Сбросить фильтры',()=>{auditKind='all';auditQuery='';auditPage=0;load('admin')},'secondary'));
+   box.append(controls);const list=node('div',null,'admin-list admin-audit-list');
    for(const e of d.items||[])list.append(adminAuditRow(e));
    if(!d.items?.length)list.append(node('p','По этим условиям записей нет.','admin-note'));box.append(list);adminPager(box,auditPage,d.total||0,d.size||20,p=>{auditPage=p;load('admin')});
+   if(d.items?.length)adminAuditSnapshot(box,d.items);
   }
   $('freshness').textContent=d.as_of?'Обновлено: '+date(d.as_of):'';
  }
@@ -498,7 +528,7 @@
     adminSection==='audit'?params('audit',{page:auditPage,kind:auditKind,q:auditQuery}):adminSection;
    const d=view==='admin'?await request('admin/'+path):await request('view/'+view);
    if(seq!==generation||!token)return;
-   if(view==='admin'){const key=adminSection+':'+(selectedUser||selectedBank||selectedTicket||'');renderAdmin(d);if(key!==renderedAdminKey){if(renderedAdminKey)$('content').querySelector('.admin-section-head h2')?.focus({preventScroll:true});renderedAdminKey=key;window.scrollTo(0,0);}}
+   if(view==='admin'){const key=adminSection+':'+(selectedUser||selectedBank||selectedTicket||'');renderAdmin(d);if(key!==renderedAdminKey){content.querySelector('.admin-workspace')?.classList.add('admin-workspace-enter');if(renderedAdminKey)$('content').querySelector('.admin-section-head h2')?.focus({preventScroll:true});renderedAdminKey=key;window.scrollTo(0,0);}}
    else{render(d);const c=$('content');c.classList.remove('panel-enter');void c.offsetWidth;c.classList.add('panel-enter');}
   }catch(e){if(seq!==generation)return;if(e.message==='unauthorized'){if(!adminMode&&await recoverSession())return;end(messages.unauthorized);return;}
    if(e.message==='email_verification_required'){try{await ensureEmail();return}catch{end(messages.unauthorized);return}}

@@ -57,10 +57,10 @@
       <div class="bank-art visual" aria-hidden="true">
         <div class="mock-account">
           <div class="mock-top"><span>Личный счёт</span><span class="demo-label">ПРИМЕР</span></div>
-          <p class="mock-balance">2 480<span>,00</span> <small>VLR</small></p>
-          <div class="currencies"><b>VLR</b><span>NVA</span><span>ELN</span></div>
-          <div class="mock-row"><span class="row-icon">↗</span><div><b>Перевод по карте</b><small>Сегодня</small></div><strong>−240 VLR</strong></div>
-          <div class="mock-row"><span class="row-icon incoming">↙</span><div><b>Пополнение</b><small>Вчера</small></div><strong>+500 VLR</strong></div>
+          <p class="mock-balance">2 480<span>,00</span> <small>ед.</small></p>
+          <div class="currencies"><b>Основной</b><span>Другие счета</span></div>
+          <div class="mock-row"><span class="row-icon">↗</span><div><b>Перевод по карте</b><small>Сегодня</small></div><strong>−240,00</strong></div>
+          <div class="mock-row"><span class="row-icon incoming">↙</span><div><b>Пополнение</b><small>Вчера</small></div><strong>+500,00</strong></div>
         </div>
       </div>
     </section>
@@ -78,7 +78,7 @@
         <div class="receipt">
           <div class="mock-top"><b>velora pay.</b><span class="demo-label">ПРИМЕР</span></div>
           <span class="receipt-seller">Velora Studio</span>
-          <b class="receipt-total">240,00 <small>VLR</small></b>
+          <b class="receipt-total">240,00 <small>ед.</small></b>
           <div class="receipt-method"><span class="tile-icon">▤</span>Карта Velora<span>›</span></div>
           <div class="receipt-method fast"><span class="tile-icon">⌗</span>Velora Fast Pay<span>›</span></div>
         </div>
@@ -87,15 +87,15 @@
     <section class="world wrap" id="world" aria-labelledby="world-title">
       <div>
         <p class="kicker">03 / Виртуальная экономика</p>
-        <h2 id="world-title">Три валюты.<br>Свой рынок.</h2>
-        <p>VLR, NVA и ELN существуют только внутри Velora. Открывайте валютные счета, изучайте рынок и пробуйте развивать свою компанию.</p>
+        <h2 id="world-title">Свои валюты.<br>Свои правила.</h2>
+        <p>Центральные банки выпускают виртуальные деньги и задают правила эмиссии. Открывайте валютные счета, изучайте рынок и развивайте свою компанию.</p>
         <a class="text-link" href="/developers">Документация для разработчиков <svg class="arrow" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 12.5l9-9m-6 0h6v6"/></svg></a>
       </div>
-      <ul class="currency-list" aria-label="Валюты Velora">
-        <li><span>01</span><strong>VLR</strong><small>Внутренняя валюта</small></li>
-        <li><span>02</span><strong>NVA</strong><small>Внутренняя валюта</small></li>
-        <li><span>03</span><strong>ELN</strong><small>Внутренняя валюта</small></li>
-      </ul>
+      <div class="registry">
+        <p class="kicker">Реестр симуляции</p>
+        <!-- CURRENCY_REGISTRY -->
+        <a class="text-link" href="/api/v1/catalog">Полный реестр (JSON) <svg class="arrow" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 12.5l9-9m-6 0h6v6"/></svg></a>
+      </div>
     </section>
     <section class="faq wrap" aria-labelledby="faq-title">
       <h2 id="faq-title">Частые вопросы</h2>
