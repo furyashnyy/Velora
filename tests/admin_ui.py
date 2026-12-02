@@ -20,8 +20,17 @@ user_id = 'e724670b-614a-46a5-a6f5-610e22293644'
 ticket_id = 'ce0beb53-21ab-4102-9848-e8730a539f0f'
 user = dict(id=user_id, username='roman_north', email='roman@example.test',
             email_verified=True, suspended=True, balance_minor='380000',
-            sessions=0, mini_sessions=0, api_keys=0, created_at=now,
+            sessions=1, mini_sessions=1, api_keys=0, created_at=now, telegram='267001',
             protected=False, deleted=False)
+account_id = '8eaa7181-27bb-41ab-96b4-9bac96811b7c'
+card_id = '1cbd9189-b164-4938-9958-e798aa20271c'
+accounts = [dict(id=account_id, bank='North Bank', currency='SIM:VLR', balance_minor='380000')]
+cards = [dict(id=card_id, currency='SIM:VLR', status='active', admin_locked=False, expires_at='2029-12-01T21:15:00Z', version=0)]
+bank = dict(id='velora', name='Velora Bank', currency='SIM:VLR', kind='commercial_bank',
+            deposit_license='active', founder='officer', licenses=[dict(kind='deposit', status='active')],
+            staff=[], products=[], deposit_minor='380000', reserve_minor='950000',
+            equity_minor='570000', customers=1)
+roles = []
 ticket = dict(id=ticket_id, owner=user['username'], subject='Не пришло уведомление о переводе',
               status='open', agent=None, updated_at=now, messages=1)
 overview = dict(deposits_minor='124025350', users=267, sessions=31, accounts=459, cards=182,
@@ -68,12 +77,17 @@ def fixture(route):
         elif name == 'users':
             body = page([user] if query.get('status') in (['all'], ['suspended']) else [])
         elif name == 'users/' + user_id:
-            body = {**user, 'accounts': [], 'cards': [], 'cb_roles': []}
+            body = {**user, 'accounts': accounts, 'cards': cards, 'cb_roles': []}
+        elif name == 'users/' + user_id + '/role':
+            roles.append(req.post_data_json)
+            user['regulator'] = req.post_data_json['enabled']
+            body = {'ok': True}
         elif name == 'bank-applications':
             body = page([app] if query.get('status') in (['all'], ['under_review']) else [])
         elif name == 'banks':
-            body = page([{'id': 'velora', 'name': 'Velora', 'currency': 'SIM:VLR',
-                         'kind': 'commercial_bank', 'deposit_license': 'active'}])
+            body = page([bank])
+        elif name == 'banks/' + bank['id']:
+            body = bank
         elif name == 'support':
             body = page([ticket] if query.get('status') in (['all'], ['unassigned'], ['open']) else [])
         elif name == 'support/' + ticket_id:
@@ -136,7 +150,7 @@ with sync_playwright() as pw:
     assert calls[-1][1]['status'] == ['suspended']
     assert nav.get_by_role('button', name='Пользователи').get_attribute('aria-current') == 'page'
     snap(p, 'users-mobile')
-    p.get_by_label('Статус аккаунта').select_option('active')
+    p.get_by_role('group', name='Статус аккаунта').get_by_role('button', name='Активные').click()
     visible(p, 'Нет пользователей.')
     assert calls[-1][1] == {'page': ['0'], 'status': ['active']}
     nav.get_by_role('button', name='Обзор').click()
@@ -166,6 +180,57 @@ with sync_playwright() as pw:
     assert summary == [{'time': now, 'action': 'support', 'target_kind': 'user'}], summary
     snap(p, 'audit-mobile')
     p.get_by_role('button', name='Открыть профиль').click()
+    visible(p, 'ID аккаунта')
+    profile = p.get_by_role('tabpanel', name='Профиль')
+    p.evaluate("navigator.clipboard.writeText=async(text)=>{window.testCopied=text}")
+    for label, expected in [('ID аккаунта', user_id), ('Почта', user['email']), ('Telegram ID', user['telegram'])]:
+        profile.get_by_role('button', name='Копировать: '+label).click()
+        assert p.evaluate('window.testCopied') == expected
+    p.evaluate("() => { navigator.clipboard.writeText=async()=>{throw Error('disabled')}; }")
+    profile.get_by_role('button', name='Копировать: ID аккаунта').click()
+    fallback = profile.get_by_label('ID аккаунта для ручного копирования')
+    assert fallback.input_value() == user_id
+    assert fallback.evaluate('el => [el.selectionStart,el.selectionEnd]') == [0, len(user_id)]
+    p.evaluate("navigator.clipboard.writeText=async(text)=>{window.testCopied=text}")
+    profile.get_by_role('button', name='Копировать: ID аккаунта').click()
+    fallback.wait_for(state='hidden')
+    snap(p, 'profile-mobile')
+    p.set_viewport_size({'width': 1024, 'height': 820})
+    p.wait_for_function('el => getComputedStyle(el).gridTemplateColumns.startsWith("128px ")',
+                        arg=profile.locator('.admin-copy-row').first.element_handle())
+    snap(p, 'profile-desktop')
+    p.set_viewport_size({'width': 320, 'height': 700})
+    tabs = p.get_by_role('tablist', name='Разделы карточки')
+    tabs.get_by_role('tab', name='Профиль').focus()
+    p.keyboard.press('ArrowRight')
+    assert tabs.get_by_role('tab', name='Счета').get_attribute('aria-selected') == 'true'
+    p.get_by_role('button', name='Копировать: ID счёта').click()
+    assert p.evaluate('window.testCopied') == account_id
+    snap(p, 'accounts-mobile')
+    tabs.get_by_role('tab', name='Карты').click()
+    p.get_by_role('button', name='Копировать: ID карты').click()
+    assert p.evaluate('window.testCopied') == card_id
+    snap(p, 'cards-mobile')
+    tabs.get_by_role('tab', name='Роли').click()
+    assert p.locator('.admin-workspace details').count() == 0
+    snap(p, 'roles-mobile')
+    p.get_by_role('button', name='Регулятор · Не назначена Открыть форму').click()
+    edit = p.get_by_role('dialog', name='Регулятор · Не назначена')
+    edit.get_by_text('Назначить', exact=True).click()
+    edit.get_by_label('Причина').fill('Тест ролей')
+    snap(p, 'role-editor-mobile')
+    p.evaluate('window.confirmResult=false')
+    edit.get_by_role('button', name='Сохранить полномочие').click()
+    assert not roles
+    p.evaluate('window.confirmResult=true')
+    edit.get_by_role('button', name='Сохранить полномочие').click()
+    visible(p, 'Регулятор · Назначена')
+    assert roles[-1]['confirm'] is True and roles[-1]['enabled'] is True and roles[-1]['expected'] is False
+    assert tabs.get_by_role('tab', name='Роли').get_attribute('aria-selected') == 'true'
+    tabs.get_by_role('tab', name='Доступ').click()
+    visible(p, 'Активные доступы')
+    snap(p, 'access-mobile')
+    p.set_viewport_size({'width': 390, 'height': 844})
     p.get_by_role('button', name='Журнал этого пользователя').click()
     visible(p, 'Действие поддержки')
     assert calls[-1][1] == {'page': ['0'], 'kind': ['user'], 'q': [user_id]}
@@ -181,9 +246,18 @@ with sync_playwright() as pw:
     snap(p, 'ticket-mobile')
     nav.get_by_role('button', name='Журнал').click()
     visible(p, 'Действие поддержки')
-    p.get_by_label('Объект действия').select_option('bank')
+    p.get_by_role('group', name='Объект действия').get_by_role('button', name='Банки').click()
     visible(p, 'По этим условиям записей нет.')
     assert calls[-1][1] == {'page': ['0'], 'kind': ['bank'], 'q': ['123']}
+    nav.get_by_role('button', name='Банки').click()
+    p.get_by_role('button', name='Velora Bank', exact=False).click()
+    visible(p, 'ID банка')
+    p.get_by_role('button', name='Копировать: ID банка').click()
+    assert p.evaluate('window.testCopied') == bank['id']
+    snap(p, 'bank-profile-mobile')
+    p.get_by_role('tab', name='Лицензии').click()
+    visible(p, 'Приём депозитов · Действует')
+    snap(p, 'bank-licenses-mobile')
     nav.get_by_role('button', name='Финансы').click()
     visible(p, 'Средства на счетах по валютам')
     snap(p, 'finance-mobile')
@@ -201,4 +275,4 @@ with sync_playwright() as pw:
     p.close()
     browser.close()
 
-print('PASS: owner Mini App, dashboard shortcuts, filter/search, audit drill-down, maintenance confirmation and mobile layouts')
+print('PASS: owner Mini App tabs, ID copy/fallback, role editor and confirmation, dashboard, audit and responsive layouts')

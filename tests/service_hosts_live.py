@@ -62,6 +62,10 @@ def main():
         assert r(MERCHANT,'GET','/assets/merchant.js')[0]==200
         assert r(MERCHANT,'POST','/api/v1/transfers')[0]==404
         assert r(MERCHANT,'POST','/api/v1/network/payments/771762cb-5f8c-4365-9866-e9865436e2eb/authorize-card')[0]==404
+        status,_,terminal=r(TERMINAL,'GET','/terminal')
+        assert status==200 and b'/assets/terminal.css' in terminal and b'velora-preloader' not in terminal
+        assert r(TERMINAL,'GET','/assets/terminal.css')[0]==200
+        assert r(TERMINAL,'GET','/assets/terminal.js')[0]==200
         assert r(TERMINAL,'GET','/api/v1/device/info')[0]==401
         assert r('unknown.example.test','GET','/pay')[0]==421
         status,_,doc=r(DEV,'GET','/developers/openapi.json')

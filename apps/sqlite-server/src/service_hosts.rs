@@ -146,7 +146,7 @@ fn allowed(surface: Surface, method: &Method, path: &str) -> bool {
                 | "/api/v1/auth/browser/logout" | "/api/v1/me")
             || (path == "/api/v1/companies" && matches!(*method, Method::GET | Method::HEAD))
             || merchant_api(method, path),
-        Surface::Terminal => path == "/assets/terminal.js" || path == "/api/v1/auth/login"
+        Surface::Terminal => matches!(path, "/assets/terminal.css" | "/assets/terminal.js") || path == "/api/v1/auth/login"
             || path == "/api/v1/auth/logout" || path == "/api/v1/device/info"
             || path == "/api/v1/device/payments" || path.starts_with("/api/v1/device/payments/")
             || (path == "/api/v1/network/merchants" && matches!(*method, Method::GET | Method::HEAD))

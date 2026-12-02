@@ -69,3 +69,19 @@ pub(crate) async fn step_up(State(app):State<App>,h:HeaderMap,Json(b):Json<StepU
     deliver(&email,"security",&code).await?;
     Ok(Json(json!({"ok":true,"expires_in":600})))
 }
+
+// Deliberate opt-in: the issuing Telegram owner authorizes only their own linked
+// web identity. This is separate from verifying an email or resetting a password.
+pub(crate) fn recovery_enabled(app:&App)->bool {
+    std::env::var("VELORA_OWNER_RECOVERY").is_ok_and(|s|s.trim()=="1") && mini::launch_url(app).is_some()
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Recovery { email: String, recovery_code: String, code: Option<String> }
+pub(crate) async fn redeem_recovery(State(app):State<App>,Json(b):Json<Recovery>)->Api<Response>{
+    if !recovery_enabled(&app){return Err(ApiError(StatusCode::NOT_FOUND,"not_found"));}
+    let (token,ttl)=core::owner_recovery::redeem(&app.db,app.mfa_key.as_ref(),&b.email,&b.recovery_code,b.code.as_deref(),owner::recovery_owner).await?;
+    let mut res=Json(json!({"ok":true,"expires_in":ttl})).into_response();
+    browser::set_cookie(res.headers_mut(),browser::SESSION,&token,ttl);
+    Ok(res)
+}

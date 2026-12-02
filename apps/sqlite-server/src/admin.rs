@@ -54,7 +54,19 @@ pub(crate) async fn overview(State(app): State<App>, h: HeaderMap) -> Api<Json<V
         'version',?1,
         'as_of',strftime('%Y-%m-%dT%H:%M:%SZ','now'))")
         .bind(env!("CARGO_PKG_VERSION")).fetch_one(&app.db).await?;
-    Ok(json_text(&raw)?)
+    let mut v=json_text(&raw)?.0;
+    v["recovery_available"]=json!(email::recovery_enabled(&app) && owner::recovery_owner(id)
+        && core::owner_recovery::eligible(&app.db,id).await?);
+    Ok(Json(v))
+}
+pub(crate) async fn issue_recovery(State(app):State<App>,h:HeaderMap,Json(b):Json<UserAction>)->Api<Json<Value>>{
+    if !email::recovery_enabled(&app){return Err(ApiError(StatusCode::NOT_FOUND,"not_found"));}
+    let token=owner_token(&h)?;
+    let owner=owner_id(&app,token).await?;
+    if !owner::recovery_owner(owner){return Err(ApiError(StatusCode::FORBIDDEN,"forbidden"));}
+    if !b.confirm{return Err(bad("confirmation_required"));}
+    let code=core::owner_recovery::issue(&app.db,owner,token).await?;
+    Ok(Json(json!({"code":code,"expires_in":core::owner_recovery::TTL})))
 }
 
 #[derive(Deserialize)]
@@ -374,6 +386,7 @@ const AUDIT_EVENTS:&str="WITH events(time,seq,source,actor,kind,target_id,label,
  SELECT e.created_at,e.seq,0,e.telegram_admin_id,'user',e.user_id,u.username,e.action,json_object('sessions',e.sessions,'mini_sessions',e.mini_sessions,'api_keys',e.api_keys) FROM admin_user_events e JOIN users u ON u.id=e.user_id
  UNION ALL SELECT created_at,seq,1,telegram_admin_id,target_kind,target_id,target_label,action,fields FROM admin_edit_events
  UNION ALL SELECT created_at,seq,2,telegram_admin_id,target_kind,target_id,target_label,action,fields FROM admin_operations
+ UNION ALL SELECT e.created_at,e.seq,3,e.owner_id,'user',e.user_id,u.username,e.action,'{}' FROM owner_recovery_events e JOIN users u ON u.id=e.user_id
 )";
 const AUDIT_FILTER:&str="(?1='all' OR kind=?1) AND (?2='' OR instr(lower(label),lower(?2))>0 OR target_id=?2 OR CAST(actor AS TEXT)=?2)";
 const AUDIT_PAYLOAD:&str="json_object('actor',actor,'username',label,'user_id',CASE WHEN source=0 THEN target_id END,'target_kind',kind,'target_id',target_id,'action',action,'fields',json(fields),'created_at',strftime('%Y-%m-%dT%H:%M:%SZ',time,'unixepoch'),'source',source,'seq',seq,'sessions',CASE WHEN source=0 THEN json_extract(fields,'$.sessions') END,'mini_sessions',CASE WHEN source=0 THEN json_extract(fields,'$.mini_sessions') END,'api_keys',CASE WHEN source=0 THEN json_extract(fields,'$.api_keys') END)";

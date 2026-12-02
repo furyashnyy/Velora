@@ -217,15 +217,23 @@ function authApplyLang(){
 }
 function authError(text){msg('auth-error',text||'',!!text)}
 let authWorking=false,registerPassword='',verifyResendAt=0,resetResendAt=0;
+let ownerRecoveryCode='';
+Object.assign(AUTH_I18N.en,{owner_recovery_open:'Use recovery code',owner_recovery_title:'Recovery sign-in',owner_recovery_help:'Use the one-time code from the Telegram admin overview.',owner_recovery_code:'Recovery code',owner_recovery_invalid:'The recovery code is invalid or has expired.'});
+Object.assign(AUTH_I18N.ru,{owner_recovery_open:'Войти с резервным кодом',owner_recovery_title:'Резервный вход',owner_recovery_help:'Введи одноразовый код из раздела «Обзор» админ-панели в Telegram.',owner_recovery_code:'Резервный код',owner_recovery_invalid:'Резервный код неверен или уже истёк.'});
+
 Object.assign(AUTH_I18N.en,{resend:'Resend code',sent_again:'A new code has been requested.'});
 Object.assign(AUTH_I18N.ru,{resend:'Отправить код повторно',sent_again:'Запрошен новый код.'});
-function clearAuthSecrets(){registerPassword='';authPassword='';verifyResendAt=0;resetResendAt=0;for(const id of ['password','login-password','login-mfa','email-code','reset-code','reset-password'])$(id).value='';}
+function clearAuthSecrets(){ownerRecoveryCode='';registerPassword='';authPassword='';verifyResendAt=0;resetResendAt=0;for(const id of ['password','login-password','login-mfa','owner-recovery-code','email-code','reset-code','reset-password'])$(id).value='';}
 function syncResend(){for(const [id,deadline] of [['verify-resend',verifyResendAt],['reset-resend',resetResendAt]]){const btn=$(id),left=Math.max(0,Math.ceil((deadline-Date.now())/1000));btn.disabled=authWorking||left>0||(id==='verify-resend'&&!registerPassword);const label=authT('resend')+(left?' · '+left+' s':'');if(btn.textContent!==label)btn.textContent=label;}}
 setInterval(()=>{if(!$('auth').hidden&&['verify','reset'].includes(authScreen))syncResend();},1000);
 function syncAuthControls(){syncResend();const screen=document.querySelector('#auth .rev-screen.is-active');if(!screen)return;const b=screen.querySelector('[data-auth-action="register-email"],[data-auth-action="login-email"]');if(b){const value=screen.querySelector('input[type=email]').value.trim();b.disabled=authWorking||!(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value));}}
 function authBusy(v){authWorking=v;document.querySelectorAll('#auth button:not(#auth-lang)').forEach(b=>b.disabled=v);syncAuthControls();}
-const AUTH_ORDER={welcome:0,login:1,'login-password':2,mfa:3,forgot:1,reset:2,'reset-password':3,register:1,'register-password':2,verify:3};
+const AUTH_ORDER={welcome:0,login:1,'login-password':2,'owner-recovery':2,mfa:3,forgot:1,reset:2,'reset-password':3,register:1,'register-password':2,verify:3};
 function authOpen(screen){
+  if(screen==='login-password'&&authScreen==='mfa'&&ownerRecoveryCode)screen='owner-recovery';
+  if(screen==='owner-recovery'&&$('owner-recovery-tab').hidden)screen='login-password';
+  if(screen!=='mfa'){ownerRecoveryCode='';$('owner-recovery-code').value='';}
+
   if(screen!=='verify'){registerPassword='';verifyResendAt=0;$('email-code').value='';}
   if(!['reset','reset-password'].includes(screen))resetResendAt=0;
   if(screen==='welcome')clearAuthSecrets();
@@ -392,10 +400,21 @@ $('auth-form').onsubmit=async e=>{
       const d=await api('/auth/email/login','POST',{email:authEmail,password:p});
       await authEnter(d);return;
     }
+    if(screen==='owner-recovery'){
+      const input=$('owner-recovery-code'),recovery=input.value.trim();input.value='';
+      if($('owner-recovery-tab').hidden||!/^v-[a-f0-9]{24}$/i.test(recovery)){authError(authT('owner_recovery_invalid'));return;}
+      oidcPending=false;ownerRecoveryCode=recovery;authBusy(true);
+      await api('/auth/browser/recovery','POST',{email:authEmail,recovery_code:recovery});
+      await authEnter({token:'cookie'});return;
+    }
     if(screen==='mfa'){
       const code=$('login-mfa').value.trim();
       if(!code){authError(authT('code_invalid'));return;}
       authBusy(true);if(oidcPending){await finishOidc(code);return;}
+      if(ownerRecoveryCode){
+        await api('/auth/browser/recovery','POST',{email:authEmail,recovery_code:ownerRecoveryCode,code});
+        await authEnter({token:'cookie'});return;
+      }
       const d=await api('/auth/email/login','POST',{email:authEmail,password:authPassword,code});
       await authEnter(d);return;
     }
@@ -419,6 +438,9 @@ $('auth-form').onsubmit=async e=>{
   }catch(err0){
     if(err0.message==='mfa_required'){authOpen('mfa');authError(errors.mfa_required);}
     else if(err0.message==='mfa_invalid'){authOpen('mfa');authError(errors.mfa_invalid);}
+    else if((screen==='owner-recovery'||(screen==='mfa'&&ownerRecoveryCode))&&['unauthorized','not_found'].includes(err0.message)){
+      authOpen('owner-recovery');authError(authT('owner_recovery_invalid'));
+    }
     else if(err0.message==='email_unavailable'){authOpen('register');authError(authT('email_taken'));}
     else if(err0.message==='rate_limited'){authError(authT('rate'));}
     else if(screen==='verify'&&['invalid_action','unauthorized','password_incorrect'].includes(err0.message)){authError(authT('code_invalid'));}

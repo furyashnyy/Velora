@@ -8,8 +8,8 @@
     },
     {
       "path": ".env.example",
-      "bytes": 19413,
-      "sha256": "dc8447cd9b1f25a206b91605e4577e04024aeb88c0b50a95e710c00103379ebe"
+      "bytes": 19779,
+      "sha256": "12ac85fa1e9680e18e8599a04aacb7cd3f997fca3dcbd799e04cb94b663c7c05"
     },
     {
       "path": ".gitattributes",
@@ -288,8 +288,8 @@
     },
     {
       "path": "apps/sqlite-server/src/admin.rs",
-      "bytes": 40908,
-      "sha256": "5f49c85a7d6e75f241bacf72025a9ec2fa17f762f9b75afe973edd8407082886"
+      "bytes": 41828,
+      "sha256": "cc82d6b47d2fa139e10734369e96449517e739830249ef9a893efbfdff9d0459"
     },
     {
       "path": "apps/sqlite-server/src/admin_operations.rs",
@@ -328,8 +328,8 @@
     },
     {
       "path": "apps/sqlite-server/src/email.rs",
-      "bytes": 2982,
-      "sha256": "166d071c5fa82ecc870de1e8ae640a1989c9425e80c7410a2cb20fce5f3e6ae9"
+      "bytes": 3949,
+      "sha256": "b2d693228b676c914dee44fb37f8d21d18a75a4380885193bec693e4c1ba5334"
     },
     {
       "path": "apps/sqlite-server/src/engagement.rs",
@@ -363,8 +363,8 @@
     },
     {
       "path": "apps/sqlite-server/src/main.rs",
-      "bytes": 38196,
-      "sha256": "6a46cf4c20287c937ed13a03c2050f696bb3e973dec5fd695e08721616d31fdd"
+      "bytes": 38662,
+      "sha256": "de4377a362134917c86fa3f71f77494629810e833c5af18e2855e38ff3522630"
     },
     {
       "path": "apps/sqlite-server/src/maintenance.rs",
@@ -403,8 +403,8 @@
     },
     {
       "path": "apps/sqlite-server/src/owner.rs",
-      "bytes": 15941,
-      "sha256": "41845e0f4e2c7637e2a612a8b146f11c60dc88fb6070586e3c12c94be6bfa206"
+      "bytes": 16066,
+      "sha256": "8eac623b087012d5ab631e2299d6de1b090c9d79b591c10fc8115d5e75ae31bf"
     },
     {
       "path": "apps/sqlite-server/src/pay_checkout.rs",
@@ -443,8 +443,8 @@
     },
     {
       "path": "apps/sqlite-server/src/service_hosts.rs",
-      "bytes": 10479,
-      "sha256": "568d529fcffb732c387aa8a3c0af4d18071e822a944dd764d6c1811f4b17d922"
+      "bytes": 10512,
+      "sha256": "fdcdcaabe150e530aed8ec3a2a04aff74733cc2cb2bfb408bd41f694870735b4"
     },
     {
       "path": "apps/sqlite-server/src/support.rs",
@@ -503,18 +503,18 @@
     },
     {
       "path": "apps/web/bank.html",
-      "bytes": 129543,
-      "sha256": "95a4d446ab2ec29568ea980c289f1c1a3b5cd0931215a8c35162ee86650ed1ea"
+      "bytes": 130623,
+      "sha256": "b15c0bd49b62567bbe486f078ddb71bb9e6454c133a949de72337358cfe1dd81"
     },
     {
       "path": "apps/web/bank.js",
-      "bytes": 75470,
-      "sha256": "3414b9d8341eb57bd2cfa19235113ae1f00d2015a511ebe4315dae369ad6cd2c"
+      "bytes": 77412,
+      "sha256": "e33028537e6a7ee35ef73fbe4ca7f4968b00ba82fee8fece31ae1cd97bde23ab"
     },
     {
       "path": "apps/web/developers.html",
-      "bytes": 10618,
-      "sha256": "6857ba9bf902429e9f009c70836aac8fcc8b8106366e9e0705a5c8ba3369905b"
+      "bytes": 10263,
+      "sha256": "5e5f012710637913a2e5518f2eae0ef75a4b133a59f479e7c212c2dad5092145"
     },
     {
       "path": "apps/web/economy.js",
@@ -588,8 +588,8 @@
     },
     {
       "path": "apps/web/mini.css",
-      "bytes": 35196,
-      "sha256": "2908f71a5b2fccb5445af4937c18da0070cf3d59226adc7200da1649ab5661f9"
+      "bytes": 41219,
+      "sha256": "8efbeb77c8965cbbd626009b34582295230d32274eae81c60b8acf15c22337eb"
     },
     {
       "path": "apps/web/mini.html",
@@ -598,8 +598,8 @@
     },
     {
       "path": "apps/web/mini.js",
-      "bytes": 85971,
-      "sha256": "055e5583083c9fa805eba9edcf916bb06e5e898b46db2cc502b6a6174c1501c6"
+      "bytes": 93974,
+      "sha256": "f37942b4ac9c72bd18b6be87d22d34ffe2d07c376c8db7eba0a78e820287efa3"
     },
     {
       "path": "apps/web/monetary.js",
@@ -677,14 +677,19 @@
       "sha256": "abbb63a924dd3315ea31fda25964834541cde35ee6792789cdddcf3ec325e793"
     },
     {
+      "path": "apps/web/terminal.css",
+      "bytes": 7980,
+      "sha256": "f1a46ae71d3b9d0001d5ab439a3d1b42a4ce898e27654da54b562da8cf8992f2"
+    },
+    {
       "path": "apps/web/terminal.html",
-      "bytes": 6087,
-      "sha256": "8f3326f4988b0765b140a0dea5ce6af4a8bd1064ec0b1b72bb4aebd12d5d8821"
+      "bytes": 9032,
+      "sha256": "784dbd9bab4de7ed54f087e2c5866b52eb879e8bbee65cb167f3d5cb5486fcb8"
     },
     {
       "path": "apps/web/terminal.js",
-      "bytes": 11704,
-      "sha256": "89764fb009c56a6b2e22e396de395e123d3ba4080d33ee22278b8917e1dccd5f"
+      "bytes": 11443,
+      "sha256": "c6606ed4e4c8197fdea52aab8e61226d293b491c0c281b4f2b2c0ec0f1869840"
     },
     {
       "path": "apps/web/velora-mark.svg",
@@ -708,8 +713,8 @@
     },
     {
       "path": "compose.yaml",
-      "bytes": 2487,
-      "sha256": "f62df29a12bfc31e55a7e9cc7fedc927e13afaab3fecfa9f6013dc3b62cbd621"
+      "bytes": 2544,
+      "sha256": "5a845c9dbb78c55ddb7ce55303bce2bd74b7ef3656e20416afb493781c6161ea"
     },
     {
       "path": "crates/money/Cargo.toml",
@@ -748,8 +753,8 @@
     },
     {
       "path": "docs/COOLIFY.md",
-      "bytes": 11817,
-      "sha256": "10762cf97787acb4c74be4f348e86e21d5af8fdf84c82727fb1a16d284edc9ad"
+      "bytes": 13249,
+      "sha256": "65c6a54a912d9552089ea03339e84756a6ddbd25c2d8e3930919ac2f1d7ee656"
     },
     {
       "path": "docs/CURRENCY-REGISTRY.md",
@@ -1447,6 +1452,11 @@
       "sha256": "3552a027324088cd226453656eda9be934d335cceb466ffca17d31466ee54a77"
     },
     {
+      "path": "experiments/sqlite-core/migrations/0036_owner_recovery.sql",
+      "bytes": 938,
+      "sha256": "c88be99371e910c52a18893d790367cf3e78c494bb5f4f912ca3fbc482dd1564"
+    },
+    {
       "path": "experiments/sqlite-core/queries/account_deletion_status.sql",
       "bytes": 552,
       "sha256": "1d51ea6e7c35ca335baeed23245e913a550c47a685a36789619991716eb36808"
@@ -1773,8 +1783,8 @@
     },
     {
       "path": "experiments/sqlite-core/src/auth.rs",
-      "bytes": 19611,
-      "sha256": "5a05701419904267cc0ceb4e5535179186989d70c33644b906d7006166c2247e"
+      "bytes": 23202,
+      "sha256": "a75a4d4faab2bee2499111cf1697690bb2de7fbc217c33e36d7b7a7865fe3f62"
     },
     {
       "path": "experiments/sqlite-core/src/business.rs",
@@ -1818,8 +1828,8 @@
     },
     {
       "path": "experiments/sqlite-core/src/lib.rs",
-      "bytes": 9978,
-      "sha256": "a2aa73d169312a2dad2bd1b9ef6c3421cd621fbe25028f813280aaff51fd811b"
+      "bytes": 10002,
+      "sha256": "4f7b61310f48715f15516bda247fe3dded95cd72caf6e5506a3dacb5851d56f3"
     },
     {
       "path": "experiments/sqlite-core/src/maintenance.rs",
@@ -1830,6 +1840,11 @@
       "path": "experiments/sqlite-core/src/network.rs",
       "bytes": 12720,
       "sha256": "b1984a698d1f9d009fdd7191693966d0d47921ca189ac2f19835200baee5a56d"
+    },
+    {
+      "path": "experiments/sqlite-core/src/owner_recovery.rs",
+      "bytes": 5028,
+      "sha256": "fd00b7a52b525e26b4ebef07c1e21a250ee507833e97caae05d1add1b9b3c7d9"
     },
     {
       "path": "experiments/sqlite-core/src/personal.rs",
@@ -2208,8 +2223,8 @@
     },
     {
       "path": "tests/admin_ui.py",
-      "bytes": 11465,
-      "sha256": "ee049156fa03fc7c1c5f422c4123f0973f84706cace3994c5128b19486ceddd8"
+      "bytes": 16211,
+      "sha256": "64b0ebb09f05360899d86dde9982a935e9efe148c971fd84526bbc36e598df94"
     },
     {
       "path": "tests/atm_security_smoke.py",
@@ -2282,14 +2297,19 @@
       "sha256": "ce4bc3b26abf52d653ec5a03ab10b3bde8e45544809eed6933743ae9557780bd"
     },
     {
+      "path": "tests/developers_ui.py",
+      "bytes": 5470,
+      "sha256": "f87cf307ea41acd89f49bade57a325951d37cfbda0a5548bcf356472c0591387"
+    },
+    {
       "path": "tests/devices_smoke.py",
       "bytes": 3636,
       "sha256": "1a4056c81c37ee1792ec026ad1656f6ae7cc8fd46603246a461b38c135a50e99"
     },
     {
       "path": "tests/devices_ui.py",
-      "bytes": 7589,
-      "sha256": "5374ffb4da4cf614acdf3269dec3deaf35900bffbcb4898a6d983817f4080a57"
+      "bytes": 8976,
+      "sha256": "19133c11d9839d25ee96c321c98a5830b8eb75d2529eb02d7242fb9b0c23c394"
     },
     {
       "path": "tests/docker_entrypoint_test.py",
@@ -2502,6 +2522,11 @@
       "sha256": "a42985005a5bdf061b8aa4c9abdd3a9073d30549a44214bb57003a8910cf2bc7"
     },
     {
+      "path": "tests/owner_recovery_ui.py",
+      "bytes": 6298,
+      "sha256": "5a640adf177f4bf3b5305cd43fde14670f8375506ffa71e9d1bf67907d4d7568"
+    },
+    {
       "path": "tests/panel_tools_test.py",
       "bytes": 6508,
       "sha256": "9f08bc9381d495ccc6be6b8962e390c1ba702fcf9f3cba10690aba2ce1170f8d"
@@ -2563,8 +2588,8 @@
     },
     {
       "path": "tests/service_hosts_live.py",
-      "bytes": 3406,
-      "sha256": "902bdcb9a4259f38c2dfaa80d7fbac711a691dcb3c75f4fd7d3d198a464c176f"
+      "bytes": 3696,
+      "sha256": "7cbcac0ef84958901d1ba681835d729cc3efe106dd3291ec693967f1ad68e3dc"
     },
     {
       "path": "tests/service_hosts_test.py",
