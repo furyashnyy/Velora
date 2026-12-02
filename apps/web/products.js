@@ -12,19 +12,12 @@ function resetProducts(){productSeq++;movementSeq++;cardSeq++;bankQuote=null;pro
 async function loadProductView(view){if(!token)return;if(view==='cards')await loadCards();if(view==='card-new')initCardNew();if(view==='card-detail')await loadCardDetail();if(view==='bank-applications')await loadBanks();if(view==='business'&&$('move-company').value)await loadMovements();}
 async function mutate(path,body,button,message,withKey=true){if(busy)return false;const e=epoch;let key;const fingerprint=JSON.stringify([path,body]);if(withKey){if(productPending[message]&&productPending[message].fingerprint!==fingerprint){msg(message,'Есть операция с неизвестным результатом. Повторите исходный запрос или проверьте историю после нового входа.',true);return false;}if(!crypto?.randomUUID){msg(message,'Нужен HTTPS или localhost.',true);return false;}productPending[message]??={fingerprint,key:crypto.randomUUID()};key=productPending[message].key;}
  busy=true;button.disabled=true;try{await api(path,'POST',body,key);if(e!==epoch)return false;delete productPending[message];msg(message,'Операция выполнена.');return true;}catch(error){if(e!==epoch)return false;if(error.message==='unauthorized'){reset();msg('auth-error','Сессия истекла. Проверьте историю после входа.',true);return false;}if(!['network_error','database_error','rate_limited','busy'].includes(error.message))delete productPending[message];msg(message,err(error),true);return false;}finally{if(e===epoch){busy=false;button.disabled=false;}}}
-function fictiPan17(seed){
-  const s=String(seed||'velora-sim'),d=[];let h=2166136261;
-  for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}
-  for(let i=0;i<16;i++){h^=i+1;h=Math.imul(h,16777619);d.push((h>>>0)%10);}
-  let luhnSum=0;
-  for(let i=0;i<16;i++){let v=d[i];if(i%2===1){v*=2;if(v>9)v-=9;}luhnSum+=v;}
-  const L=(10-(luhnSum%10))%10,C=(L+5)%10;
-  d.push(C);
-  const raw=d.join(''),grouped=raw.slice(0,5)+' '+raw.slice(5,9)+' '+raw.slice(9,13)+' '+raw.slice(13,17);
-  const masked=raw.slice(0,5)+' •••• •••• '+raw.slice(13,17);
-  const sum17=d.reduce((a,b)=>a+b,0);
-  const cvv=String((sum17*3+7)%100000).padStart(5,'0');
-  return {raw,grouped,masked,cvv};
+function cardNumber(c){
+  const raw=/^0[0-9]{16}$/.test(c.number||'')?c.number:'';
+  const last=raw.slice(-4)||c.last_four||'••••';
+  const masked='••••• •••• •••• '+last;
+  const grouped=raw?raw.slice(0,5)+' '+raw.slice(5,9)+' '+raw.slice(9,13)+' '+last:masked;
+  return {raw,grouped,masked,last};
 }
 function cardExpiry(iso){const dt=new Date(iso);if(Number.isNaN(dt.getTime()))return '—';return String(dt.getUTCMonth()+1).padStart(2,'0')+'/'+String(dt.getUTCFullYear()).slice(-2);}
 function cardNetwork(id){return CARD_NETWORKS[id]||CARD_NETWORKS.velora;}
@@ -70,7 +63,7 @@ function populateCardFront(v,c,preview=false){
   v.classList.add('card-realistic');
   const top=element('div',undefined,'card-front-top');
   top.append(element('b','velora.'),element('span',preview?'VIRTUAL':cardStatus(c),'card-status-pill'));
-  const pan=preview?'••••• •••• •••• ••••':fictiPan17(c.identifier||c.id).masked;
+  const pan=preview?'••••• •••• •••• ••••':cardNumber(c).masked;
   const bottom=element('div',undefined,'card-front-bottom'),info=element('div',undefined,'card-front-id');
   const holder=element('code',holderName(),'card-holder');holder.dataset.cardHolder='';holder.title=holderName();
   info.append(holder,element('small',cardNetwork(c.network).label+' · '+cardCurrency(c)));
@@ -82,7 +75,7 @@ function populateCardFront(v,c,preview=false){
 }
 function flipCard(c){
   const theme=['azure','midnight','lilac'].includes(c.design)?c.design:'azure';
-  const pan=fictiPan17(c.identifier||c.id),exp=cardExpiry(c.expires_at);
+  const pan=cardNumber(c),exp=cardExpiry(c.expires_at);
   const wrap=element('div',undefined,'card-flip-wrap'),inner=element('div',undefined,'card-flip-inner');
   inner.tabIndex=0;inner.setAttribute('role','button');inner.setAttribute('aria-expanded','false');
   inner.setAttribute('aria-label','Открыть данные карты');
@@ -92,8 +85,8 @@ function flipCard(c){
   const bHead=element('div',undefined,'card-back-head');
   bHead.append(element('small','FictiPAN-17 · НЕ НАСТОЯЩАЯ КАРТА'));
   const grid=element('div',undefined,'card-copy-grid');
-  grid.append(copyRow('Срок',exp,exp),copyRow('CVV (5)',pan.cvv,pan.cvv));
-  back.append(bHead,copyRow('Номер карты',pan.grouped,pan.raw),grid);
+  grid.append(copyRow('Срок',exp,exp));
+  back.append(bHead,pan.raw?copyRow('Номер карты',pan.grouped,pan.raw):element('code',pan.masked),grid);
   const setOpen=open=>{
     wrap.classList.toggle('is-flipped',open);inner.setAttribute('aria-expanded',String(open));
     if(!open&&back.contains(document.activeElement))inner.focus();
@@ -123,15 +116,30 @@ function syncCardCurrency(){
   sel.replaceChildren();
   for(const [value,label] of net.currencies){const o=element('option',label);o.value=value;sel.append(o);}
   if([...sel.options].some(o=>o.value===old))sel.value=old;
-  $('card-network-note').textContent=net.note;
+  syncIssueBanks();
   previewCard();
+}
+function syncIssueBanks(){
+  const sel=$('card-bank'),old=sel.value,currency=$('card-currency').value,network=$('card-network').value;
+  const choices=transferAccounts.filter(a=>a.currency===currency&&(network==='velora'||a.bank==='velora'));
+  sel.replaceChildren(...choices.map(a=>new Option(transferBankName(a),a.bank)));
+  if(choices.some(a=>a.bank===old))sel.value=old;
+  $('issue-card').disabled=!choices.length;
+  syncMultiCurrencyOption();
+  $('card-network-note').textContent=cardNetwork(network).note+(choices.length?'':' Сначала откройте счёт в этой валюте.');
+}
+function syncMultiCurrencyOption(){
+  const allowed=$('card-bank').value==='velora'&&$('card-network').value==='velora'&&$('card-currency').value==='SIM:VLR';
+  $('card-multicurrency-option').hidden=!allowed;$('card-multicurrency').disabled=!allowed;
+  if(!allowed)$('card-multicurrency').checked=false;
 }
 function initCardNew(){
   if(!$('card-network').dataset.ready){
     $('card-network').dataset.ready='1';
     $('card-network').onchange=syncCardCurrency;
+    $('card-bank').onchange=syncMultiCurrencyOption;
     $('card-design').onchange=previewCard;
-    $('card-currency').onchange=previewCard;
+    $('card-currency').onchange=()=>{syncIssueBanks();previewCard();};
   }
   syncCardCurrency();
 }
@@ -178,7 +186,7 @@ async function loadCards(){
       list.append(empty);
     }else{
       for(const c of cardsCache){
-        const b=element('button',undefined,'card-tile');b.type='button';b.setAttribute('aria-label','Открыть карту ···· '+fictiPan17(c.identifier||c.id).raw.slice(-4));
+        const b=element('button',undefined,'card-tile');b.type='button';b.setAttribute('aria-label','Открыть карту ···· '+cardNumber(c).last);
         b.append(cardVisual(c));
         b.onclick=()=>openCard(c.id);
         list.append(b);
@@ -203,17 +211,17 @@ async function loadCardDetail(){
   try{
     const r=await api('/cards/'+activeCardId);if(e!==epoch||s!==cardSeq)return;
     const c=r.card;
-    $('card-detail-title').textContent='Карта ···· '+fictiPan17(c.identifier||c.id).raw.slice(-4);
+    $('card-detail-title').textContent='Карта ···· '+cardNumber(c).last;
     $('card-detail-card').replaceChildren(flipCard(c));
     reveal.disabled=false;reveal.onclick=()=>{const inner=$('card-detail-card').querySelector('.card-flip-inner');if(inner)inner.click();};
     const meta=$('card-detail-meta');
-    for(const [label,value] of [['Платёжная система',cardNetwork(c.network).label],['Валюта',cardCurrency(c)+' · '+cardNetwork(c.network).label],['Статус',cardStatus(c)],['Счёт карты',c.account_id],['Действует до',new Date(c.expires_at).toLocaleDateString(window.VeloraI18n?window.VeloraI18n.locale():'ru-RU')]]){
+    for(const [label,value] of [['Платёжная система',cardNetwork(c.network).label],['Валюта',c.multicurrency?'Мультивалютное зачисление':cardCurrency(c)+' · '+cardNetwork(c.network).label],['Статус',cardStatus(c)],['Банк счёта',c.bank_name||c.bank],['Действует до',new Date(c.expires_at).toLocaleDateString(window.VeloraI18n?window.VeloraI18n.locale():'ru-RU')]]){
       const row=element('div',undefined,'card-meta-row');row.append(element('span',label),element('strong',value));meta.append(row);
     }
     const idRow=element('div',undefined,'card-meta-row card-meta-wide');idRow.append(element('span','ID карты'),element('code',c.identifier));
     const copyId=cardCopyButton('ID карты',c.identifier);idRow.append(copyId);meta.append(idRow);
     const acts=$('card-detail-actions');
-    const transfer=action('Перевести',()=>show('payments'));acts.append(styleCardAction(transfer,'transfer'));
+    const transfer=action('Перевести',()=>{if(!pending)chooseTransferSource(c.account_id);show('payments');});acts.append(styleCardAction(transfer,'transfer'));
     if(c.status!=='closed'){
       const toggle=action(c.status==='active'?'Заморозить':'Разморозить',async()=>{if(await mutate('/cards/'+c.id+'/status',{status:c.status==='active'?'frozen':'active',version:c.version},toggle,'card-detail-message',false)){await loadCardDetail();await loadCards();}});
       acts.append(styleCardAction(toggle,c.status==='active'?'freeze':'unfreeze'));
@@ -237,7 +245,7 @@ if($('card-new-cancel'))$('card-new-cancel').onclick=()=>show('cards');
 if($('card-detail-back'))$('card-detail-back').onclick=()=>show('cards');
 if($('card-form'))$('card-form').onsubmit=async e=>{
   e.preventDefault();
-  const body={design:$('card-design').value,network:$('card-network').value,currency:$('card-currency').value};
+  const body={design:$('card-design').value,network:$('card-network').value,currency:$('card-currency').value,bank:$('card-bank').value,multicurrency:$('card-multicurrency').checked};
   if(await mutate('/cards',body,$('issue-card'),'card-new-message')){msg('card-message','Карта выпущена.');show('cards');await loadCards();}
 };
 function syncCompanies(items){productCompanies=items;const sel=$('move-company'),old=sel.value;sel.replaceChildren();for(const c of items){const o=element('option',c.name+' · '+money(c.balance_minor)+' VLR');o.value=c.id;sel.append(o);}if(items.some(c=>c.id===old))sel.value=old;$('company-move-form').hidden=!items.length;if(!items.length)$('company-movements').replaceChildren();else if(!$('company-move-form').closest('section').hidden)loadMovements();}

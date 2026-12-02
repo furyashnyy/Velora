@@ -6,7 +6,7 @@ use std::time::Duration;
 use uuid::Uuid;
 
 #[derive(Clone)]
-struct TransferDraft { source:Uuid, recipient:Uuid, amount:String, key:Uuid, attempted:bool }
+struct TransferDraft { options:Vec<Uuid>, selected:Option<Uuid>, key:Uuid, attempted:bool }
 struct Bank { origin:Option<Url>, client:Client, session:Mutex<Option<String>>, draft:Mutex<Option<TransferDraft>> }
 impl Bank {
     async fn request(&self,route:&str,token:Option<&str>,body:Option<Value>)->Result<Value,String>{
@@ -116,30 +116,32 @@ async fn prepare_transfer(bank:State<'_,Bank>,source:String,recipient:String,amo
     let mut session=bank.session.lock().await;let t=session.as_deref().ok_or("unauthorized")?;
     let mut draft=bank.draft.lock().await;
     if draft.is_some(){return Err("draft_exists".into());}
-    let src=Uuid::parse_str(&source).map_err(|_|"invalid_account")?;let dst=Uuid::parse_str(&recipient).map_err(|_|"invalid_account")?;
-    if src==dst{return Err("same_account".into());}
+    let src=Uuid::parse_str(&source).map_err(|_|"invalid_account")?;
+    let number: String=recipient.chars().filter(|c|!matches!(c,' '|'-')).collect();
+    if number.len()!=17||!number.starts_with('0')||!number.bytes().all(|b|b.is_ascii_digit()){return Err("recipient_unavailable".into());}
     let amount=canonical_amount(&amount_minor).ok_or("invalid_amount")?;
-    let result=async {
-        let me=bank.request("/api/v1/me",Some(t),None).await?;
-        if !me["accounts"].as_array().is_some_and(|xs|xs.iter().any(|a|a["id"].as_str()==Some(source.as_str())&&a["bank"]=="velora"&&a["currency"]=="SIM:VLR")){return Err("account_not_found".to_owned());}
-        let r=bank.request(&format!("/api/v1/planning/recipient/{dst}"),Some(t),None).await?;
-        if r["account_id"].as_str()!=Some(dst.to_string().as_str())||r["currency"]!="SIM:VLR"||r["bank"]!="velora"{return Err("recipient_unavailable".into());}
-        Ok::<Value,String>(r)
-    }.await;
+    let result=bank.request("/api/v1/transfers/quote",Some(t),Some(json!({"from_id":src.to_string(),"card_number":number,"amount_minor":amount}))).await;
     let r=match result{Ok(r)=>r,Err(e)=>{if e=="unauthorized"{*session=None;}return Err(e);}};
-    *draft=Some(TransferDraft{source:src,recipient:dst,amount:amount.clone(),key:Uuid::new_v4(),attempted:false});
-    Ok(json!({"source":src.to_string(),"recipient":dst.to_string(),"amount_minor":amount,"label":r["label"],"currency":"SIM:VLR"}))
+    let options=r["options"].as_array().ok_or("recipient_unavailable")?.iter()
+        .map(|x|x["quote_id"].as_str().and_then(|id|Uuid::parse_str(id).ok()).ok_or("recipient_unavailable"))
+        .collect::<Result<Vec<_>,_>>()?;
+    if options.is_empty(){return Err("recipient_unavailable".into());}
+    *draft=Some(TransferDraft{options,selected:None,key:Uuid::new_v4(),attempted:false});
+    Ok(r)
 }
 #[tauri::command]
-async fn confirm_transfer(bank:State<'_,Bank>)->Result<Value,String>{
+async fn confirm_transfer(bank:State<'_,Bank>,quote_id:String)->Result<Value,String>{
+    let choice=Uuid::parse_str(&quote_id).map_err(|_|"recipient_unavailable")?;
     let mut session=bank.session.lock().await;let t=session.as_deref().ok_or("unauthorized")?;
-    let mut draft=bank.draft.lock().await;let d=draft.as_mut().ok_or("draft_missing")?;let prior_attempt=d.attempted;d.attempted=true;
-    let result=bank.request_key("/api/v1/transfers",Some(t),Some(json!({"from_id":d.source.to_string(),"to_id":d.recipient.to_string(),"amount_minor":d.amount})),Some(d.key)).await;
+    let mut draft=bank.draft.lock().await;let d=draft.as_mut().ok_or("draft_missing")?;
+    if !d.options.contains(&choice)|| (d.attempted&&d.selected!=Some(choice)){return Err("recipient_unavailable".into());}
+    let prior_attempt=d.attempted;d.selected=Some(choice);d.attempted=true;
+    let result=bank.request_key("/api/v1/transfers",Some(t),Some(json!({"quote_id":choice.to_string()})),Some(d.key)).await;
     match result {
       Ok(v) if v["status"]=="settled"&&v["id"].as_str().is_some_and(|s|Uuid::parse_str(s).is_ok())=>{*draft=None;Ok(v)},
       Ok(_)=>Err("transfer_result_unknown".into()),
       Err(e)=>{if e=="unauthorized"{*session=None;} // Retain attempted draft until a confirmed result or explicit logout.
-        if !prior_attempt && matches!(e.as_str(),"insufficient_funds"|"recipient_unavailable"|"account_not_found"|"license_unavailable"|"invalid_amount"|"same_account"){if let Some(d)=draft.as_mut(){d.attempted=false;}} Err(e)}
+        if !prior_attempt && matches!(e.as_str(),"insufficient_funds"|"insufficient_bank_reserves"|"recipient_unavailable"|"account_not_found"|"license_unavailable"|"invalid_amount"|"same_account"){if let Some(d)=draft.as_mut(){d.attempted=false;}} Err(e)}
     }
 }
 #[tauri::command]

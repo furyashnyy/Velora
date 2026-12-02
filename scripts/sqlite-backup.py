@@ -13,7 +13,18 @@ def verify(db):
         if db.execute("SELECT id FROM bank_reserve_report WHERE reserve_minor<0 OR cb_liability_minor<0 OR reserve_minor<>cb_liability_minor LIMIT 1").fetchone():raise ValueError('reserve reconciliation failed')
         if db.execute("SELECT id FROM journal GROUP BY id HAVING count(*)<>1 LIMIT 1").fetchone():raise ValueError('duplicate journal id')
         if db.execute("SELECT n.journal_id FROM personal_posting_notes n WHERE NOT EXISTS(SELECT 1 FROM owned_postings p WHERE p.user_id=n.user_id AND p.journal_id=n.journal_id AND p.account_id=n.account_id) LIMIT 1").fetchone():raise ValueError('orphan posting note')
-        if db.execute("SELECT s.id FROM settlement_batches s LEFT JOIN rtgs_transfers t ON t.id=s.id WHERE s.event_type='rtgs' AND t.id IS NULL LIMIT 1").fetchone():raise ValueError('orphan RTGS settlement')
+        card_table=db.execute("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='card_transfer_receipts'").fetchone()
+        card_absent=" AND NOT EXISTS(SELECT 1 FROM card_transfer_receipts c WHERE c.id=s.id)" if card_table else ""
+        if db.execute("SELECT s.id FROM settlement_batches s LEFT JOIN rtgs_transfers t ON t.id=s.id WHERE s.event_type='rtgs' AND t.id IS NULL"+card_absent+" LIMIT 1").fetchone():raise ValueError('orphan RTGS settlement')
+        if card_table:
+            if db.execute("""SELECT b.id FROM settlement_batches b WHERE b.event_type='transfer' AND NOT EXISTS(SELECT 1 FROM card_transfer_receipts r WHERE r.id=b.id)
+                UNION ALL SELECT r.id FROM card_transfer_receipts r JOIN settlement_batches b ON b.id=r.id JOIN accounts f ON f.id=r.from_id JOIN accounts t ON t.id=r.to_id
+                WHERE b.actor<>r.actor OR f.owner_id<>r.actor OR t.owner_id=r.actor OR f.currency<>t.currency
+                   OR b.event_type<>CASE WHEN f.book=t.book THEN 'transfer' ELSE 'rtgs' END
+                   OR json_array_length(b.pairs)<>CASE WHEN f.book=t.book THEN 1 ELSE 3 END
+                   OR json_extract(b.pairs,'$[0].debit')<>r.from_id OR json_extract(b.pairs,'$[#-1].credit')<>r.to_id
+                   OR EXISTS(SELECT 1 FROM json_each(b.pairs) p WHERE json_extract(p.value,'$.amount')<>r.amount) LIMIT 1""").fetchone():raise ValueError('card transfer ledger mismatch')
+            if db.execute("SELECT c.id FROM virtual_cards c LEFT JOIN virtual_card_numbers n ON n.card_id=c.id WHERE n.card_id IS NULL LIMIT 1").fetchone():raise ValueError('missing card number')
 
     if db.execute("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='companies'").fetchone():
         if db.execute("SELECT c.id FROM companies c LEFT JOIN settlement_batches s ON s.id=c.id AND s.event_type='company_formation' WHERE s.id IS NULL LIMIT 1").fetchone():raise ValueError('unfunded company')

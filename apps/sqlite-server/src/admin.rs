@@ -39,7 +39,7 @@ pub(crate) async fn overview(State(app): State<App>, h: HeaderMap) -> Api<Json<V
         'users',(SELECT count(*) FROM users WHERE deleted_at IS NULL),
         'deleted',(SELECT count(*) FROM users WHERE deleted_at IS NOT NULL AND NOT EXISTS(SELECT 1 FROM admin_principals p WHERE p.user_id=users.id)),
         'suspended',(SELECT count(*) FROM admin_suspensions a JOIN users u ON u.id=a.user_id WHERE u.deleted_at IS NULL),
-        'pending_deletion',(SELECT count(*) FROM users WHERE deletion_due_at IS NOT NULL AND deleted_at IS NULL),
+        'pending_deletion',(SELECT count(*) FROM users u WHERE u.deletion_due_at IS NOT NULL AND u.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM admin_suspensions a WHERE a.user_id=u.id)),
         'sessions',(SELECT count(*) FROM sessions WHERE expires_at>unixepoch()),
         'accounts',(SELECT count(*) FROM accounts),
         'deposits_minor',(SELECT CAST(COALESCE(sum(balance),0) AS TEXT) FROM account_balances WHERE kind='deposit' AND currency='SIM:VLR'),
@@ -48,6 +48,9 @@ pub(crate) async fn overview(State(app): State<App>, h: HeaderMap) -> Api<Json<V
         'cards',(SELECT count(*) FROM virtual_cards),
         'companies',(SELECT count(*) FROM companies),
         'banks',(SELECT count(*) FROM institutions WHERE kind='commercial_bank'),
+        'bank_reviews',(SELECT count(*) FROM bank_applications WHERE status='under_review'),
+        'support_queue',(SELECT count(*) FROM support_tickets WHERE status='open' AND agent_id IS NULL),
+        'unverified',(SELECT count(*) FROM users u WHERE u.deleted_at IS NULL AND u.deletion_due_at IS NULL AND u.email_verified=0 AND NOT EXISTS(SELECT 1 FROM admin_suspensions a WHERE a.user_id=u.id)),
         'version',?1,
         'as_of',strftime('%Y-%m-%dT%H:%M:%SZ','now'))")
         .bind(env!("CARGO_PKG_VERSION")).fetch_one(&app.db).await?;
@@ -55,7 +58,7 @@ pub(crate) async fn overview(State(app): State<App>, h: HeaderMap) -> Api<Json<V
 }
 
 #[derive(Deserialize)]
-pub(crate) struct UserQuery { page:Option<u32>, q:Option<String> }
+pub(crate) struct UserQuery { page:Option<u32>, q:Option<String>, status:Option<String> }
 const USER_JSON:&str="json_object('id',x.id,'username',x.username,'email',x.email,
     'created_at',strftime('%Y-%m-%dT%H:%M:%SZ',x.created_at,'unixepoch'),
     'email_verified',json(CASE WHEN x.email_verified THEN 'true' ELSE 'false' END),
@@ -69,13 +72,30 @@ const USER_JSON:&str="json_object('id',x.id,'username',x.username,'email',x.emai
     'mini_sessions',(SELECT count(*) FROM mini_sessions WHERE user_id=x.id AND expires_at>unixepoch()),
     'api_keys',(SELECT count(*) FROM developer_keys WHERE user_id=x.id AND revoked_at IS NULL AND expires_at>unixepoch()))";
 pub(crate) async fn user_list(app:&App,page:u32,q:&str,size:u32)->Api<Value>{
-    if page>100000 || q.chars().count()>128 || !(1..=50).contains(&size){return Err(bad("invalid_action"));}
-    let filter="NOT EXISTS(SELECT 1 FROM admin_principals p WHERE p.user_id=users.id) AND (instr(lower(username),lower(?1))>0 OR instr(lower(COALESCE(email,'')),lower(?1))>0 OR id=?1 OR EXISTS(SELECT 1 FROM telegram_links l WHERE l.user_id=users.id AND CAST(l.telegram_id AS TEXT)=?1))";
-    let sql=format!("SELECT {USER_JSON} FROM (SELECT * FROM users WHERE {filter} ORDER BY created_at DESC,id DESC LIMIT ?2 OFFSET ?3) x");
-    let rows:Vec<String>=sqlx::query_scalar(&sql).bind(q).bind(i64::from(size)).bind(i64::from(page)*i64::from(size)).fetch_all(&app.db).await?;
-    let total:i64=sqlx::query_scalar(&format!("SELECT count(*) FROM users WHERE {filter}")).bind(q).fetch_one(&app.db).await?;
+    filtered_users(app,page,q,"all",size).await
+}
+const USER_FILTER:&str="NOT EXISTS(SELECT 1 FROM admin_principals p WHERE p.user_id=users.id)
+ AND (instr(lower(username),lower(?1))>0 OR instr(lower(COALESCE(email,'')),lower(?1))>0 OR id=?1 OR EXISTS(SELECT 1 FROM telegram_links l WHERE l.user_id=users.id AND CAST(l.telegram_id AS TEXT)=?1))
+ AND (?2='all' OR ?2=CASE WHEN deleted_at IS NOT NULL THEN 'deleted'
+ WHEN EXISTS(SELECT 1 FROM admin_suspensions a WHERE a.user_id=users.id) THEN 'suspended'
+ WHEN deletion_due_at IS NOT NULL THEN 'pending_deletion'
+ WHEN email_verified=0 THEN 'unverified' ELSE 'active' END)";
+async fn filtered_users(app:&App,page:u32,q:&str,status:&str,size:u32)->Api<Value>{
+    if page>100000 || q.chars().count()>128 || !(1..=50).contains(&size)
+       || !matches!(status,"all"|"active"|"suspended"|"pending_deletion"|"unverified"|"deleted"){
+        return Err(bad("invalid_action"));
+    }
+    let mut tx=app.db.begin().await?;
+    let total:i64=sqlx::query_scalar(&format!("SELECT count(*) FROM users WHERE {USER_FILTER}")).bind(q).bind(status).fetch_one(&mut *tx).await?;
+    let page=clamp_page(page,total,size);
+    let sql=format!("SELECT {USER_JSON} FROM (SELECT * FROM users WHERE {USER_FILTER} ORDER BY created_at DESC,id DESC LIMIT ?3 OFFSET ?4) x");
+    let rows:Vec<String>=sqlx::query_scalar(&sql).bind(q).bind(status).bind(i64::from(size)).bind(i64::from(page)*i64::from(size)).fetch_all(&mut *tx).await?;
+    tx.commit().await?;
     let items=rows.iter().map(|s|json_text(s).map(|v|with_protection(v.0))).collect::<Api<Vec<_>>>()?;
     Ok(json!({"items":items,"total":total,"page":page,"size":size}))
+}
+pub(crate) fn clamp_page(page:u32,total:i64,size:u32)->u32{
+    i64::from(page).min(total.saturating_sub(1).max(0)/i64::from(size)) as u32
 }
 fn with_protection(mut v:Value)->Value{
     v["protected"]=json!(v["telegram"].as_i64().is_some_and(owner::permitted));v
@@ -127,7 +147,7 @@ pub(crate) async fn user_change(app:&App,actor:i64,user:&str,action:&str)->Api<V
 pub(crate) async fn users(State(app):State<App>,h:HeaderMap,Query(q):Query<UserQuery>)->Api<Json<Value>>{
     let id=owner_id(&app,owner_token(&h)?).await?;
     throttle(&app,&format!("admin:users:{id}"),60).await?;
-    Ok(Json(user_list(&app,q.page.unwrap_or(0),q.q.as_deref().unwrap_or("").trim(),20).await?))
+    Ok(Json(filtered_users(&app,q.page.unwrap_or(0),q.q.as_deref().unwrap_or("").trim(),q.status.as_deref().unwrap_or("all"),20).await?))
 }
 pub(crate) async fn user(State(app):State<App>,h:HeaderMap,Path(id):Path<String>)->Api<Json<Value>>{
     let actor=owner_id(&app,owner_token(&h)?).await?;
@@ -350,29 +370,42 @@ pub(crate) async fn edit_license(State(app):State<App>,h:HeaderMap,Path(id):Path
     edit_event(&mut tx,actor,"bank",&id,&label,"edit_license",json!({"kind":b.kind,"from":b.expected_status,"to":b.status})).await?;
     tx.commit().await?;Ok(Json(json!({"ok":true})))
 }
+const AUDIT_EVENTS:&str="WITH events(time,seq,source,actor,kind,target_id,label,action,fields) AS (
+ SELECT e.created_at,e.seq,0,e.telegram_admin_id,'user',e.user_id,u.username,e.action,json_object('sessions',e.sessions,'mini_sessions',e.mini_sessions,'api_keys',e.api_keys) FROM admin_user_events e JOIN users u ON u.id=e.user_id
+ UNION ALL SELECT created_at,seq,1,telegram_admin_id,target_kind,target_id,target_label,action,fields FROM admin_edit_events
+ UNION ALL SELECT created_at,seq,2,telegram_admin_id,target_kind,target_id,target_label,action,fields FROM admin_operations
+)";
+const AUDIT_FILTER:&str="(?1='all' OR kind=?1) AND (?2='' OR instr(lower(label),lower(?2))>0 OR target_id=?2 OR CAST(actor AS TEXT)=?2)";
+const AUDIT_PAYLOAD:&str="json_object('actor',actor,'username',label,'user_id',CASE WHEN source=0 THEN target_id END,'target_kind',kind,'target_id',target_id,'action',action,'fields',json(fields),'created_at',strftime('%Y-%m-%dT%H:%M:%SZ',time,'unixepoch'),'source',source,'seq',seq,'sessions',CASE WHEN source=0 THEN json_extract(fields,'$.sessions') END,'mini_sessions',CASE WHEN source=0 THEN json_extract(fields,'$.mini_sessions') END,'api_keys',CASE WHEN source=0 THEN json_extract(fields,'$.api_keys') END)";
 pub(crate) async fn audit_list(app:&App,page:u32,size:u32)->Api<Value>{
-    if page>100000 || !(1..=50).contains(&size){return Err(bad("invalid_action"));}
-    let rows:Vec<String>=sqlx::query_scalar("SELECT payload FROM (
- SELECT e.created_at AS time,e.seq AS seq,0 AS source,json_object('actor',e.telegram_admin_id,'user_id',e.user_id,'username',u.username,'action',e.action,'sessions',e.sessions,'mini_sessions',e.mini_sessions,'api_keys',e.api_keys,'created_at',strftime('%Y-%m-%dT%H:%M:%SZ',e.created_at,'unixepoch')) AS payload FROM admin_user_events e JOIN users u ON u.id=e.user_id
- UNION ALL SELECT e.created_at,e.seq,1,json_object('actor',e.telegram_admin_id,'username',e.target_label,'target_kind',e.target_kind,'target_id',e.target_id,'action',e.action,'fields',json(e.fields),'created_at',strftime('%Y-%m-%dT%H:%M:%SZ',e.created_at,'unixepoch')) FROM admin_edit_events e
- UNION ALL SELECT e.created_at,e.seq,2,json_object('actor',e.telegram_admin_id,'username',e.target_label,'target_kind',e.target_kind,'target_id',e.target_id,'action',e.action,'fields',json(e.fields),'created_at',strftime('%Y-%m-%dT%H:%M:%SZ',e.created_at,'unixepoch')) FROM admin_operations e
- ) ORDER BY time DESC,source DESC,seq DESC LIMIT ? OFFSET ?").bind(i64::from(size)).bind(i64::from(page)*i64::from(size)).fetch_all(&app.db).await?;
-    let total:i64=sqlx::query_scalar("SELECT (SELECT count(*) FROM admin_user_events)+(SELECT count(*) FROM admin_edit_events)+(SELECT count(*) FROM admin_operations)").fetch_one(&app.db).await?;
+    filtered_audit(app,page,size,"all","").await
+}
+async fn filtered_audit(app:&App,page:u32,size:u32,kind:&str,q:&str)->Api<Value>{
+    if page>100000 || !(1..=50).contains(&size) || q.chars().count()>128
+       || !matches!(kind,"all"|"user"|"bank"|"system"){return Err(bad("invalid_action"));}
+    let mut tx=app.db.begin().await?;
+    let total:i64=sqlx::query_scalar(&format!("{AUDIT_EVENTS} SELECT count(*) FROM events WHERE {AUDIT_FILTER}")).bind(kind).bind(q).fetch_one(&mut *tx).await?;
+    let page=clamp_page(page,total,size);
+    let rows:Vec<String>=sqlx::query_scalar(&format!("{AUDIT_EVENTS} SELECT {AUDIT_PAYLOAD} FROM events WHERE {AUDIT_FILTER} ORDER BY time DESC,source DESC,seq DESC LIMIT ?3 OFFSET ?4"))
+        .bind(kind).bind(q).bind(i64::from(size)).bind(i64::from(page)*i64::from(size)).fetch_all(&mut *tx).await?;
+    tx.commit().await?;
     let items=rows.iter().map(|s|json_text(s).map(|v|v.0)).collect::<Api<Vec<_>>>()?;
     Ok(json!({"items":items,"total":total,"page":page,"size":size}))
 }
-pub(crate) async fn audit(State(app):State<App>,h:HeaderMap,Query(q):Query<UserQuery>)->Api<Json<Value>>{
+#[derive(Deserialize)]
+pub(crate) struct AuditQuery { page:Option<u32>, q:Option<String>, kind:Option<String> }
+pub(crate) async fn audit(State(app):State<App>,h:HeaderMap,Query(q):Query<AuditQuery>)->Api<Json<Value>>{
     let id=owner_id(&app,owner_token(&h)?).await?;
     throttle(&app,&format!("admin:audit:{id}"),30).await?;
-    Ok(Json(audit_list(&app,q.page.unwrap_or(0),20).await?))
+    Ok(Json(filtered_audit(&app,q.page.unwrap_or(0),20,q.kind.as_deref().unwrap_or("all"),q.q.as_deref().unwrap_or("").trim()).await?))
 }
 pub(crate) async fn finance(State(app): State<App>, h: HeaderMap) -> Api<Json<Value>> {
     let id = owner_id(&app, owner_token(&h)?).await?;
     throttle(&app, &format!("admin:finance:{id}"), 30).await?;
     let raw: String = sqlx::query_scalar("SELECT json_object(
         'currencies',json(COALESCE((SELECT json_group_array(json_object('currency',currency,'balance_minor',CAST(total AS TEXT))) FROM (SELECT currency,sum(balance) AS total FROM account_balances WHERE kind='deposit' GROUP BY currency ORDER BY currency)),'[]')),
-        'transfers',(SELECT count(*) FROM transfers),
-        'rtgs',(SELECT count(*) FROM rtgs_transfers),
+        'transfers',(SELECT count(*) FROM transfers)+(SELECT count(*) FROM card_transfer_receipts r JOIN settlement_batches b ON b.id=r.id WHERE b.event_type='transfer'),
+        'rtgs',(SELECT count(*) FROM rtgs_transfers)+(SELECT count(*) FROM card_transfer_receipts r JOIN settlement_batches b ON b.id=r.id WHERE b.event_type='rtgs'),
         'payments',(SELECT count(*) FROM payment_intents),
         'cards',(SELECT count(*) FROM virtual_cards),
         'companies',(SELECT count(*) FROM companies),
@@ -394,9 +427,28 @@ pub(crate) async fn schema(State(app): State<App>, h: HeaderMap) -> Api<Json<Val
     Ok(json_text(&raw)?)
 }
 
-pub(crate) async fn action(State(app): State<App>, Path(action): Path<String>, h: HeaderMap) -> Api<Json<Value>> {
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct SystemAction { confirm:bool }
+async fn record_system_action(app:&App,actor:i64,operation:&str,label:&str,event:&str,fields:Value)->Api<()>{
+    sqlx::query("INSERT INTO admin_operations(operation_id,telegram_admin_id,target_kind,target_id,target_label,action,fields) VALUES(?,?,'system',?,?,?,?)")
+      .bind(Uuid::new_v4().to_string()).bind(actor).bind(operation).bind(label).bind(event).bind(fields.to_string()).execute(&app.db).await?;
+    Ok(())
+}
+pub(crate) async fn action(State(app): State<App>, Path(action): Path<String>, h: HeaderMap, Json(body):Json<SystemAction>) -> Api<Json<Value>> {
     let id = owner_id(&app, owner_token(&h)?).await?;
     throttle(&app, &format!("admin:action:{id}"), 10).await?;
+    if !body.confirm{return Err(bad("confirmation_required"));}
+    let label=match action.as_str(){
+        "maintenance"=>"Фоновые задачи",
+        "cleanup"=>"Очистка служебных записей",
+        "purge"=>"Удаление просроченных аккаунтов",
+        _=>return Err(bad("invalid_action")),
+    };
+    // These jobs own separate transactions. Record the request before executing
+    // them, then append a completion record instead of mutating the audit row.
+    let operation=Uuid::new_v4().to_string();
+    record_system_action(&app,id,&operation,label,"system_request",json!({"action":action})).await?;
     let result = match action.as_str() {
         "maintenance" => {
             let mut done = Vec::new();
@@ -413,6 +465,7 @@ pub(crate) async fn action(State(app): State<App>, Path(action): Path<String>, h
         "purge" => json!({"ok": true, "accounts": core::account::purge_due(&app.db).await?}),
         _ => return Err(bad("invalid_action")),
     };
-    tracing::info!(telegram_owner_id = id, action = action.as_str(), "owner Mini App action");
+    record_system_action(&app,id,&operation,label,"system_completed",json!({"result":result})).await?;
+    tracing::info!(telegram_owner_id=id, action=action.as_str(), operation_id=%operation,"owner Mini App action");
     Ok(Json(result))
 }

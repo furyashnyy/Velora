@@ -297,3 +297,65 @@ body.admin-mode #content[aria-busy=true] .admin-refresh{opacity:.55}
 .admin-thread-message p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;font-size:14px;margin:8px 0 0}
 .admin-field textarea{width:100%;min-width:0;min-height:110px;resize:vertical;background:var(--bg);color:var(--text);border:0;border-radius:12px;padding:12px;font:inherit;font-size:15px;line-height:1.5}
 .admin-field textarea:focus{outline:2px solid var(--accent);outline-offset:1px}
+
+/* Velora operations workspace: neutral controls, one financial focal point. */
+body.admin-mode:not(.entry-mode){
+ --admin-bg:#eef1f5;--admin-surface:#fff;--admin-quiet:#f4f6fa;--admin-tint:#e7edf9;
+ --bg:var(--admin-bg);--surface:var(--admin-surface);--soft:var(--admin-tint);
+ background:var(--admin-bg);
+}
+body.admin-mode.dark:not(.entry-mode){
+ --admin-bg:#10151d;--admin-surface:#181f2a;--admin-quiet:#202937;--admin-tint:#223452;
+ --line:#2b3748;
+}
+body.admin-mode:not(.entry-mode) .shell{max-width:980px;padding-inline:clamp(12px,4vw,27px)}
+body.admin-mode:not(.entry-mode) .heading{margin:16px 0 12px}
+body.admin-mode:not(.entry-mode) .shell>.simulation{display:none}
+body.admin-mode:not(.entry-mode) #content{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:14px}
+.admin-workspace{min-width:0}
+body.admin-mode:not(.entry-mode) .admin-tabs{margin:0;gap:3px;background:var(--surface);padding:5px;border-radius:16px}
+body.admin-mode .admin-tab{display:flex;align-items:center;justify-content:center;gap:5px;line-height:1.15;min-height:44px;font-size:12px;padding:8px 4px;box-shadow:none}
+body.admin-mode .admin-tab[aria-current=page]{background:var(--admin-tint);color:var(--accent);font-weight:730}
+.admin-tab svg,.admin-refresh svg{height:17px;width:17px;flex:none;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+body.admin-mode .admin-section-head{align-items:center;margin-bottom:12px}
+.admin-section-head h2{font-size:clamp(20px,5.3vw,26px)}
+.admin-section-head h2:focus{outline:none}
+body.admin-mode .admin-refresh{display:grid;place-items:center;min-height:44px;width:44px;padding:0;border-radius:12px;background:var(--surface);box-shadow:none}
+.admin-refresh svg{height:20px;width:20px}
+body.admin-mode .admin-hero{background:#163450;min-height:132px;border-radius:17px;gap:8px;padding:18px 20px}
+body.admin-mode .admin-hero .admin-eyebrow,body.admin-mode .admin-hero .admin-version{color:#dfeafa}
+body.admin-mode .admin-kpis{gap:7px;margin-bottom:19px}
+body.admin-mode .admin-kpi{padding:13px;border-radius:13px;gap:7px;background:var(--surface)}
+body.admin-mode .admin-kpi strong{font-size:23px}
+body.admin-mode .admin-section-title{margin:18px 0 8px}
+body.admin-mode .admin-list{border-radius:14px}
+.admin-quick-link{display:flex;align-items:center;gap:9px;min-height:54px;width:100%;padding:9px 0;background:none;text-align:left;border-bottom:1px solid var(--line);border-radius:0}
+.admin-quick-link:last-child{border-bottom:0}
+.admin-queue-count{background:var(--admin-tint);color:var(--accent);min-width:29px;min-height:25px;padding:3px 6px;display:grid;place-items:center;border-radius:7px;font:650 13px system-ui;font-variant-numeric:tabular-nums}
+.admin-list-tools{display:grid;gap:8px}
+body.admin-mode .admin-list-tools .admin-search{margin:0;min-width:0}
+.admin-filter{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;font-weight:650;min-width:0}
+.admin-filter select{flex:auto;min-width:105px;max-width:100%;min-height:44px;border:0;border-radius:11px;background:var(--surface);color:var(--text);font:inherit;padding:5px 9px}
+.admin-filter select:focus-visible,.admin-audit-event summary:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.admin-status{flex:0 1 auto;max-width:36%;text-align:center;overflow-wrap:anywhere;border-radius:8px;background:var(--admin-quiet);color:var(--muted);padding:5px 6px;font-size:11px;line-height:1.15}
+.admin-status.is-suspended{color:var(--negative)}
+.admin-audit-event{border-bottom:1px solid var(--line)}
+.admin-audit-event:last-child{border-bottom:0}
+.admin-audit-event summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:56px;padding:10px 0;cursor:pointer}
+.admin-audit-event summary::-webkit-details-marker{display:none}
+.admin-audit-event[open] summary .admin-chevron{transform:rotate(90deg)}
+.admin-audit-details{padding:3px 9px 9px;margin:0 0 8px;background:var(--admin-quiet);border-radius:10px}
+body.admin-mode #content .admin-audit-details .row{padding-block:8px}
+.admin-audit-details .row:first-child{padding-top:8px}
+.admin-audit-link{display:block;width:100%;margin-top:5px;font-size:13px}
+@media(min-width:660px){
+ body.admin-mode:not(.entry-mode) #content{grid-template-columns:174px minmax(0,1fr);gap:20px}
+ body.admin-mode:not(.entry-mode) .admin-tabs{grid-template-columns:minmax(0,1fr);position:sticky;top:max(10px,env(safe-area-inset-top));padding:6px}
+ body.admin-mode .admin-tab{justify-content:flex-start;padding-inline:11px;font-size:14px;gap:9px}
+ body.admin-mode .admin-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-width:350px){
+ body.admin-mode .admin-tab{font-size:10px;gap:4px}
+ .admin-tab svg{height:15px;width:15px}
+ body.admin-mode .admin-hero{padding-inline:13px}
+}

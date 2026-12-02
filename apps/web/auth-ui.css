@@ -4,7 +4,7 @@
 body.va-loading .va-scene{display:block;z-index:9998}
 body.va-auth-visible .va-scene{display:block}
 body.va-loading #velora-preloader{background:transparent!important;animation:none!important;pointer-events:auto!important}
-body.va-loading #velora-preloader .vp-box{visibility:hidden}
+body.va-loading #velora-preloader .vp-box{display:none}
 body.va-auth-visible.bank #auth{background:transparent!important}
 body.va-auth-visible.bank:has(#mini-bank-gate:not([hidden])) .mini-bank-gate{position:relative;z-index:60;color:#fff;background:transparent}
 body.va-auth-visible.bank:has(#mini-bank-gate:not([hidden]))>.top{position:relative;z-index:60}
@@ -41,7 +41,6 @@ body.va-loading #auth .rev-shell,body.va-loading #auth .rev-lang,body.va-loading
 @keyframes va-camera{from{transform:translateY(-2%) rotateX(10deg) rotateY(-8deg) rotateZ(-6deg)}to{transform:translateY(0%) rotateX(15deg) rotateY(5deg) rotateZ(-3deg)}}
 @media(max-height:560px){.va-fan{width:min(72vw,330px,63dvh)}}
 body.app-background .va-fan,body.app-background .va-flight{animation-play-state:paused!important}
-@media(prefers-reduced-motion:reduce){.va-fan,.va-flight{animation:none!important}.va-camera,.va-shade{transition:none}}
 /* Segmented code field, backed by the existing native input. */
 .vo-wrap{display:block;position:relative;min-width:0;width:100%;--vo-count:6;--vo-ink:var(--text,#fff);--vo-fill:var(--field,#343a46);--vo-border:var(--line,#4b5362);--vo-focus:var(--blue,#9ab6ff)}
 #auth .vo-wrap,body.entry-mode .vo-wrap,.mini-bank-gate .vo-wrap{--vo-ink:#fff;--vo-fill:#ffffff19;--vo-border:#ffffff30;--vo-focus:#a8bfff}
@@ -85,7 +84,8 @@ body.entry-mode .entry .vo-status{font-size:12px;margin:0}
 /* Paint the same scene from the first CSS frame, before deferred JS runs. */
 body:has(.va-scene):not(.va-ready) .va-scene{display:block;z-index:9998}
 body:has(.va-scene):not(.va-ready) #velora-preloader{background:transparent!important;animation:none!important;pointer-events:auto!important}
-body:has(.va-scene):not(.va-ready) #velora-preloader .vp-box{visibility:hidden}
+body:has(.va-scene):not(.va-ready) #velora-preloader .vp-box{display:none}
+body:has(.va-scene).va-ready #velora-preloader.is-done .vp-box{display:none}
 body:has(.va-scene):not(.va-ready) :is(#auth .rev-shell,#auth .rev-lang,.shell,.mini-bank-gate){visibility:hidden}
 
 /* Web welcome is the intro itself, from the first paint. Keep the existing
@@ -95,6 +95,36 @@ body.bank:not(.mini-bank):has(#auth:not([hidden]):is([data-screen="welcome"],:no
 body.bank:not(.mini-bank):has(#auth:not([hidden]):is([data-screen="welcome"],:not([data-screen]))) #velora-preloader{display:none!important;pointer-events:none!important}
 body.bank:not(.mini-bank):has(#auth:not([hidden]):is([data-screen="welcome"],:not([data-screen]))) #auth :is(.rev-shell,.rev-lang){visibility:visible}
 #auth .vo-keypad button,body.entry-mode .entry .vo-keypad button,.mini-bank-gate .vo-keypad button{background:#303641e8;color:#fff}
+/* Touch and narrow screens: one transform/opacity entrance, then a static fan.
+   No live full-viewport blur or nested 3D surfaces on mobile GPUs/WebViews. */
+@media(max-width:640px),(hover:none) and (pointer:coarse){
+ .va-floor{background:linear-gradient(120deg,#292d35 0 29%,#242830 29% 78%,#1d2027 78%)}
+ .va-floor::before,.va-floor::after{display:none}
+ .va-camera{perspective:none;transition:opacity .2s ease}
+ .va-fan{transform:translateY(-2%) rotate(-6deg);transform-style:flat;animation:none}
+ .va-flight{transform-style:flat;transform:translate(calc(-50% + var(--x)),calc(-50% + var(--y))) rotate(var(--angle));animation:va-land-light .48s cubic-bezier(.16,.76,.22,1) var(--mobile-delay) backwards}
+ .va-flight-0{--mobile-delay:0ms;--launch-x:-32vw;--launch-twist:-36deg}
+ .va-flight-1{--mobile-delay:45ms;--launch-x:28vw;--launch-twist:37deg}
+ .va-flight-2{--mobile-delay:90ms;--launch-x:-22vw;--launch-twist:-26deg}
+ .va-flight-3{--mobile-delay:135ms;--launch-x:26vw;--launch-twist:37deg}
+ .va-flight-4{--mobile-delay:180ms;--launch-x:18vw;--launch-twist:26deg}
+ .va-card{--va-edge:#11151b;box-shadow:0 3px 0 var(--va-edge),0 8px 12px #0005}
+ .va-card .va-chip{filter:none}
+ .va-silver{--va-edge:#767b84}.va-gold{--va-edge:#786745}.va-ink{--va-edge:#202c77}
+ body.va-forms .va-camera{filter:none;opacity:.27}
+ body.va-loading .va-camera{opacity:1}
+ body.va-signed-visible:not(.va-loading) .va-camera{filter:none;opacity:.23}
+ body.va-signed-visible:not(.dark):not(.va-loading) .va-floor{background:linear-gradient(120deg,#f0f1f5 0 29%,#e6e9ef 29% 78%,#d6dae2 78%)}
+}
+@keyframes va-land-light{
+ from{opacity:0;transform:translate(calc(-50% + var(--x) + var(--launch-x)),calc(-50% + var(--y) - 25dvh)) rotate(calc(var(--angle) + var(--launch-twist))) scale(.88)}
+ 32%{opacity:1}
+ to{opacity:1;transform:translate(calc(-50% + var(--x)),calc(-50% + var(--y))) rotate(var(--angle))}
+}
+
+@media(prefers-reduced-motion:reduce){
+ .va-scene,.va-scene *{animation:none!important;transition:none!important}
+}
 #auth .vo-wrap,body.entry-mode .vo-wrap,.mini-bank-gate .vo-wrap{--vo-fill:#303641e0;--vo-border:#59616e}
 .vo-wrap:has(input:disabled),.vo-wrap:has(input:read-only){opacity:.6}
 

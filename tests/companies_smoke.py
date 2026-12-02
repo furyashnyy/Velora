@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Disposable PostgreSQL/server only. Tests company fee and capital accounting."""
-from smoke import req,ok,make
+from smoke import send_to_card, req,ok,make
 import uuid, concurrent.futures
 
 def main():
@@ -10,7 +10,7 @@ def main():
     body={'name':'Test '+uuid.uuid4().hex,'tariff_version':q['version']}; key=str(uuid.uuid4())
     assert req('/companies',body,a,key)[0]==409
     for token,account in [(b,bb),(c,cc)]:
-        ok('/transfers',{'from_id':account['id'],'to_id':aa['id'],'amount_minor':account['balance_minor']},token,str(uuid.uuid4()))
+        send_to_card(token,account['id'],a,account['balance_minor'])
     before=int(ok('/me',token=a)['accounts'][0]['balance_minor']); assert before>=total
     assert req('/companies',{**body,'tariff_version':q['version']+1},a,str(uuid.uuid4()))[0]==409
     with concurrent.futures.ThreadPoolExecutor(2) as pool:

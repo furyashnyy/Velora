@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Live integration test, only disposable database; never run on production."""
 import os, uuid, concurrent.futures
-from smoke import req, ok, make
+from smoke import send_to_card, req, ok, make
 from regulation_smoke import ROOT, balance
 import sqlite_fixture as fixture
 
@@ -13,7 +13,7 @@ def company_balance(token, company): return int(next(c['balance_minor'] for c in
 def main():
     assert os.environ.get('ALLOW_DISPOSABLE_INVESTMENT_TEST')=='1'
     founder, fa, _=make(); buyer, _, _=make(); other, _, _=make(); d1,a1,_=make(); d2,a2,_=make()
-    for t,a in [(d1,a1),(d2,a2)]: ok('/transfers',{'from_id':a['id'],'to_id':fa['id'],'amount_minor':a['balance_minor']},t,key())
+    for t,a in [(d1,a1),(d2,a2)]: send_to_card(t,a['id'],founder,a['balance_minor'])
     quote=ok('/companies/quote',token=founder)
     cid=ok('/companies',{'name':'Share Test '+uuid.uuid4().hex,'tariff_version':quote['version']},founder,key())['id']
     share_quote=ok('/investments',token=founder); fee=int(share_quote['fee_minor']); initial=company_balance(founder,cid)

@@ -1,0 +1,515 @@
+'use strict';
+
+const byId = id => document.getElementById(id);
+const money = v => {
+  const n = BigInt(v);
+  return new Intl.NumberFormat('ru-RU').format(n / 100n) + ',' + String(n % 100n).padStart(2, '0') + ' VLR';
+};
+const amount = text => {
+  const result = /^(\d{1,11})(?:[,.](\d{1,2}))?$/.exec(text.trim());
+  if (!result) return null;
+  const n = BigInt(result[1]) * 100n + BigInt((result[2] || '').padEnd(2, '0'));
+  return n > 0n && n <= 1_000_000_000_000n ? String(n) : null;
+};
+const statuses = {
+  pending: 'Ожидает оплаты', authorized: 'В резерве', captured: 'Оплачено',
+  refunded: 'Возврат', cancelled: 'Отменён', expired: 'Срок истёк',
+};
+const errors = {
+  unauthorized: 'Проверьте почту и пароль или войдите заново.',
+  mfa_required: 'Для входа нужен код подтверждения.',
+  mfa_invalid: 'Неверный код подтверждения.',
+  mfa_unavailable: 'Подтверждение входа временно недоступно.',
+  forbidden: 'Эта операция недоступна для вашего аккаунта.',
+  account_suspended: 'Действие недоступно: аккаунт ограничен.',
+  insufficient_funds: 'Недостаточно виртуальных средств.',
+  already_exists: 'Компания уже подключена.',
+  tariff_changed: 'Тариф изменился. Откройте форму ещё раз.',
+  idempotency_conflict: 'Эта операция уже отправлена с другими данными. Обновите список.',
+  credential_changed: 'Ключ изменился в другом окне. Откройте управление ключом ещё раз.',
+  state_changed: 'Состояние счёта изменилось. Обновите список.',
+  invalid_action: 'Проверьте заполненные данные.',
+  limit: 'Достигнут лимит касс для этой точки.',
+  rate_limited: 'Слишком много запросов. Попробуйте позже.',
+  busy: 'Сервис занят. Повторите через несколько секунд.',
+  not_found: 'Запись недоступна.',
+  network_error: 'Сервис недоступен. Проверьте подключение и повторите.',
+};
+const dateFormat = new Intl.DateTimeFormat('ru-RU', {dateStyle:'medium',timeStyle:'short'});
+const date = value => {
+  const parsed = new Date(value);
+  return Number.isFinite(parsed.getTime()) ? dateFormat.format(parsed) : '—';
+};
+const el = (tag, text, cls) => {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+};
+const btn = (label, fn, cls = 'secondary') => {
+  const b = el('button', label, cls);
+  b.type = 'button';
+  b.addEventListener('click', fn);
+  return b;
+};
+const note = (id, value = '', error = false) => {
+  const node = byId(id);
+  node.textContent = value;
+  node.dataset.error = String(error);
+};
+const explain = e => (errors[e.code] || 'Не удалось выполнить операцию.') + (e.requestId ? ' Код запроса: ' + e.requestId : '');
+
+const services = {bank:null,pay:null,terminal:null};
+const state = {merchants:[],companies:[],quote:null,recent:[],payments:[],cursor:null,view:'overview',generation:0,feed:0,dialog:0};
+let dialogBusy = false;
+let currentFilters = {};
+const $dialog = byId('dialog');
+$dialog.addEventListener('cancel', e => { if (dialogBusy) e.preventDefault(); });
+$dialog.addEventListener('close', () => { state.dialog++; byId('dialog-content').replaceChildren(); });
+byId('dialog-close').onclick = () => { if (!dialogBusy) $dialog.close(); };
+
+async function api(path, {method='GET',data,token,key} = {}) {
+  const headers = {};
+  if (data !== undefined) headers['Content-Type'] = 'application/json';
+  if (token) headers.Authorization = 'Bearer ' + token;
+  if (key) headers['Idempotency-Key'] = key;
+  let response;
+  try {
+    response = await fetch('/api/v1' + path, {method,headers,body:data === undefined ? undefined : JSON.stringify(data),credentials:'same-origin',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(20000)});
+  } catch {
+    const error = new Error('network_error');
+    error.code = 'network_error';
+    throw error;
+  }
+  const value = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(value.error || 'network_error');
+    error.code = error.message;
+    error.requestId = response.headers.get('x-request-id');
+    throw error;
+  }
+  return value;
+}
+
+function serviceUrl(service, path) {
+  const base = services[service] || services.bank;
+  if (base) {
+    try {
+      const url = new URL(base);
+      if (url.protocol === 'https:' && !url.username && !url.password) return new URL(path,url.origin).href;
+    } catch {}
+  }
+  return new URL(path,location.origin).href;
+}
+async function configureServices() {
+  try {
+    const config = await api('/service-links');
+    for (const name of Object.keys(services)) services[name] = config[name];
+  } catch {}
+  document.querySelectorAll('[data-service]').forEach(a => {
+    const name = a.dataset.service;
+    a.href = serviceUrl(name, name === 'bank' ? '/bank' : '/terminal');
+  });
+}
+const checkoutLink = payment => serviceUrl('pay','/pay/' + encodeURIComponent(payment.id));
+const merchantCompanies = () => state.companies.filter(company => !state.merchants.some(shop => shop.company_id === company.id));
+const terminals = () => state.merchants.flatMap(shop => shop.terminals.map(t => [t.id, shop.name + ' · ' + t.name]));
+
+function setOptions(node, options, placeholder) {
+  const prev = node.value;
+  node.replaceChildren();
+  if (placeholder) node.append(new Option(placeholder, ''));
+  for (const [value,name] of options) node.append(new Option(name,value));
+  if (options.some(([value]) => value === prev)) node.value = prev;
+}
+function statusLabel(status) {
+  const node = el('span',statuses[status] || 'Неизвестно','status');
+  node.dataset.state = status;
+  return node;
+}
+function renderPayments(id, items) {
+  const container = byId(id);
+  container.replaceChildren();
+  if (!items.length) container.append(el('p','Платежей по этим условиям пока нет.','empty'));
+  for (const payment of items) {
+    const node = btn('', () => openPayment(payment.id), 'record');
+    const text = el('span',undefined,'record-text');
+    text.append(el('strong',payment.description),el('small',payment.terminal + ' · ' + date(payment.created_at)));
+    node.append(text,statusLabel(payment.status),el('span',money(payment.amount_minor),'record-amount'));
+    container.append(node);
+  }
+}
+function renderMerchants() {
+  const list = byId('merchants');
+  list.replaceChildren();
+  if (!state.merchants.length) {
+    const help = el('p',state.companies.length ? 'Подключите компанию, чтобы открыть первую кассу.' : 'Сначала создайте компанию в интернет-банке.','empty');
+    if (!state.companies.length) {
+      const link = el('a',' Перейти к компаниям');
+      link.href = serviceUrl('bank','/bank#business');
+      help.append(link);
+    }
+    list.append(help);
+  }
+  for (const shop of state.merchants) {
+    const block = el('article',undefined,'store');
+    block.append(el('h3',shop.name));
+    if (!shop.terminals.length) block.append(el('p','Нет касс. Добавьте кассу, чтобы выставлять счета.','muted'));
+    for (const terminal of shop.terminals) {
+      const row = el('div',undefined,'terminal');
+      const name = el('p',terminal.name);
+      name.append(el('small',terminal.id));
+      row.append(name,btn('Доступ кассы', () => credential(terminal)));
+      block.append(row);
+    }
+    list.append(block);
+  }
+  byId('new-merchant').disabled = !merchantCompanies().length;
+  byId('new-terminal').disabled = !state.merchants.length;
+  document.querySelectorAll('[data-open="invoice"]').forEach(b => {
+    b.disabled = !terminals().length;
+    b.title = b.disabled ? 'Сначала добавьте кассу' : '';
+  });
+  setOptions(byId('filter-terminal'),terminals(),'Все кассы');
+  byId('stat-merchants').textContent = String(state.merchants.length);
+  byId('stat-terminals').textContent = 'Касс: ' + terminals().length;
+}
+async function refreshDashboard() {
+  const generation = state.generation;
+  const [quote,merchants,companies,recent] = await Promise.all([
+    api('/network/quote'),api('/network/merchants'),api('/companies'),api('/network/merchant-payments?limit=5&summary=true'),
+  ]);
+  if (generation !== state.generation) return;
+  Object.assign(state,{quote,merchants:merchants.items,companies:companies.items,recent:recent.items});
+  renderMerchants();
+  renderPayments('recent-payments',state.recent);
+  byId('stat-volume').textContent = money(recent.summary.captured_minor);
+  byId('stat-held').textContent = money(recent.summary.authorized_minor);
+}
+async function loadPayments(more = false) {
+  const sequence = ++state.feed;
+  const generation = state.generation;
+  const params = new URLSearchParams(currentFilters);
+  params.set('limit','14');
+  if (more && state.cursor) params.set('before',state.cursor);
+  const target = byId('all-payments'), next = byId('more');
+  target.setAttribute('aria-busy','true');
+  next.disabled = true;
+  try {
+    const result = await api('/network/merchant-payments?' + params);
+    if (sequence !== state.feed || generation !== state.generation) return;
+    state.payments = more ? [...state.payments,...result.items] : result.items;
+    state.cursor = result.next_cursor;
+    next.hidden = !state.cursor;
+    renderPayments('all-payments',state.payments);
+  } catch (e) {
+    if (sequence === state.feed && generation === state.generation) note('global-message',explain(e),true);
+  } finally {
+    if (sequence === state.feed && generation === state.generation) {
+      next.disabled = false;
+      target.removeAttribute('aria-busy');
+    }
+  }
+}
+
+function show(name) {
+  if (!['overview','payments','terminals'].includes(name)) name = 'overview';
+  state.view = name;
+  document.querySelectorAll('.view').forEach(section => { section.hidden = section.id !== 'view-' + name; });
+  document.querySelectorAll('[data-view]').forEach(b => {
+    if (b.dataset.view === name) b.setAttribute('aria-current','page');
+    else b.removeAttribute('aria-current');
+  });
+  if (name === 'payments') void loadPayments();
+}
+function navigate(name) {
+  if (location.hash === '#' + name) show(name);
+  else location.hash = name;
+}
+window.addEventListener('hashchange',() => { if (!byId('workspace').hidden) show(location.hash.slice(1)); });
+document.querySelectorAll('[data-view],[data-show]').forEach(b => { b.onclick = () => navigate(b.dataset.view || b.dataset.show); });
+byId('filters').onsubmit = e => {
+  e.preventDefault();
+  note('global-message');
+  currentFilters = {};
+  for (const [key,id] of [['search','filter-search'],['status','filter-status'],['terminal','filter-terminal']]) {
+    const value = byId(id).value.trim();
+    if (value) currentFilters[key] = value;
+  }
+  void loadPayments();
+};
+byId('more').onclick = () => { if (state.cursor) void loadPayments(true); };
+
+function dialog(title, content) {
+  note('dialog-message');
+  byId('dialog-title').textContent = title;
+  byId('dialog-content').replaceChildren(content);
+  if (!$dialog.open) $dialog.showModal();
+  return ++state.dialog;
+}
+function field(name,input) {
+  const wrapper = el('label',name);
+  wrapper.append(input);
+  return wrapper;
+}
+function select(options) {
+  const input = el('select');
+  input.required = true;
+  setOptions(input,options);
+  return input;
+}
+function textInput(maximum, placeholder) {
+  const input = el('input');
+  input.maxLength = maximum;
+  input.placeholder = placeholder;
+  input.required = true;
+  return input;
+}
+function setDialogBusy(busy) {
+  dialogBusy = busy;
+  byId('dialog-close').disabled = busy;
+}
+async function sync() {
+  try { await refreshDashboard(); } catch (e) { note('global-message',explain(e),true); }
+  if (state.view === 'payments') await loadPayments();
+}
+function submitForm(title, options, submitLabel, makeRequest, done) {
+  const form = el('form');
+  const submit = el('button',submitLabel,'primary');
+  submit.type = 'submit';
+  form.append(...options,submit);
+  const version = dialog(title,form);
+  let prior = '', key = '';
+  form.onsubmit = async e => {
+    e.preventDefault();
+    if (dialogBusy) return;
+    try {
+      note('dialog-message');
+      const [path,data] = makeRequest();
+      const request = JSON.stringify(data);
+      if (request !== prior) { key = crypto.randomUUID(); prior = request; }
+      setDialogBusy(true);
+      submit.disabled = true;
+      const result = await api(path,{method:'POST',data,key});
+      if (state.dialog === version) await done(result);
+      await sync();
+    } catch (error) {
+      if (state.dialog === version) note('dialog-message',explain(error),true);
+    } finally { setDialogBusy(false); submit.disabled = false; }
+  };
+}
+function openForm(kind) {
+  if (!state.quote) return;
+  const quote = state.quote;
+  if (kind === 'merchant') {
+    const company = select(merchantCompanies().map(c => [c.id,c.name + ' · ' + money(c.balance_minor)]));
+    if (!company.value) return;
+    submitForm('Подключить торговую точку',[field('Компания',company),el('p','С компании спишется ' + money(quote.merchant_fee_minor) + '.','muted')],
+      'Подключить',() => ['/network/merchants',{company_id:company.value,tariff_version:quote.version}],
+      () => { $dialog.close(); note('global-message','Торговая точка подключена.'); });
+  } else if (kind === 'terminal') {
+    const shop = select(state.merchants.map(x => [x.id,x.name]));
+    if (!shop.value) return;
+    const name = textInput(64,'Интернет-магазин');
+    submitForm('Новая касса',[field('Торговая точка',shop),field('Название кассы',name),el('p','С компании спишется ' + money(quote.terminal_fee_minor) + '.','muted')],
+      'Зарегистрировать кассу',() => ['/network/terminals',{merchant_id:shop.value,name:name.value.trim(),tariff_version:quote.version}],
+      () => { $dialog.close(); note('global-message','Касса зарегистрирована.'); });
+  } else if (kind === 'invoice') {
+    const terminal = select(terminals());
+    if (!terminal.value) return;
+    const description = textInput(120,'Например, заказ 248');
+    const sum = textInput(14,'0,00');
+    sum.inputMode = 'decimal';
+    sum.addEventListener('input',() => sum.setCustomValidity(''));
+    submitForm('Новый счёт',[field('Касса',terminal),field('Назначение',description),field('Сумма, VLR',sum),el('p','Счёт действует 15 минут. Покупатель увидит описание и сумму.','muted')],
+      'Создать ссылку',() => {
+        const n = amount(sum.value);
+        if (!n) { sum.setCustomValidity('Введите положительную сумму с двумя знаками после запятой.'); sum.reportValidity(); throw {code:'invalid_action'}; }
+        return ['/network/payments',{terminal_id:terminal.value,description:description.value.trim(),amount_minor:n}];
+      },result => renderNewLink(result));
+  }
+}
+document.querySelectorAll('[data-open]').forEach(b => { b.onclick = () => openForm(b.dataset.open); });
+async function copy(value) {
+  try {
+    await navigator.clipboard.writeText(value);
+    note('dialog-message','Скопировано.');
+  } catch { note('dialog-message','Скопируйте значение из поля вручную.'); }
+}
+function readOnlyInput(value) {
+  const input = el('input',undefined,'key-field');
+  input.value = value;
+  input.readOnly = true;
+  input.addEventListener('focus',() => input.select());
+  return input;
+}
+function renderNewLink(payment) {
+  const content = el('div',undefined,'detail');
+  const link = checkoutLink(payment);
+  content.append(el('p','Передайте ссылку покупателю. Она действует до истечения срока счёта.','muted'),field('Ссылка на оплату',readOnlyInput(link)));
+  const controls = el('div',undefined,'dialog-actions');
+  controls.append(btn('Копировать ссылку',() => copy(link),'primary'),btn('Открыть счёт',() => openPayment(payment.id)));
+  content.append(controls);
+  dialog('Счёт создан',content);
+}
+const transitions = {
+  pending: [['cancel','Отменить счёт']],
+  authorized: [['capture','Списать резерв'],['cancel','Отменить счёт']],
+  captured: [['refund','Вернуть оплату']],
+};
+async function openPayment(paymentId) {
+  if (dialogBusy) return;
+  const version = dialog('Детали счёта',el('p','Загрузка…','muted'));
+  try {
+    const p = await api('/network/payments/' + encodeURIComponent(paymentId));
+    if (version !== state.dialog || !$dialog.open) return;
+    if (!p.is_merchant) throw {code:'not_found'};
+    if (['pending','authorized'].includes(p.status) && new Date(p.expires_at).getTime() <= Date.now()) p.status = 'expired';
+    const detail = el('div',undefined,'detail');
+    detail.append(statusLabel(p.status),el('p',money(p.amount_minor),'amount'),el('h3',p.description),
+      el('p',p.merchant + ' · ' + p.terminal),el('p','Создан: ' + date(p.created_at),'muted'),
+      el('p','Действует до: ' + date(p.expires_at),'muted'),el('code',p.id));
+    if (p.status === 'pending') {
+      const link = checkoutLink(p);
+      detail.append(field('Ссылка на оплату',readOnlyInput(link)),btn('Копировать ссылку',()=>copy(link)));
+    }
+    const actions = el('div',undefined,'dialog-actions');
+    for (const [action,label] of transitions[p.status] || []) {
+      actions.append(btn(label,() => confirmAction(p,action,label),action==='capture'?'primary':'secondary'));
+    }
+    detail.append(actions);
+    dialog('Детали счёта',detail);
+  } catch (e) {
+    if (version !== state.dialog || !$dialog.open) return;
+    note('dialog-message',explain(e),true);
+    byId('dialog-content').replaceChildren();
+  }
+}
+function confirmAction(payment, action, label) {
+  const details = el('div',undefined,'detail'), controls = el('div',undefined,'dialog-actions');
+  details.append(el('p',payment.description),el('p',money(payment.amount_minor),'amount'));
+  const button = btn('Подтвердить', async () => {
+    if (dialogBusy) return;
+    setDialogBusy(true); button.disabled=true;
+    try {
+      await api('/network/payments/' + encodeURIComponent(payment.id) + '/' + action,{method:'POST'});
+      note('global-message','Статус платежа обновлён.');
+      $dialog.close();
+      await sync();
+    } catch (e) { note('dialog-message',explain(e),true); }
+    finally { setDialogBusy(false); button.disabled=false; }
+  },'primary');
+  controls.append(btn('Назад',()=>openPayment(payment.id)),button);
+  details.append(controls);
+  dialog(label + '?',details);
+}
+
+async function credential(terminal) {
+  if (dialogBusy) return;
+  const version = dialog('Доступ кассы',el('p','Загрузка…','muted'));
+  const path = '/network/terminals/' + encodeURIComponent(terminal.id) + '/credential';
+  try {
+    const {credential:key} = await api(path);
+    if (version !== state.dialog || !$dialog.open) return;
+    const detail = el('div',undefined,'detail');
+    detail.append(el('h3',terminal.name),el('p',key ? (key.active ? 'Ключ действует до ' : 'Срок ключа истёк ') + date(key.expires_at) : 'Для этой кассы ещё не выпущен ключ.','muted'));
+    const controls = el('div',undefined,'dialog-actions');
+    const update = issue => {
+      const label = issue ? (key ? 'Заменить ключ' : 'Выпустить ключ') : 'Отозвать ключ';
+      const box = el('div',undefined,'detail');
+      box.append(el('p',key ? 'Текущий ключ перестанет работать, пока устройство не получит новый.' : 'Новый ключ будет показан один раз.'));
+      const confirm = btn(label,async() => {
+        if (dialogBusy) return;
+        setDialogBusy(true); confirm.disabled=true;
+        try {
+          const result = await api(path + (issue ? '' : '/revoke'),{method:'POST',data:{expected_id:key?.id || null}});
+          if (issue) {
+            const secret = el('div',undefined,'detail');
+            secret.append(el('p','Ключ показан один раз. Сохраните его в безопасном месте.'),field('Ключ кассы',readOnlyInput(result.device_key)),
+              el('p','Действует до ' + date(result.expires_at),'muted'),btn('Копировать ключ',()=>copy(result.device_key),'primary'));
+            dialog('Ключ кассы выпущен',secret);
+          } else {
+            note('global-message','Ключ кассы отозван.');
+            $dialog.close();
+          }
+        } catch(e) { note('dialog-message',explain(e),true); }
+        finally { setDialogBusy(false); confirm.disabled=false; }
+      },'primary');
+      box.append(confirm);
+      dialog(label + '?',box);
+    };
+    controls.append(btn(key ? 'Заменить ключ' : 'Выпустить ключ',()=>update(true),'primary'));
+    if (key) controls.append(btn('Отозвать ключ',()=>update(false)));
+    detail.append(controls);
+    dialog('Доступ кассы',detail);
+  } catch (e) {
+    if (version !== state.dialog || !$dialog.open) return;
+    note('dialog-message',explain(e),true);
+    byId('dialog-content').replaceChildren();
+  }
+}
+
+async function enter(me) {
+  state.generation++;
+  byId('account-name').textContent = me.username || 'Аккаунт Velora';
+  byId('gate').hidden = true;
+  byId('workspace').hidden = false;
+  byId('login').reset();
+  byId('login-code-field').hidden = true;
+  byId('login-code').required = false;
+  for (const b of document.querySelectorAll('[data-open]')) b.disabled = true;
+  show(location.hash.slice(1));
+  await refreshDashboard();
+}
+byId('login').onsubmit = async e => {
+  e.preventDefault();
+  const b = byId('login-submit');
+  b.disabled = true;
+  note('auth-message');
+  try {
+    const {token} = await api('/auth/email/login',{method:'POST',data:{
+      email:byId('login-email').value.trim(),password:byId('login-password').value,code:byId('login-code').value.trim() || null,
+    }});
+    if (typeof token !== 'string') throw {code:'unauthorized'};
+    await api('/auth/browser/session',{method:'POST',data:{},token});
+    try { await enter(await api('/me')); } catch (err) {
+      note(byId('workspace').hidden ? 'auth-message' : 'global-message',explain(err),true);
+    }
+  } catch(e) {
+    if (['mfa_required','mfa_invalid'].includes(e.code)) {
+      byId('login-code-field').hidden = false;
+      byId('login-code').required = true;
+      byId('login-code').focus();
+    }
+    note('auth-message',explain(e),true);
+  } finally { b.disabled = false; }
+};
+byId('logout').onclick = async () => {
+  const b = byId('logout'); b.disabled=true;
+  try {
+    await api('/auth/browser/logout',{method:'POST',data:{}});
+    state.generation++;
+    Object.assign(state,{merchants:[],companies:[],payments:[],recent:[],cursor:null,quote:null});
+    currentFilters = {};
+    byId('filters').reset();
+    byId('workspace').hidden = true;
+    byId('gate').hidden = false;
+    note('global-message');
+    note('auth-message');
+    if ($dialog.open) $dialog.close();
+    for (const id of ['recent-payments','all-payments','merchants']) byId(id).replaceChildren();
+    byId('login-email').focus();
+  } catch(e) { note('global-message',explain(e),true); }
+  finally { b.disabled=false; }
+};
+
+void (async () => {
+  const initial = configureServices();
+  try {
+    const me = await api('/me');
+    await initial;
+    await enter(me);
+  } catch (e) {
+    if (e.code !== 'unauthorized') note(byId('workspace').hidden?'auth-message':'global-message',explain(e),true);
+  }
+})();

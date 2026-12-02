@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Disposable integration: new metadata, receipt and request privacy, existing transfer replay."""
 import os,uuid,concurrent.futures
-from smoke import req,ok,make
+from smoke import transfer_body, req,ok,make
 import sqlite_fixture as fixture
 
 def main():
@@ -32,7 +32,7 @@ def main():
     cmd('watch_remove',{'market':'NVA-VLR'},b);assert snap()['watchlist']==['NVA-VLR']
     cmd('watch_remove',{'market':'NVA-VLR'});cmd('template_delete',{'reference':tid});assert not snap()['templates'] and not snap()['watchlist']
     assert ok('/me',token=a)==before_a and ok('/me',token=b)==before_b
-    body={'from_id':aid,'to_id':bid,'amount_minor':'1200'};k=key();transfer=ok('/transfers',body,a,k);assert ok('/transfers',body,a,k)['id']==transfer['id']
+    body=transfer_body(a,aid,b,1200);k=key();transfer=ok('/transfers',body,a,k);assert ok('/transfers',body,a,k)['id']==transfer['id']
     posting=ok('/reports/history?event=transfer',token=a)['items'][0];path='/receipts/'+posting['id']+'/'+aid
     receipt=ok(path,token=a);assert receipt['simulation'] and receipt['amount_minor']=='-1200' and receipt['document_type']=='posting_receipt'
     assert req(path,token=b)[0]==404 and req(path)[0]==401

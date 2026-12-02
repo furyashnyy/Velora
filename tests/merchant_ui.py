@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+"""Real merchant assets with a mocked HTTP contract, not live API or physical device QA."""
+import json
+import os
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+
+root = Path(__file__).resolve().parents[1]
+web = root / 'apps' / 'web'
+out = Path(os.environ.get('VELORA_MERCHANT_SCREENSHOTS', '/tmp/velora-merchant-screenshots'))
+out.mkdir(parents=True, exist_ok=True)
+URL = 'http://localhost:8765/merchant'
+NOW = '2026-12-01T10:00:00Z'
+FUTURE = '2099-12-01T10:15:00Z'
+C = '11111111-1111-4111-8111-111111111111'
+M = '22222222-2222-4222-8222-222222222222'
+T = '33333333-3333-4333-8333-333333333333'
+KEY = '44444444-4444-4444-8444-444444444444'
+P = '55555555-5555-4555-8555-555555555555'
+TOKEN = 'a' * 64
+DEVICE = 'vpos_' + 'b' * 64
+
+
+def item(id, text, amount, status):
+    return {'id': id, 'description': text, 'amount_minor': amount, 'status': status,
+            'terminal_id': T, 'merchant': 'Студия Форма', 'terminal': 'Онлайн-заказы',
+            'created_at': NOW, 'expires_at': FUTURE, 'is_merchant': True}
+
+
+payments = [
+    item('77777777-7777-4777-8777-777777777777', 'Аренда студии', '250000', 'authorized'),
+    item('88888888-8888-4888-8888-888888888888', 'Заказ № 248', '124900', 'captured'),
+    item('99999999-9999-4999-8999-999999999999', 'Печать фотокниги', '42000', 'pending'),
+]
+merchants = [{'id': M, 'company_id': C, 'name': 'Студия Форма', 'terminals': [{'id': T, 'name': 'Онлайн-заказы'}]}]
+companies = [{'id': C, 'name': 'Студия Форма', 'balance_minor': '890000'}]
+
+
+class Server:
+    signed = False
+    credential = None
+
+    def serve(self, route):
+        req = route.request
+        u = urlsplit(req.url)
+        path, q = u.path, parse_qs(u.query)
+        method = req.method
+        body = req.post_data_json if req.post_data else {}
+        status = 200
+
+        if not path.startswith('/api/v1/'):
+            files = {'/merchant': ('merchant.html','text/html'), '/assets/merchant.css': ('merchant.css','text/css'),
+                     '/assets/merchant.js': ('merchant.js','application/javascript'),
+                     '/assets/velora-mark.svg': ('velora-mark.svg','image/svg+xml')}
+            if path not in files:
+                route.fulfill(status=404)
+                return
+            name, mime = files[path]
+            route.fulfill(status=200, body=(web/name).read_bytes(), content_type=mime,
+                          headers={'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'"})
+            return
+        path = path[7:]
+        if path == '/service-links':
+            result = {'bank':'https://bank.example.test','pay':'https://pay.example.test','terminal':'https://point.example.test'}
+        elif path == '/auth/email/login':
+            assert body['email'] == 'demo@example.test'
+            if body['code'] != '112233':
+                status, result = 403, {'error':'mfa_required'}
+            else:
+                result = {'token': TOKEN}
+        elif path == '/auth/browser/session':
+            assert req.headers['authorization'] == 'Bearer ' + TOKEN
+            self.signed, result = True, {'ok':True}
+        elif not self.signed:
+            status, result = 401, {'error':'unauthorized'}
+        elif path == '/auth/browser/logout':
+            self.signed, result = False, {'ok':True}
+        elif path == '/me':
+            result = {'username':'forma.studio'}
+        elif path == '/companies':
+            result = {'items': companies}
+        elif path == '/network/quote':
+            result = {'version': 4, 'merchant_fee_minor':'12000','terminal_fee_minor':'7000'}
+        elif path == '/network/merchants':
+            result = {'items': merchants}
+        elif path == '/network/merchant-payments':
+            items = [p for p in payments if (not q.get('search') or q['search'][0] in p['description'])
+                     and (not q.get('status') or q['status'][0] == p['status'])
+                     and (not q.get('terminal') or q['terminal'][0] == p['terminal_id'])]
+            result = {'items':items,'next_cursor':None,'summary':{'captured_minor':'124900','authorized_minor':'250000'}}
+        elif path == '/network/payments' and method == 'POST':
+            assert body == {'terminal_id':T,'description':'Заказ № 723','amount_minor':'18050'}
+            assert len(req.headers['idempotency-key']) == 36
+            payments.insert(0,item(P,body['description'],body['amount_minor'],'pending'))
+            result = {'id':P,'status':'pending'}
+        elif path.startswith('/network/payments/'):
+            bits = path.split('/')
+            p = next(p for p in payments if p['id'] == bits[3])
+            if method == 'POST':
+                p['status'] = {'refund':'refunded','cancel':'cancelled','capture':'captured'}[bits[-1]]
+            result = p
+        elif path == f'/network/terminals/{T}/credential':
+            if method == 'POST':
+                assert body == {'expected_id': None}
+                self.credential = {'id':KEY,'active':True,'expires_at':FUTURE}
+                result = {**self.credential,'device_key':DEVICE}
+            else:
+                result = {'credential':self.credential}
+        else:
+            raise AssertionError((method,path))
+        route.fulfill(status=status,content_type='application/json',body=json.dumps(result))
+
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH','/usr/bin/chromium'), args=['--no-sandbox'])
+    p = browser.new_page(viewport={'width':390,'height':844},is_mobile=True,has_touch=True,device_scale_factor=1)
+    p.set_default_timeout(5000)
+    faults = []
+    p.on('pageerror',lambda e: faults.append(str(e)))
+    p.route('http://localhost:8765/**',Server().serve)
+    p.goto(URL)
+    expect(p.locator('#gate')).to_be_visible()
+    p.screenshot(path=str(out/'merchant-login-mobile.png'),full_page=True)
+    p.locator('#login-email').fill('demo@example.test')
+    p.locator('#login-password').fill('fixture_password_123')
+    p.locator('#login-submit').click()
+    expect(p.locator('#login-code')).to_be_visible()
+    p.locator('#login-code').fill('112233')
+    p.locator('#login-submit').click()
+    expect(p.locator('#stat-volume')).to_contain_text('1 249,00 VLR')
+    for w in [320,360,390,768,1366]:
+        p.set_viewport_size({'width':w,'height':844})
+        assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'),w
+    p.screenshot(path=str(out/'merchant-overview-desktop.png'),full_page=True)
+    p.set_viewport_size({'width':390,'height':844})
+    p.screenshot(path=str(out/'merchant-overview-mobile.png'),full_page=True)
+    p.locator('#overview-create').click()
+    p.get_by_label('Назначение').fill('Заказ № 723')
+    p.get_by_label('Сумма, VLR').fill('180,50')
+    p.screenshot(path=str(out/'merchant-invoice-mobile.png'),full_page=True)
+    p.get_by_role('button',name='Создать ссылку').click()
+    expect(p.get_by_label('Ссылка на оплату')).to_have_value('https://pay.example.test/pay/'+P)
+    p.locator('#dialog-close').click()
+    p.locator('[data-view="payments"]').click()
+    expect(p.locator('#all-payments')).to_contain_text('Заказ № 723')
+    p.screenshot(path=str(out/'merchant-payments-mobile.png'),full_page=True)
+    p.locator('#filter-status').select_option('authorized')
+    p.locator('#filters button').click()
+    expect(p.locator('#all-payments .record')).to_have_count(1)
+    p.locator('#all-payments .record').click()
+    p.get_by_role('button',name='Списать резерв').click()
+    p.get_by_role('button',name='Подтвердить').click()
+    expect(p.locator('#all-payments .record')).to_have_count(0)
+    p.locator('#filter-status').select_option('captured')
+    p.locator('#filters button').click()
+    p.locator('#all-payments .record').filter(has_text='Аренда студии').click()
+    p.get_by_role('button',name='Вернуть оплату').click()
+    p.get_by_role('button',name='Подтвердить').click()
+    expect(p.locator('#all-payments .record')).to_have_count(1)
+    p.locator('[data-view="terminals"]').click()
+    expect(p.locator('#view-terminals')).to_be_visible()
+    p.screenshot(path=str(out/'merchant-terminals-mobile.png'),full_page=True)
+    p.get_by_role('button',name='Доступ кассы').click()
+    p.get_by_role('button',name='Выпустить ключ').click()
+    p.get_by_role('button',name='Выпустить ключ').click()
+    expect(p.get_by_label('Ключ кассы',exact=True)).to_have_value(DEVICE)
+    p.locator('#dialog-close').click()
+    expect(p.get_by_label('Ключ кассы',exact=True)).to_have_count(0)
+    assert p.evaluate('localStorage.length + sessionStorage.length') == 0
+    p.locator('#logout').click()
+    expect(p.locator('#gate')).to_be_visible()
+    assert not faults, faults
+    browser.close()
+print('PASS: merchant login/MFA, issuer link, invoice, payment filters/capture/refund, terminals, credential, logout, mobile widths')

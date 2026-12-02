@@ -2,7 +2,7 @@
 """Live integration test. Destructive fixture provisioning ONLY in disposable Compose DB."""
 import os, subprocess, uuid, concurrent.futures
 from pathlib import Path
-from smoke import req, ok, make
+from smoke import req, ok, make, receive_card, transfer_body, send_to_card
 ROOT=Path(__file__).resolve().parents[1]
 
 def key(): return str(uuid.uuid4())
@@ -45,17 +45,30 @@ def main():
     new=ok('/accounts',{'bank':bank},customer); assert ok('/accounts',{'bank':bank},customer)['id']==new['id']
     assert balance(customer,bank)==0
     before=balance(founder); reserve=bank_reserve(bank); source_reserve=bank_reserve('velora')
-    body={'from_id':fa['id'],'to_id':new['id'],'amount_minor':'1000'}; idem=key()
-    assert req('/settlements',body,customer,key())[0]==404
+    home_card=receive_card(customer); bank_card=receive_card(customer,bank)
+    assert home_card['number']!=bank_card['number'] and bank_card['bank']==bank
+    q=ok('/transfers/quote',{'from_id':fa['id'],'card_number':home_card['number'],'amount_minor':'1000'},founder)
+    assert {x['bank_name'] for x in q['options']}=={home_card['bank_name'],bank_card['bank_name']}
+    p=next(x for x in q['options'] if x['bank_name']==bank_card['bank_name'])
+    sibling=next(x for x in q['options'] if x['bank_name']==home_card['bank_name'])
+    body={'quote_id':p['quote_id']}; idem=key()
+    assert req('/transfers',body,customer,key())[0]==400
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
-        transfers=list(pool.map(lambda _:ok('/settlements',body,founder,idem),range(2)))
+        transfers=list(pool.map(lambda _:ok('/transfers',body,founder,idem),range(2)))
     assert transfers[0]['id']==transfers[1]['id'] and sorted(t['replayed'] for t in transfers)==[False,True]
-    assert req('/settlements',{**body,'amount_minor':'1001'},founder,idem)[0]==409
+    assert req('/transfers',{'quote_id':sibling['quote_id']},founder,key())[0]==400
+    assert req('/transfers',transfer_body(founder,fa['id'],customer,1001,bank),founder,idem)[0]==409
     assert balance(founder)==before-1000 and balance(customer,bank)==1000
     assert bank_reserve(bank)==reserve+1000 and bank_reserve('velora')==source_reserve-1000
-    ok('/settlements',{'from_id':new['id'],'to_id':fa['id'],'amount_minor':'1000'},customer,key())
+    assert req('/settlements',{'from_id':new['id'],'to_id':fa['id'],'amount_minor':'1000'},customer,key())[0]==400
+    send_to_card(customer,new['id'],founder,1000)
     assert balance(founder)==before and balance(customer,bank)==0
     assert bank_reserve(bank)==reserve and bank_reserve('velora')==source_reserve
+    own={'from_id':ca['id'],'to_id':new['id'],'amount_minor':'1000'}
+    ok('/settlements',own,customer,key())
+    assert balance(customer,bank)==1000
+    ok('/settlements',{'from_id':new['id'],'to_id':ca['id'],'amount_minor':'1000'},customer,key())
+    assert balance(customer,bank)==0
     start=balance(customer); rejected,q=submit(customer)
     outcome=ok('/regulator/applications/'+rejected+'/decision',{'decision':'reject','reason':'Disposable rejection review'},reviewer)
     assert outcome['status']=='rejected' and balance(customer)==start-fee
