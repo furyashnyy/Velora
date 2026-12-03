@@ -15,7 +15,17 @@ pub(crate) async fn status(State(app):State<App>,h:HeaderMap)->Api<Json<Value>> 
 let mut v=core::auth::status(&app.db,&session_hash(&h)?).await?;v["configured"]=json!(app.mfa_key.is_some());Ok(Json(v))
 }
 pub(crate) async fn begin(State(app):State<App>,h:HeaderMap,Json(b):Json<Begin>)->Api<Json<Value>> {
-let _permit=password_permit(&app)?;Ok(Json(core::auth::begin(&app.db,&session_hash(&h)?,app.mfa_key.as_ref(),b.password).await?))
+let _permit=password_permit(&app)?;
+let mut data=core::auth::begin(&app.db,&session_hash(&h)?,app.mfa_key.as_ref(),b.password).await?;
+if let Some(code)=data["uri"].as_str().and_then(|uri|qrcode::QrCode::new(uri.as_bytes()).ok()){
+    // Return a plain module grid, not HTML or an externally fetched image.
+    let width=code.width();
+    let matrix:Vec<String>=code.into_colors().chunks(width).map(|line|
+        line.iter().map(|module|if *module==qrcode::Color::Dark {'1'}else{'0'}).collect()
+    ).collect();
+    data["qr"]=json!(matrix);
+}
+Ok(Json(data))
 }
 pub(crate) async fn cancel(State(app):State<App>,h:HeaderMap)->Api<Json<Value>> {
 core::auth::cancel(&app.db,&session_hash(&h)?).await?;ok()

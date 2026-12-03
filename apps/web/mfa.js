@@ -1,6 +1,6 @@
 'use strict';
 let mfaSeq=0,mfaBusy=false,mfaActive=false,mfaConfigured=false,mfaEnabled=false;
-let mfaOperation=null;
+let mfaOperation=null,mfaStateRead=null,mfaEventsSnapshot=null;
 let emailDeadline=0,resendAt=0,enrollmentDeadline=0,mfaTimer=0,emailBusy=false,emailRevision=0;
 const otp=$('mfa-email-code');
 const otpSlots=[...document.querySelectorAll('.security-code-slots span')];
@@ -33,6 +33,7 @@ function clearEmail(){
 function clearMfaEnrollment(){
   enrollmentDeadline=0;$('mfa-enrollment-expiry').textContent='';
   $('mfa-secret').textContent='';$('mfa-enrollment').hidden=true;$('mfa-confirm').reset();
+  $('mfa-qr').replaceChildren();$('mfa-qr').hidden=true;$('mfa-qr-help').hidden=true;$('mfa-manual').open=true;
 }
 function syncMfaPhase(){
   const canStart=mfaActive&&mfaConfigured&&!mfaEnabled&&$('mfa-enrollment').hidden;
@@ -63,12 +64,12 @@ window.addEventListener('focus',syncMfaTimer);
 window.addEventListener('pageshow',syncMfaTimer);
 
 function clearMfaPhase(){
-  mfaSeq++;clearTimeout(mfaTimer);clearEmail();clearMfaEnrollment();
+  mfaSeq++;mfaStateRead=null;clearTimeout(mfaTimer);clearEmail();clearMfaEnrollment();
   $('mfa-begin').reset();$('mfa-change').reset();
   mfaConfigured=mfaEnabled=false;syncMfaPhase();msg('mfa-message');
 }
 function resetMfa(){
-  mfaActive=mfaBusy=false;mfaOperation=null;
+  mfaActive=mfaBusy=false;mfaOperation=null;mfaEventsSnapshot=null;
   $('mfa-panel').removeAttribute('aria-busy');
   $('mfa-panel').querySelectorAll('button').forEach(button=>button.disabled=false);
   clearMfaPhase();$('mfa-state').textContent='Проверяем состояние…';$('mfa-events').replaceChildren();
@@ -81,21 +82,32 @@ function mfaView(view){
   if(active)void loadMfa();
   else clearMfaPhase();
 }
-async function loadMfa(){
-  if(!token||!mfaActive)return;
-  clearMfaPhase();
-  const e=epoch,s=mfaSeq;
-  $('mfa-state').textContent='Проверяем состояние…';
+async function loadMfa({background=false}={}){
+  if(!token||!mfaActive||mfaStateRead||(background&&(mfaBusy||emailBusy)))return;
+  if(!background){clearMfaPhase();$('mfa-state').textContent='Проверяем состояние…';}
+  const e=epoch,s=mfaSeq,request=mfaStateRead={};
   try{
     const d=await api('/security/mfa');
     if(e!==epoch||s!==mfaSeq)return;
-    mfaEnabled=d.enabled===true;mfaConfigured=d.configured===true;
-    $('mfa-state').textContent=d.enabled?'Включена · резервных кодов: '+d.recovery_remaining+(d.configured?'':' · ключ сервера недоступен'):d.configured?'Выключена'+(d.pending?' · предыдущая настройка будет заменена':''):'Не настроена на сервере';
+    const nextEnabled=d.enabled===true,nextConfigured=d.configured===true;
+    if(background&&(mfaBusy||emailBusy))return;
+    if(background&&(nextEnabled!==mfaEnabled||nextConfigured!==mfaConfigured)){
+      clearEmail();clearMfaEnrollment();$('mfa-begin').reset();$('mfa-change').reset();msg('mfa-message');
+    }
+    mfaEnabled=nextEnabled;mfaConfigured=nextConfigured;
+    const status=d.enabled?'Включена · резервных кодов: '+d.recovery_remaining+(d.configured?'':' · ключ сервера недоступен'):d.configured?'Выключена'+(d.pending?' · предыдущая настройка будет заменена':''):'Не настроена на сервере';
+    if($('mfa-state').textContent!==status)$('mfa-state').textContent=status;
+    if(typeof configurePasswordMfa==='function')configurePasswordMfa(mfaEnabled);
     syncMfaPhase();
-    $('mfa-events').replaceChildren();
-    for(const x of d.events||[])row($('mfa-events'),({enabled:'2FA включена',disabled:'2FA отключена',recovery_used:'Использован резервный код',recovery_rotated:'Резервные коды заменены'})[x.kind]||'Событие',dateLabel(x.created_at),'');
-  }catch(error){if(e===epoch&&s===mfaSeq)$('mfa-state').textContent=err(error);}
+    const snapshot=JSON.stringify(d.events||[]);
+    if(snapshot!==mfaEventsSnapshot){
+      mfaEventsSnapshot=snapshot;$('mfa-events').replaceChildren();
+      for(const x of d.events||[])row($('mfa-events'),({enabled:'2FA включена',disabled:'2FA отключена',recovery_used:'Использован резервный код',recovery_rotated:'Резервные коды заменены'})[x.kind]||'Событие',dateLabel(x.created_at),'');
+    }
+  }catch(error){if(e===epoch&&s===mfaSeq&&!background)$('mfa-state').textContent=err(error);}
+  finally{if(mfaStateRead===request)mfaStateRead=null;}
 }
+function refreshMfaStatus(){return loadMfa({background:true});}
 async function mfaRun(fn,mutation=false){
   if(mfaBusy||!token)return;
   mfaBusy=true;
@@ -108,10 +120,26 @@ async function mfaRun(fn,mutation=false){
   catch(error){if(e===epoch&&s===mfaSeq)msg('mfa-message',err(error)+(mutation&&error.message==='network_error'?' Если подтверждение уже выполнено, войдите заново и замените резервные коды.':''),true);}
   finally{if(mfaOperation===operation){mfaBusy=false;mfaOperation=null;spinner.removeAttribute('aria-busy');buttons.forEach(b=>b.disabled=false);}}
 }
+function renderMfaQr(grid){
+  if(!Array.isArray(grid)||grid.length<21||grid.length>177||(grid.length-21)%4!==0||
+      !grid.every(line=>typeof line==='string'&&line.length===grid.length&&/^[01]+$/.test(line)))return;
+  const ns='http://www.w3.org/2000/svg',side=grid.length+8;
+  const svg=document.createElementNS(ns,'svg'),background=document.createElementNS(ns,'rect'),ink=document.createElementNS(ns,'path');
+  svg.setAttribute('viewBox','0 0 '+side+' '+side);
+  svg.setAttribute('role','img');
+  svg.setAttribute('aria-label','QR-код для добавления Velora в приложение-аутентификатор');
+  svg.setAttribute('shape-rendering','crispEdges');
+  background.setAttribute('width',String(side));background.setAttribute('height',String(side));background.setAttribute('fill','#fff');
+  const modules=[];
+  grid.forEach((line,y)=>{for(let x=0;x<line.length;x++)if(line[x]==='1')modules.push('M'+(x+4)+' '+(y+4)+'h1v1h-1z');});
+  ink.setAttribute('fill','#000');ink.setAttribute('d',modules.join(''));
+  svg.append(background,ink);$('mfa-qr').replaceChildren(svg);$('mfa-qr').hidden=false;
+  $('mfa-qr-help').hidden=false;$('mfa-manual').open=false;
+}
 function showMfaEnrollment(data,started){
   clearEmail();clearMfaEnrollment();msg('mfa-message');
   enrollmentDeadline=expiresFrom(started,data.expires_in);
-  $('mfa-secret').textContent=data.secret;
+  $('mfa-secret').textContent=data.secret;renderMfaQr(data.qr);
   $('mfa-enrollment').hidden=false;
   syncMfaPhase();syncMfaTimer();
   if(!$('mfa-enrollment').hidden)$('mfa-confirm-code').focus({preventScroll:true});
@@ -186,13 +214,12 @@ otp.addEventListener('paste',event=>{
   updateOtp();
 });
 function mfaReauth(codes){reset();if(MINI_BANK){const screen=$('mfa-recovery-screen');document.body.append(screen);$('mini-bank-gate').hidden=Array.isArray(codes)&&codes.length>0;}if(Array.isArray(codes)&&codes.length){$('auth-form').hidden=true;$('mfa-recovery-codes').textContent=codes.join('\n');$('mfa-recovery-screen').hidden=false;}else msg('auth-error','Настройки изменены. Войдите заново.');}
-$('mfa-refresh').onclick=()=>loadMfa();
 $('mfa-begin').onsubmit=ev=>{
   ev.preventDefault();if(passwordless||!token||!mfaActive||mfaBusy)return;
   const password=$('mfa-password').value,started=Date.now();$('mfa-password').value='';msg('mfa-message');
   mfaRun(async current=>{const data=await api('/security/mfa/begin','POST',{password});if(current())showMfaEnrollment(data,started);});
 };
-$('mfa-cancel').onclick=()=>mfaRun(async current=>{await api('/security/mfa/cancel','POST');if(current()){await loadMfa();if(mfaActive)msg('mfa-message','Настройка отменена.');}});
+$('mfa-cancel').onclick=()=>mfaRun(async current=>{await api('/security/mfa/cancel','POST');if(current()){clearMfaPhase();await loadMfa();if(mfaActive)msg('mfa-message','Настройка отменена.');}});
 $('mfa-confirm').onsubmit=ev=>{ev.preventDefault();syncMfaTimer();if(!remaining(enrollmentDeadline)||mfaBusy||!mfaActive)return;if(!confirm('Включить 2FA? Все сессии, developer-ключи и доступ Mini App будут отозваны.'))return;const code=$('mfa-confirm-code').value.trim();$('mfa-confirm').reset();mfaRun(async (current,sameUser)=>{const d=await api('/security/mfa/confirm','POST',{code});if(sameUser())mfaReauth(d.recovery_codes);},true);};
 $('mfa-change').onsubmit=ev=>{ev.preventDefault();if(!mfaActive||mfaBusy)return;if(!confirm('Изменить защиту и отозвать все сессии, developer-ключи и доступ Mini App?'))return;const data={password:$('mfa-change-password').value,code:$('mfa-change-code').value.trim(),action:$('mfa-action').value};$('mfa-change').reset();mfaRun(async (current,sameUser)=>{const d=await api('/security/mfa/change','POST',data);if(sameUser())mfaReauth(d.recovery_codes);},true);};
 $('mfa-copy-secret').onclick=async()=>{try{await navigator.clipboard.writeText($('mfa-secret').textContent);msg('mfa-message','Секрет скопирован. Очистите буфер обмена после настройки.');}catch{msg('mfa-message','Скопируйте секрет вручную.',true);}};

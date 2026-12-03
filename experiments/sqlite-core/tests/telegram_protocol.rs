@@ -38,9 +38,9 @@ async fn signed_exchange_link_revoke_and_replay(){
  for view in ["cards","history","notifications"]{assert_eq!(telegram::read(&db,token,view).await.unwrap()["simulation"],true);}
  assert!(telegram::read(&db,token,"transfers").await.is_err());assert!(telegram::read(&db,a["token"].as_str().unwrap(),"home").await.is_err());assert!(core::reads::accounts(&db,&hash(&issued)).await.is_err());
  assert!(matches!(telegram::exchange(&db,&p,bot).await,Err(Error::MiniReplay)));
- // Reset only the rate bucket in this disposable database; test cap across five unique proofs.
+ // Reset only the rate bucket in this disposable database; check that all five unique sessions remain active.
  for i in 0..4{sqlx::query("DELETE FROM auth_attempts WHERE bucket=?").bind(format!("mini:exchange:{tid}")).execute(&db).await.unwrap();telegram::exchange(&db,&proof(bot,tid,&format!("unique{i}"),0),bot).await.unwrap();}
- assert_eq!(telegram::settings(&db,&ha).await.unwrap()["active_sessions"],3);
+ assert_eq!(telegram::settings(&db,&ha).await.unwrap()["active_sessions"],5);
  telegram::consent(&db,&ha,None,"revoke",None,None).await.unwrap();assert!(telegram::read(&db,token,"home").await.is_err());
  sqlx::query("DELETE FROM auth_attempts WHERE bucket=?").bind(format!("mini:exchange:{tid}")).execute(&db).await.unwrap();assert!(matches!(telegram::exchange(&db,&p,bot).await,Err(Error::MiniReplay)));
  let fresh=telegram::exchange(&db,&proof(bot,tid,"fresh",0),bot).await.unwrap();assert!(telegram::logout(&db,fresh["token"].as_str().unwrap()).await.unwrap());assert!(telegram::read(&db,fresh["token"].as_str().unwrap(),"home").await.is_err());
@@ -130,4 +130,120 @@ async fn suspension_prevents_new_bank_and_mini_sessions_without_deleting_account
  assert!(auth::login(&db,None,"suspend_test",pass.into(),None).await.is_ok());
  assert!(telegram::exchange(&db,&proof(bot,tid,"restored",0),bot).await.is_ok());
  db.close().await;
+}
+
+#[tokio::test]
+async fn verified_telegram_account_can_set_first_password_and_keeps_telegram_consent() {
+    let _fixture=PASSWORD_FIXTURE.lock().await;
+    let dir=Temp::new();
+    let db=core::open(&dir.0.join("db.sqlite3")).await.unwrap();
+    let bot="local-test-fixture-not-a-real-bot-token";
+    let tid=41738426;
+    let init=proof(bot,tid,"initial-password",0);
+    let mini=telegram::register_telegram(&db,&init,bot,"dual_login_user").await.unwrap();
+    let token=mini["token"].as_str().unwrap();
+    let uid:String=sqlx::query_scalar("SELECT user_id FROM telegram_links WHERE telegram_id=?")
+        .bind(tid).fetch_one(&db).await.unwrap();
+    let unverified=[7;32];
+    sqlx::query("INSERT INTO sessions VALUES(?,?,unixepoch()+900)")
+        .bind(unverified.to_vec()).bind(&uid).execute(&db).await.unwrap();
+    assert_eq!(core::reads::accounts(&db,&unverified).await.unwrap()["email_verified"],false);
+    assert!(matches!(core::reauth::issue(&db,&unverified,"password_set").await,Err(Error::ScopeDenied)));
+    assert!(matches!(auth::set_initial_password(&db,&unverified,None,"000000".into(),"test-initial-password".into(),None).await,Err(Error::ScopeDenied)));
+    let email="dual-login@example.test";
+    let (_,attach)=telegram::attach_email(&db,token,email).await.unwrap();
+    assert!(telegram::finish_email_delivery(&db,token,email,&attach,true).await.unwrap());
+    telegram::confirm_email(&db,token,email,&attach).await.unwrap();
+    let bank=telegram::bank_session(&db,token,&init,bot,None,None,None).await.unwrap();
+    let session=hash(&bank);
+    let info=core::reads::accounts(&db,&session).await.unwrap();
+    assert_eq!(info["email_verified"],true);
+    assert_eq!(info["telegram_only"],true);
+    assert!(matches!(core::email_auth::login(&db,None,email,"test-initial-password".into(),None).await,Err(Error::Unauthorized)));
+    let (_,incorrect_purpose)=core::reauth::issue(&db,&session,"mfa_begin").await.unwrap();
+    assert!(matches!(auth::set_initial_password(&db,&session,None,incorrect_purpose,"test-initial-password".into(),None).await,Err(Error::PasswordIncorrect)));
+    let (recipient,code)=core::reauth::issue(&db,&session,"password_set").await.unwrap();
+    assert_eq!(recipient,email);
+    assert!(matches!(auth::set_initial_password(&db,&unverified,None,code.clone(),"test-initial-password".into(),None).await,Err(Error::PasswordIncorrect)));
+    let key=auth::developer_issue(&db,&session,None,"fixture key","accounts:read",None).await.unwrap();
+    auth::set_initial_password(&db,&session,None,code.clone(),"test-initial-password".into(),None).await.unwrap();
+    assert!(matches!(auth::set_initial_password(&db,&session,None,code.clone(),"test-second-password".into(),None).await,Err(Error::Unauthorized)));
+    assert!(core::reads::accounts(&db,&unverified).await.is_err());
+    assert!(telegram::resume(&db,token,&init,bot).await.is_err());
+    assert!(auth::developer_read(&db,key["key"].as_str().unwrap(),"accounts:read").await.is_err());
+    let count:i64=sqlx::query_scalar("SELECT count(*) FROM session_events WHERE user_id=? AND kind='password_changed'").bind(&uid).fetch_one(&db).await.unwrap();
+    assert_eq!(count,1);
+    let login=core::email_auth::login(&db,None,email,"test-initial-password".into(),None).await.unwrap();
+    let now=hash(&login);
+    assert_eq!(core::reads::accounts(&db,&now).await.unwrap()["telegram_only"],false);
+    assert!(matches!(auth::set_initial_password(&db,&now,None,code,"test-second-password".into(),None).await,Err(Error::ScopeDenied)));
+    let fresh_init=proof(bot,tid,"after-password",0);
+    let fresh=telegram::exchange(&db,&fresh_init,bot).await.unwrap();
+    let fresh_bank=telegram::bank_session(&db,fresh["token"].as_str().unwrap(),&fresh_init,bot,None,None,None).await.unwrap();
+    assert_eq!(core::reads::accounts(&db,&hash(&fresh_bank)).await.unwrap()["username"],"dual_login_user");
+    auth::change_password(&db,&now,None,"test-initial-password".into(),"test-next-password-after-first".into(),None).await.unwrap();
+    assert!(matches!(telegram::exchange(&db,&proof(bot,tid,"after-normal-password-change",0),bot).await,Err(Error::MiniNotEnabled)));
+    db.close().await;
+}
+
+fn totp_at_current_step(secret:&str)->String {
+    let (mut carry,mut bits)=(0u32,0u32);
+    let mut bytes=Vec::new();
+    for ch in secret.bytes(){
+        let part=b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".iter().position(|&b|b==ch).unwrap() as u32;
+        carry=(carry<<5)|part;bits+=5;
+        if bits>=8{bits-=8;bytes.push(((carry>>bits)&255)as u8);}
+    }
+    let step=SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs()/30;
+    let mut mac=Hmac::<sha1::Sha1>::new_from_slice(&bytes).unwrap();
+    mac.update(&step.to_be_bytes());
+    let bytes=mac.finalize().into_bytes();
+    let offset=usize::from(bytes[19]&15);
+    format!("{:06}",(u32::from_be_bytes(bytes[offset..offset+4].try_into().unwrap())&0x7fff_ffff)%1_000_000)
+}
+
+#[tokio::test]
+async fn first_password_setup_requires_and_preserves_existing_mfa() {
+    let _fixture=PASSWORD_FIXTURE.lock().await;
+    let dir=Temp::new();
+    let db=core::open(&dir.0.join("db.sqlite3")).await.unwrap();
+    let bot="local-test-fixture-not-a-real-bot-token";
+    let tid=45762831;
+    let key=[11;32];
+    let first=proof(bot,tid,"start-first-password-with-mfa",0);
+    let mini=telegram::register_telegram(&db,&first,bot,"dual_login_mfa").await.unwrap();
+    let token=mini["token"].as_str().unwrap();
+    let email="dual-mfa@example.test";
+    let (_,attach)=telegram::attach_email(&db,token,email).await.unwrap();
+    assert!(telegram::finish_email_delivery(&db,token,email,&attach,true).await.unwrap());
+    telegram::confirm_email(&db,token,email,&attach).await.unwrap();
+    let start=telegram::bank_session(&db,token,&first,bot,Some(&key),None,None).await.unwrap();
+    let start=hash(&start);
+    let (_,email_mfa)=core::reauth::issue(&db,&start,"mfa_begin").await.unwrap();
+    let enrollment=auth::begin(&db,&start,Some(&key),email_mfa).await.unwrap();
+    let codes=auth::activate(&db,&start,Some(&key),&totp_at_current_step(enrollment["secret"].as_str().unwrap())).await.unwrap();
+    let init=proof(bot,tid,"after-enable-mfa",0);
+    let mini=telegram::exchange(&db,&init,bot).await.unwrap();
+    let token=mini["token"].as_str().unwrap();
+    let logged=telegram::bank_session(&db,token,&init,bot,Some(&key),Some(&codes[0]),None).await.unwrap();
+    let session=hash(&logged);
+    let (_,expires)=core::reauth::issue(&db,&session,"password_set").await.unwrap();
+    sqlx::query("UPDATE security_email_challenges SET expires_at=unixepoch()-1,created_at=unixepoch()-61 WHERE token_hash=? AND purpose='password_set'")
+        .bind(&session).execute(&db).await.unwrap();
+    let pass="test-dual-mfa-password";
+    assert!(matches!(auth::set_initial_password(&db,&session,Some(&key),expires,pass.into(),Some(&codes[1])).await,Err(Error::PasswordIncorrect)));
+    let (_,otp)=core::reauth::issue(&db,&session,"password_set").await.unwrap();
+    assert!(matches!(auth::set_initial_password(&db,&session,Some(&key),otp.clone(),pass.into(),None).await,Err(Error::MfaRequired)));
+    assert!(matches!(auth::set_initial_password(&db,&session,Some(&key),otp.clone(),pass.into(),Some(&codes[0])).await,Err(Error::MfaInvalid)));
+    assert_eq!(core::reads::accounts(&db,&session).await.unwrap()["telegram_only"],true);
+    auth::set_initial_password(&db,&session,Some(&key),otp,pass.into(),Some(&codes[1])).await.unwrap();
+    assert!(matches!(core::email_auth::login(&db,Some(&key),email,pass.into(),None).await,Err(Error::MfaRequired)));
+    let web=core::email_auth::login(&db,Some(&key),email,pass.into(),Some(&codes[2])).await.unwrap();
+    assert_eq!(auth::status(&db,&hash(&web)).await.unwrap()["enabled"],true);
+    let fresh=proof(bot,tid,"after-password-with-mfa",0);
+    let mini=telegram::exchange(&db,&fresh,bot).await.unwrap();
+    let token=mini["token"].as_str().unwrap();
+    assert!(matches!(telegram::bank_session(&db,token,&fresh,bot,Some(&key),None,None).await,Err(Error::MfaRequired)));
+    assert!(telegram::bank_session(&db,token,&fresh,bot,Some(&key),Some(&codes[3]),None).await.is_ok());
+    db.close().await;
 }

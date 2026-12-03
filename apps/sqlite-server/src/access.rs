@@ -47,3 +47,13 @@ Ok(Json(core::auth::developer_read(&app.db,bearer(&h)?,"history:read").await?))
 pub(crate) async fn change_password(State(app):State<App>,h:HeaderMap,Json(b):Json<PasswordChange>)->Api<Json<Value>> {
 let _permit=password_permit(&app)?;core::auth::change_password(&app.db,&session_hash(&h)?,app.mfa_key.as_ref(),b.current_password,b.new_password,b.code.as_deref()).await?;Ok(Json(json!({"ok":true,"reauthenticate":true})))
 }
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct InitialPassword { email_code:String, new_password:String, code:Option<String> }
+
+pub(crate) async fn set_initial_password(State(app):State<App>,h:HeaderMap,Json(b):Json<InitialPassword>)->Api<Json<Value>> {
+    let _permit=password_permit(&app)?;
+    core::auth::set_initial_password(&app.db,&session_hash(&h)?,app.mfa_key.as_ref(),b.email_code,b.new_password,b.code.as_deref()).await?;
+    Ok(Json(json!({"ok":true,"reauthenticate":true})))
+}

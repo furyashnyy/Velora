@@ -53,6 +53,38 @@ pub async fn cancel(pool:&SqlitePool,t:&[u8])->Result<()> {let u=user_for_token(
 pub async fn activate(pool:&SqlitePool,t:&[u8],k:Option<&[u8;32]>,proof:&str)->Result<Vec<String>>{let u=user_for_token(pool,t).await?;rate(pool,&format!("mfa:confirm:{u}"),5).await?;let mut tx=writer(pool).await?;if actor(&mut tx,t).await?!=u{return Err(Error::Unauthorized);}let p:Option<(String,Vec<u8>)>=sqlx::query_as("SELECT id,sealed FROM mfa_pending WHERE user_id=? AND token_hash=? AND expires_at>unixepoch()").bind(&u).bind(t).fetch_optional(&mut *tx).await?;let (fid,blob)=p.ok_or(Error::MfaStateChanged)?;let c=matched(&unseal(k,&u,&fid,&blob)?,proof.trim())?.ok_or(Error::MfaInvalid)?;let n=sqlx::query("INSERT INTO mfa_factors(user_id,id,sealed,last_counter) SELECT ?,?,?,? WHERE ? BETWEEN unixepoch()/30-1 AND unixepoch()/30+1 AND NOT EXISTS(SELECT 1 FROM mfa_factors WHERE user_id=?)").bind(&u).bind(&fid).bind(blob).bind(c).bind(c).bind(&u).execute(&mut *tx).await?.rows_affected();if n!=1{return Err(Error::MfaInvalid);}let codes=new_recovery(&mut tx,&fid).await?;sqlx::query("DELETE FROM mfa_pending WHERE user_id=?").bind(&u).execute(&mut *tx).await?;event(&mut tx,&u,"enabled").await?;invalidate(&mut tx,&u).await?;tx.commit().await?;Ok(codes)}
 pub async fn change(pool:&SqlitePool,t:&[u8],k:Option<&[u8;32]>,password:String,proof:&str,rotate:bool)->Result<Vec<String>>{let u=user_for_token(pool,t).await?;rate(pool,&format!("mfa:change:{u}"),5).await?;let h=crate::reauth::prepare(pool,t,&u,"mfa_change",password).await?;let mut tx=writer(pool).await?;if actor(&mut tx,t).await?!=u{return Err(Error::Unauthorized);}crate::reauth::consume(&mut tx,t,&u,"mfa_change",&h).await?;if !consume(&mut tx,&u,k,Some(proof)).await?{return Err(Error::MfaStateChanged);}let codes=if rotate{let fid:String=sqlx::query_scalar("SELECT id FROM mfa_factors WHERE user_id=?").bind(&u).fetch_one(&mut *tx).await?;sqlx::query("DELETE FROM mfa_recovery WHERE factor_id=?").bind(&fid).execute(&mut *tx).await?;let codes=new_recovery(&mut tx,&fid).await?;event(&mut tx,&u,"recovery_rotated").await?;codes}else{sqlx::query("DELETE FROM mfa_factors WHERE user_id=?").bind(&u).execute(&mut *tx).await?;event(&mut tx,&u,"disabled").await?;Vec::new()};invalidate(&mut tx,&u).await?;tx.commit().await?;Ok(codes)}
 pub async fn change_password(pool:&SqlitePool,t:&[u8],k:Option<&[u8;32]>,old:String,new:String,proof:Option<&str>)->Result<()> {let u=user_for_token(pool,t).await?;rate(pool,&format!("password:{u}"),5).await?;if old==new{return Err(Error::Invalid);}let h=password_for(pool,&u,old).await?;let replacement=hash_password(new).await?;let mut tx=writer(pool).await?;if actor(&mut tx,t).await?!=u{return Err(Error::Unauthorized);}password_still(&mut tx,&u,&h).await?;consume(&mut tx,&u,k,proof).await?;let sid:String=sqlx::query_scalar("SELECT id FROM session_metadata WHERE token_hash=?").bind(t).fetch_one(&mut *tx).await?;sqlx::query("UPDATE users SET password_hash=? WHERE id=?").bind(replacement).bind(&u).execute(&mut *tx).await?;sqlx::query("INSERT INTO session_events(user_id,session_id,kind) VALUES(?,?,'password_changed')").bind(&u).bind(sid).execute(&mut *tx).await?;tx.commit().await?;Ok(())}
+/// Turn an existing, verified Telegram identity into a dual sign-in account.
+pub async fn set_initial_password(pool:&SqlitePool,t:&[u8],k:Option<&[u8;32]>,email_code:String,new:String,mfa_proof:Option<&str>)->Result<()> {
+    let u=user_for_token(pool,t).await?;
+    rate(pool,&format!("password-set:{u}"),8).await?;
+    const ELIGIBLE:&str="telegram_only=1 AND email_verified=1 AND email IS NOT NULL AND deleted_at IS NULL
+        AND deletion_due_at IS NULL AND EXISTS(SELECT 1 FROM telegram_links WHERE user_id=users.id)
+        AND NOT EXISTS(SELECT 1 FROM admin_suspensions WHERE user_id=users.id)";
+    let eligible:String=format!("SELECT id FROM users WHERE id=? AND {ELIGIBLE}");
+    if sqlx::query_scalar::<_,String>(&eligible).bind(&u).fetch_optional(pool).await?.is_none(){
+        return Err(Error::ScopeDenied);
+    }
+    let proof=crate::reauth::prepare(pool,t,&u,"password_set",email_code).await?;
+    // Never accept an ordinary password, even if account eligibility changes concurrently.
+    if !matches!(&proof,crate::reauth::Proof::Email(_)){return Err(Error::ScopeDenied);}
+    let replacement=hash_password(new).await?;
+    let mut tx=writer(pool).await?;
+    if actor(&mut tx,t).await?!=u{return Err(Error::Unauthorized);}
+    crate::reauth::consume(&mut tx,t,&u,"password_set",&proof).await?;
+    consume(&mut tx,&u,k,mfa_proof).await?;
+    let sid:String=sqlx::query_scalar("SELECT id FROM session_metadata WHERE token_hash=?")
+        .bind(t).fetch_one(&mut *tx).await?;
+    let update=format!("UPDATE users SET password_hash=?,telegram_only=0 WHERE id=? AND {ELIGIBLE}");
+    if sqlx::query(&update).bind(replacement).bind(&u).execute(&mut *tx).await?.rows_affected()!=1{
+        return Err(Error::ScopeDenied);
+    }
+    sqlx::query("DELETE FROM telegram_oidc_grants WHERE telegram_id IN (SELECT telegram_id FROM telegram_links WHERE user_id=?)")
+        .bind(&u).execute(&mut *tx).await?;
+    sqlx::query("INSERT INTO session_events(user_id,session_id,kind) VALUES(?,?,'password_changed')")
+        .bind(&u).bind(sid).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(())
+}
 pub async fn developer_issue(pool:&SqlitePool,t:&[u8],k:Option<&[u8;32]>,label:&str,scope:&str,proof:Option<&str>)->Result<Value>{if !(1..=48).contains(&label.trim().chars().count())||label.chars().any(char::is_control)||!matches!(scope,"accounts:read"|"history:read"){return Err(Error::Invalid);}let u=user_for_token(pool,t).await?;rate(pool,&format!("dev-key:{u}"),5).await?;let mut tx=writer(pool).await?;if actor(&mut tx,t).await?!=u{return Err(Error::Unauthorized);}let n:i64=sqlx::query_scalar("SELECT count(*) FROM developer_keys WHERE user_id=? AND revoked_at IS NULL AND expires_at>unixepoch()").bind(&u).fetch_one(&mut *tx).await?;if n>=5{return Err(Error::Limit);}consume(&mut tx,&u,k,proof).await?;let token=format!("vdev_{}",hex(&random::<32>()));let kid=id();let expires:String=sqlx::query_scalar("INSERT INTO developer_keys(id,user_id,label,scope,token_hash,expires_at) VALUES(?,?,?,?,?,unixepoch()+2592000) RETURNING strftime('%Y-%m-%dT%H:%M:%SZ',expires_at,'unixepoch')").bind(&kid).bind(&u).bind(label.trim()).bind(scope).bind(digest(&token)).fetch_one(&mut *tx).await?;tx.commit().await?;Ok(json!({"id":kid,"key":token,"expires_at":expires}))}
 pub async fn developer_snapshot(pool:&SqlitePool,t:&[u8])->Result<Value>{let mut tx=pool.begin().await?;let u=actor(&mut tx,t).await?;let raw:String=sqlx::query_scalar(include_str!("../queries/developer_snapshot.sql")).bind(u).fetch_one(&mut *tx).await?;tx.commit().await?;serde_json::from_str(&raw).map_err(|_|Error::Invalid)}
 pub async fn developer_revoke(pool:&SqlitePool,t:&[u8],kid:Uuid)->Result<()> {let mut tx=writer(pool).await?;let u=actor(&mut tx,t).await?;if sqlx::query("UPDATE developer_keys SET revoked_at=COALESCE(revoked_at,unixepoch()) WHERE user_id=? AND id=?").bind(u).bind(kid.to_string()).execute(&mut *tx).await?.rows_affected()!=1{return Err(Error::NotFound);}tx.commit().await?;Ok(())}

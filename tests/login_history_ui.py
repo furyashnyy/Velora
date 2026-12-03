@@ -1,6 +1,7 @@
 """Chromium tests real security markup, CSS and JS with local API fixtures."""
 from pathlib import Path
 import os
+from datetime import datetime, timezone
 from playwright.sync_api import sync_playwright, expect
 
 web=Path(__file__).resolve().parents[1]/'apps/web'
@@ -34,11 +35,24 @@ with sync_playwright() as p:
   page.add_style_tag(content=(web/'style.css').read_text())
   page.add_script_tag(content=fixture)
   page.add_script_tag(content=(web/'access.js').read_text())
-  page.evaluate("loadAccessView('sessions')")
+  page.clock.install(time=datetime.fromtimestamp(page.evaluate('Date.now()')/1000,timezone.utc))
+  page.evaluate("accessView('sessions')")
   expect(page.locator('#session-list .application-item')).to_have_count(5)
   expect(page.locator('#session-list .application-item').first).to_contain_text('Текущая сессия')
   expect(page.locator('#session-events > div')).to_have_count(5)
   expect(page.locator('#login-pager [data-prev]')).to_be_disabled()
+  assert page.locator('#session-refresh').count()==0
+  page.evaluate("""live[0].expires_at='Updated expiry';logins[0].created_at='Updated login';""")
+  page.clock.fast_forward(31_000)
+  expect(page.locator('#session-list .application-item').first).to_contain_text('Updated expiry')
+  expect(page.locator('#session-events > div').first).to_contain_text('Updated login')
+  # Hidden tabs don't poll. Returning syncs stale lists without a manual button.
+  page.evaluate("Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'))")
+  before=page.evaluate('seen.length')
+  page.clock.fast_forward(31_000)
+  assert page.evaluate('seen.length')==before
+  page.evaluate("live[0].expires_at='Return expiry';delete document.hidden;document.dispatchEvent(new Event('visibilitychange'))")
+  expect(page.locator('#session-list .application-item').first).to_contain_text('Return expiry')
   page.locator('#login-pager [data-next]').click()
   expect(page.locator('#login-pager output')).to_have_text('Страница 2')
   expect(page.locator('#session-events > div').first).to_contain_text('Login 5')
@@ -60,6 +74,10 @@ with sync_playwright() as p:
   page.locator('#revoke-others').click()
   expect(page.locator('#revoke-others')).to_be_disabled()
   assert page.evaluate("seen.includes('/security/login-history?before=10')")
+  page.evaluate("accessView('profile')")
+  before=page.evaluate('seen.length')
+  page.clock.fast_forward(31_000)
+  assert page.evaluate('seen.length')==before
   assert not errors,errors
   page.close()
  browser.close()

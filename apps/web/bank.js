@@ -32,7 +32,7 @@ function writeBalance(el,amount){
   if(changed&&!$('dashboard').hidden&&document.body.dataset.view==='overview')bankAnimate(el,[{opacity:.55,transform:'translateY(3px)'},{opacity:1,transform:'none'}],210);
 }
 function uuid(){return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;}
-function show(view){if(typeof mfaView==='function')mfaView(view);if(view==='account-deletion'&&typeof loadDeletion==='function')loadDeletion();if(typeof loadWorkspaceView==='function')loadWorkspaceView(view);if(view==='planning'&&typeof loadPlanning==='function')loadPlanning();if(view==='reports'&&typeof loadReports==='function')loadReports();if(typeof loadExtensionView==='function')loadExtensionView(view);if(typeof loadAtmView==='function')loadAtmView(view);if(view!=='sessions'&&typeof clearPasswordChange==='function')clearPasswordChange();if(view!=='telegram'&&$('mini-mfa'))$('mini-mfa').value='';if(view!=='api-keys'&&$('key-secret')){$('key-mfa').value='';$('key-secret').hidden=true;$('key-secret').textContent='';}if(typeof loadAccessView==='function')loadAccessView(view);document.querySelectorAll('#dashboard [data-panel]').forEach(panel=>{
+function show(view){if(typeof mfaView==='function')mfaView(view);if(view==='account-deletion'&&typeof loadDeletion==='function')loadDeletion();if(typeof loadWorkspaceView==='function')loadWorkspaceView(view);if(view==='planning'&&typeof loadPlanning==='function')loadPlanning();if(view==='reports'&&typeof loadReports==='function')loadReports();if(typeof loadExtensionView==='function')loadExtensionView(view);if(typeof loadAtmView==='function')loadAtmView(view);if(view!=='sessions'&&typeof clearPasswordChange==='function')clearPasswordChange();if(view!=='telegram'&&$('mini-mfa'))$('mini-mfa').value='';if(view!=='api-keys'&&$('key-secret')){$('key-mfa').value='';$('key-secret').hidden=true;$('key-secret').textContent='';}if(typeof accessView==='function')accessView(view);document.querySelectorAll('#dashboard [data-panel]').forEach(panel=>{
   const active=panel.dataset.panel===view,wasHidden=panel.hidden;
   panel.hidden=!active;
   if(active&&wasHidden&&!$('dashboard').hidden&&!['cards','card-detail'].includes(view))bankAnimate(panel,[{opacity:.76,transform:'translateY(7px)'},{opacity:1,transform:'none'}],230);
@@ -337,7 +337,7 @@ async function authEnter(data){
   }
   try{me=me||await api('/me');}catch(e){token='';clearSession();if(MINI_BANK)miniGate(err(e));else authError(err(e));return false;}
   setCurrentAccountUsername(me.username);
-  configureSecurity(me.telegram_only===true);
+  configureSecurity(me.telegram_only===true,me.email_verified===true);
   if(!MINI_BANK)logoutPending(false);
   await saveSession(token);epoch++;clearAuthSecrets();
   $('auth').hidden=true;$('dashboard').hidden=false;
@@ -842,13 +842,16 @@ if($('deletion-cancel'))$('deletion-cancel').onclick=async()=>{
   finally{busy=false;$('deletion-cancel').disabled=false;}
 };
 
-function configureSecurity(mode){
+function configureSecurity(mode,verified=false){
+ const changed=passwordless!==mode;
  passwordless=mode;
+ if(changed&&typeof clearPasswordChange==='function')clearPasswordChange();
  const fields=[['mfa-change-password','Текущий пароль'],['deletion-password','Пароль веб-банка'],['mini-password','Подтвердите пароль веб-банка']];
  for(const [id,label] of fields){const input=$(id),title=$(id+'-label');if(!input||!title)continue;const changed=(input.type==='text')!==mode;input.type=mode?'text':'password';input.autocomplete=mode?'one-time-code':'current-password';input.inputMode=mode?'numeric':'text';input.maxLength=mode?6:128;if(changed)input.value='';title.textContent=mode?'Код из письма':label;}
  document.querySelectorAll('[data-step-up]').forEach(b=>b.hidden=!mode);
  if($('password-change-form'))$('password-change-form').hidden=mode;
  if($('passwordless-note'))$('passwordless-note').hidden=!mode;
+ if(typeof configurePasswordSetup==='function')configurePasswordSetup(mode,verified);
  if($('password-change-hint'))$('password-change-hint').hidden=mode;
  if(mode){$('mini-disable').hidden=true;$('telegram-unlink').hidden=true;}
 }

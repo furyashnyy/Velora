@@ -404,6 +404,7 @@ let password_slots=bounded_env("VELORA_PASSWORD_SLOTS",1,1,8)?;
     .route("/api/v1/history/export",get(atm::statement))
     .route("/api/v1/atm/movements",post(atm::movement))
     .route("/api/v1/security/password",post(access::change_password))
+    .route("/api/v1/security/password/initial",post(access::set_initial_password))
     .route("/api/v1/security/sessions",get(access::sessions))
     .route("/api/v1/security/login-history",get(access::login_history))
     .route("/api/v1/security/sessions/revoke-others",post(access::revoke_others))

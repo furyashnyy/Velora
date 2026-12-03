@@ -283,8 +283,8 @@
     },
     {
       "path": "apps/sqlite-server/src/access.rs",
-      "bytes": 2961,
-      "sha256": "f5fb9f1626ee90c19b60692ef9dc4613a9ba8b69e3d95eb73cd6cbce9f9dc908"
+      "bytes": 3477,
+      "sha256": "c686f11aeaf5b6fc0d4b1680d92a3be459c84219b66fd6140c83d456c78fbb93"
     },
     {
       "path": "apps/sqlite-server/src/account.rs",
@@ -373,8 +373,8 @@
     },
     {
       "path": "apps/sqlite-server/src/main.rs",
-      "bytes": 41999,
-      "sha256": "9ee06db4e1f1f0145e6544d6c963f8f50bb61b87f25611f435822a912a16d528"
+      "bytes": 42082,
+      "sha256": "d4c9037093ac5e996e5906ca381cf1752c1f167e4b076fd181c7560bcb97cc42"
     },
     {
       "path": "apps/sqlite-server/src/maintenance.rs",
@@ -393,8 +393,8 @@
     },
     {
       "path": "apps/sqlite-server/src/mfa.rs",
-      "bytes": 2337,
-      "sha256": "d2cf9bae5f03a51549850a242379f89a2cf1d55709e354ee1a8656c095cbf975"
+      "bytes": 2767,
+      "sha256": "7c40df79e994df09a9034b05723cafec023e4c28222a1c2d97dd0d09ab0aafe0"
     },
     {
       "path": "apps/sqlite-server/src/mini.rs",
@@ -483,8 +483,8 @@
     },
     {
       "path": "apps/web/access.js",
-      "bytes": 7044,
-      "sha256": "cacefd4361768af77cf5a62504ec80dd7efdd024f1a1830a998b33d831e0fb67"
+      "bytes": 9875,
+      "sha256": "d682e9ae0d1b55afa062aa596a3c03d0f76bab70d333255ba70f59bd1524880c"
     },
     {
       "path": "apps/web/api-specification.json",
@@ -493,8 +493,8 @@
     },
     {
       "path": "apps/web/atm.js",
-      "bytes": 8139,
-      "sha256": "340afaa26838360a4ab4c3f061c178a47b58f87abe3034b8dfbcea1b691578e3"
+      "bytes": 14892,
+      "sha256": "1b8920e80359655daf24a202448bcccb84e36342ba65b7509ecfa030e07f8452"
     },
     {
       "path": "apps/web/auth-hero.jpg",
@@ -513,13 +513,13 @@
     },
     {
       "path": "apps/web/bank.html",
-      "bytes": 128831,
-      "sha256": "fc402569ca50463cea8adc2e1235ec1ef132258075b39331f25536c47f440d9e"
+      "bytes": 130058,
+      "sha256": "fd9a68fb3c3d98eea0cc6d80403ef30ad2434d380b3bc4b3ddc8fe863f3e5835"
     },
     {
       "path": "apps/web/bank.js",
-      "bytes": 85942,
-      "sha256": "054de4f3035af9f6000f2a38b28fe52b757708317d133d62f0dff8c7943d14d8"
+      "bytes": 86172,
+      "sha256": "5f8a5dc637c9efe9f21057894bb07ee41e202291e33f2f702b7ab17925628bb3"
     },
     {
       "path": "apps/web/developers.css",
@@ -598,8 +598,8 @@
     },
     {
       "path": "apps/web/mfa.js",
-      "bytes": 13537,
-      "sha256": "873677a9625212b62168265da66aa4f3e1066743280231e8b0610ac18b9ac0a7"
+      "bytes": 15732,
+      "sha256": "563dab8dca342c2e6aa547c16f586e21e563c645d590032416778ad22e1c6841"
     },
     {
       "path": "apps/web/mini-admin.css",
@@ -693,8 +693,8 @@
     },
     {
       "path": "apps/web/style.css",
-      "bytes": 223460,
-      "sha256": "dc94cedb240e40027268aa884c326cfd3b2a4eb204199ca635010372a09cde6c"
+      "bytes": 223871,
+      "sha256": "99642d62e597ce6f59d0726c4b4c94f0b1e73623f703ad014693b289035709e9"
     },
     {
       "path": "apps/web/support.js",
@@ -783,8 +783,8 @@
     },
     {
       "path": "docs/API_REFERENCE.md",
-      "bytes": 18948,
-      "sha256": "461ac66d1cc424d4012ab54014eaa6715a623d10428f3f82f1a330e0b1036e83"
+      "bytes": 20047,
+      "sha256": "1c3a84cdf8c48b243cafe994a24ec475cdf54b96344eeb91448889821227828c"
     },
     {
       "path": "docs/ATM_SECURITY_V014.md",
@@ -1577,6 +1577,11 @@
       "sha256": "93065661730044911feee17f94b29f5c4b0b3593b04594a23b793a1936d614f5"
     },
     {
+      "path": "experiments/sqlite-core/migrations/0048_initial_telegram_password.sql",
+      "bytes": 1578,
+      "sha256": "6be7e5944faaf2691bf6293c57ca771311b1f7fa79fdef4c7592fa2dc631d2c5"
+    },
+    {
       "path": "experiments/sqlite-core/queries/account_deletion_status.sql",
       "bytes": 552,
       "sha256": "1d51ea6e7c35ca335baeed23245e913a550c47a685a36789619991716eb36808"
@@ -1588,8 +1593,8 @@
     },
     {
       "path": "experiments/sqlite-core/queries/accounts_network.sql",
-      "bytes": 796,
-      "sha256": "9ca1d5f3c5c1e6ddbb70c7a4d62877bb9275f9dfb1b14046c680e8a061e131b7"
+      "bytes": 907,
+      "sha256": "20b6a7487fb949eb79650053a7a4e7478feaa88950eadc474292b9671c57805c"
     },
     {
       "path": "experiments/sqlite-core/queries/atm_snapshot.sql",
@@ -1903,8 +1908,8 @@
     },
     {
       "path": "experiments/sqlite-core/src/auth.rs",
-      "bytes": 23202,
-      "sha256": "a75a4d4faab2bee2499111cf1697690bb2de7fbc217c33e36d7b7a7865fe3f62"
+      "bytes": 25315,
+      "sha256": "73173093270fa528546135e8a78eed7e7fb2d7e391cdbe3564cf2e3927b1b67b"
     },
     {
       "path": "experiments/sqlite-core/src/business.rs",
@@ -2003,8 +2008,8 @@
     },
     {
       "path": "experiments/sqlite-core/src/reauth.rs",
-      "bytes": 3892,
-      "sha256": "c78632f5f5ca37cfc3c1f26ed7e0db3aa3b74f4a79fe7234afedc24190732c41"
+      "bytes": 4120,
+      "sha256": "f2daa0fd96ac4538bee6aafdfcc40394ae82e0467a074fa3addd681003bfb744"
     },
     {
       "path": "experiments/sqlite-core/src/requests.rs",
@@ -2083,8 +2088,8 @@
     },
     {
       "path": "experiments/sqlite-core/tests/telegram_protocol.rs",
-      "bytes": 10960,
-      "sha256": "cf6ac20296343f612ed3c7cfa999732be1bb245f795ea17ae772e1c673e2da80"
+      "bytes": 19160,
+      "sha256": "4cfc0068b748b7338924b36b2aa9c75b901f39938c49ec30714cdf3667375279"
     },
     {
       "path": "infrastructure/docker/entrypoint.sh",
@@ -2472,6 +2477,11 @@
       "sha256": "52e73d296b9966ec6740b14bf2a3c9faf3dd57bfc78edae81cb1e7990f749e63"
     },
     {
+      "path": "tests/demo_shop_retirement_smoke.py",
+      "bytes": 2299,
+      "sha256": "5e8b84f3845b992aa41e3e181ebd62b267f215131f8f8bf12719c06c59f0c143"
+    },
+    {
       "path": "tests/demo_shop_retirement_ui.py",
       "bytes": 2144,
       "sha256": "a94086c91863c2343172da06b8f8a569e29f946358dd66664daf608841af96f8"
@@ -2673,8 +2683,8 @@
     },
     {
       "path": "tests/login_history_ui.py",
-      "bytes": 3805,
-      "sha256": "dfb4bfffe008a12a3622ab4619d9ede6ebd9676ffc49202d24ebee2eddc6961a"
+      "bytes": 5038,
+      "sha256": "45bdec9ed8796aa35993ace94eba59cd36fb09bebe118b5fa39e1c31f5af7ae7"
     },
     {
       "path": "tests/maintenance_smoke.py",
@@ -2703,8 +2713,8 @@
     },
     {
       "path": "tests/mfa_smoke.py",
-      "bytes": 5539,
-      "sha256": "96178b1d106256d9a746c05a973a3ff6ea27dac137002fc33179086f6e83c4fd"
+      "bytes": 5784,
+      "sha256": "94ffafd8c94f285c7e1d18d42e9fbc51c54030407ce11c247e5eb6dde2732ac9"
     },
     {
       "path": "tests/mfa_ui.py",
@@ -2813,8 +2823,8 @@
     },
     {
       "path": "tests/security_stepup_ui.py",
-      "bytes": 12478,
-      "sha256": "3574ceb03223d4e68d444ea576293943eb722044a4e9cb32730a841945146520"
+      "bytes": 15809,
+      "sha256": "a0b37a60f134b91abc7e701dfe423c91361c38301b7d092668a73db75dc76bba"
     },
     {
       "path": "tests/service_hosts_live.py",
