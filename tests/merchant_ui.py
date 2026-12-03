@@ -120,11 +120,17 @@ with sync_playwright() as pw:
     p.set_default_timeout(5000)
     faults = []
     p.on('pageerror',lambda e: faults.append(str(e)))
+    observe_csp = """window.policyErrors = []; document.addEventListener('securitypolicyviolation',
+      e => policyErrors.push([e.violatedDirective, e.blockedURI, e.sourceFile]));"""
+    p.add_init_script(observe_csp)
     p.route('http://localhost:8765/**',Server().serve)
     p.goto(URL)
     expect(p.locator('#gate')).to_be_visible()
     stage = p.locator('.gate-art')
-    control = p.get_by_role('button', name='Сменить ракурс золотых карт Velora')
+    assert stage.get_attribute('aria-hidden') == 'true'
+    assert not stage.locator('button, a, [tabindex]').count()
+    expect(stage).to_have_css('background-image', 'none')
+    expect(stage).to_have_css('cursor', 'auto')
     expect(stage).to_have_attribute('data-in-view','')
     expect(stage.locator('.gate-card')).to_have_count(4)
     canonical_pay = re.search(r'd="([^"]+)" fill="currentColor"/><path d="([^"]+)" fill="currentColor"',
@@ -148,26 +154,18 @@ with sync_playwright() as pw:
     p.emulate_media(reduced_motion='reduce')
     assert set(stage.locator('.gate-card-face').evaluate_all(
         'faces => faces.map(face => getComputedStyle(face).animationName)')) == {'none'}
-    for index in range(4):
-        control.tap()
-        selected = stage.locator('.gate-card').nth(index)
-        expect(selected).to_have_attribute('data-front','')
-        assert stage.locator('.gate-card').evaluate_all(
-            'cards => cards.map(card => Number(getComputedStyle(card).zIndex))') == [1, 2, 3, 4]
-        for mark in selected.locator('.gate-card-issuer, .gate-card-network').all():
-            art_box = stage.bounding_box()
-            mark_box = mark.bounding_box()
-            assert mark_box['x'] >= art_box['x'] - 1
-            assert mark_box['y'] >= art_box['y'] - 1
-            assert mark_box['x'] + mark_box['width'] <= art_box['x'] + art_box['width'] + 1
-            assert mark_box['y'] + mark_box['height'] <= art_box['y'] + art_box['height'] + 1
-    control.tap()
-    control.tap()  # second card highlighted without changing the order of the fan
-    p.screenshot(path=out/'merchant-card-brand-selected-mobile.png',full_page=True,animations='disabled')
+    original = stage.locator('.gate-card').evaluate_all(
+        'cards => cards.map(card => getComputedStyle(card).transform)')
+    stage.tap()
+    assert stage.locator('.gate-card').evaluate_all(
+        'cards => cards.map(card => getComputedStyle(card).transform)') == original
+    assert stage.locator('.gate-card').evaluate_all(
+        'cards => cards.map(card => Number(getComputedStyle(card).zIndex))') == [1, 2, 3, 4]
     p.emulate_media(reduced_motion='no-preference')
     p.screenshot(path=str(out/'merchant-login-mobile.png'),full_page=True,animations='disabled')
 
     desktop = browser.new_page(viewport={'width':1366,'height':844})
+    desktop.add_init_script(observe_csp)
     desktop.route('http://localhost:8765/**', Server().serve)
     desktop.goto(URL)
     art = desktop.locator('.gate-art')
@@ -182,7 +180,7 @@ with sync_playwright() as pw:
         }''', time)
         art.screenshot(path=out / f'merchant-card-motion-{time:03}.png')
     desktop.screenshot(path=out/'merchant-login-desktop.png',full_page=True,animations='disabled')
-    bounds = desktop.locator('.gate-card-control').bounding_box()
+    bounds = art.bounding_box()
     desktop.mouse.move(bounds['x'] + bounds['width'] * .83, bounds['y'] + bounds['height'] * .71)
     expect(art.locator('.gate-card').first).to_have_attribute('style',re.compile('--move-x'))
     movements = art.locator('.gate-card').evaluate_all(
@@ -190,16 +188,17 @@ with sync_playwright() as pw:
     assert len(set(movements)) == 4 and all(movements), movements
     desktop.mouse.move(1,1)
     assert not art.locator('.gate-card').first.evaluate('card => card.style.getPropertyValue("--move-x")')
-    desktop.get_by_role('button', name='Сменить ракурс золотых карт Velora').focus()
-    desktop.keyboard.press('Enter')
-    expect(art.locator('.gate-card').nth(0)).to_have_attribute('data-front','')
+    desktop.keyboard.press('Tab')
+    expect(desktop.locator('.gate-story .brand')).to_be_focused()
+    desktop.keyboard.press('Tab')
+    expect(desktop.locator('#login-email')).to_be_focused()
     assert art.locator('.gate-card').evaluate_all('''cards => {
         const layers = cards.map(card => Number(getComputedStyle(card).zIndex));
         const centers = cards.map(card => { const r = card.getBoundingClientRect(); return r.left + r.width / 2; });
         return layers.every((layer,i) => layer === i+1) && centers.every((x,i) => i === 0 || x > centers[i-1]);
     }''')
-    expect(art.locator('.gate-card-hint')).to_have_css('outline-style','solid')
-    desktop.screenshot(path=out/'merchant-card-brand-selected-desktop.png',full_page=True,animations='disabled')
+    assert desktop.evaluate('window.policyErrors') == []
+    desktop.screenshot(path=out/'merchant-card-focus-desktop.png',full_page=True,animations='disabled')
     desktop.close()
     p.locator('#login-email').fill('demo@example.test')
     p.locator('#login-password').fill('fixture_password_123')
@@ -270,5 +269,6 @@ with sync_playwright() as pw:
     p.locator('#logout').click()
     expect(p.locator('#gate')).to_be_visible()
     assert not faults, faults
+    assert p.evaluate('window.policyErrors') == []
     browser.close()
 print('PASS: merchant login/MFA, issuer link, invoice, payment filters/capture/refund, terminals, credential, logout, mobile widths')

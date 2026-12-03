@@ -563,18 +563,18 @@
     },
     {
       "path": "apps/web/merchant.css",
-      "bytes": 19722,
-      "sha256": "6832be99216b1a20d2fc5d49a4778967e6eda0b0bb2a2396440e3354d8996541"
+      "bytes": 18816,
+      "sha256": "6d6e35b1bbd487694e9d7d7018d7b6f2bddeb89a1700a6e6e856544275fc07a3"
     },
     {
       "path": "apps/web/merchant.html",
-      "bytes": 9770,
-      "sha256": "8338daab090576d46d6c4d8c323390f37637ff92372e44fe449ae9c7484d6ec4"
+      "bytes": 9512,
+      "sha256": "9f11b69455ff713e41d18206c8b19cc80575666cbfd52eb0ccdb4bbbfcf001de"
     },
     {
       "path": "apps/web/merchant.js",
-      "bytes": 28872,
-      "sha256": "35e6c71839219b55d460ab37bb4f5b0dc36227f8f5171a26e3fd6d5fc9af7f2b"
+      "bytes": 28554,
+      "sha256": "ecc791d8e195b9e03aacd03d6838a9c61545fa6fc4aa996919081ad3111cfe2f"
     },
     {
       "path": "apps/web/mfa.js",
@@ -623,8 +623,8 @@
     },
     {
       "path": "apps/web/pay-checkout.css",
-      "bytes": 10742,
-      "sha256": "758e3f0f4f3ab14535d1cc3f0df95e7261ff4980376707a9e8a0fb9dae9e0381"
+      "bytes": 11519,
+      "sha256": "968f0e96e8352456419115588ffda98dd5f0a6f1702d1b1473fc4f2201506c7c"
     },
     {
       "path": "apps/web/pay-checkout.html",
@@ -643,8 +643,8 @@
     },
     {
       "path": "apps/web/pay-test.html",
-      "bytes": 3072,
-      "sha256": "4be675ed7d8849cf3a6e132c286ee47b39d343911eb828ecbc88d3c5ffeaf875"
+      "bytes": 3406,
+      "sha256": "7bc62113898d27893b5fa4717309fd1f81f7a6d3990678225bc38e3836f61ed8"
     },
     {
       "path": "apps/web/pay-test.js",
@@ -2538,8 +2538,8 @@
     },
     {
       "path": "tests/merchant_ui.py",
-      "bytes": 15682,
-      "sha256": "95404db8fa48902e82ac2aaa4398cd6a9df26b06b3965c4cbdc4547a22f8b93a"
+      "bytes": 15453,
+      "sha256": "f12b4778c1ea5c1da1fb38f3405b03f5d4eb26165dbff1f588a279032d541742"
     },
     {
       "path": "tests/mfa_permissions.sql",
@@ -2610,6 +2610,11 @@
       "path": "tests/pay_sandbox_smoke.py",
       "bytes": 1384,
       "sha256": "e8e95cef6a33e7d4b8be7328f07d151a7a65c778d020cf1fb1184a1add5b55a8"
+    },
+    {
+      "path": "tests/pay_sandbox_ui.py",
+      "bytes": 5517,
+      "sha256": "1af0b82cff993e4b3edac18533104e88b32ebdf9827494baa0e40b6ece7a1c13"
     },
     {
       "path": "tests/pay_webhook_test.py",

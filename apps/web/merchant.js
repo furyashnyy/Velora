@@ -484,15 +484,8 @@ async function credential(terminal) {
 
 function setupCardStage() {
   const stage = document.querySelector('.gate-art');
-  const control = stage?.querySelector('.gate-card-control');
-  if (!control) return;
-  const cards = [...control.querySelectorAll('.gate-card')];
-  let selected = -1;
-  control.addEventListener('click', () => {
-    control.dataset.selected = '';
-    selected = (selected + 1) % cards.length;
-    cards.forEach((card, index) => card.toggleAttribute('data-front', index === selected));
-  });
+  if (!stage) return;
+  const cards = [...stage.querySelectorAll('.gate-card')];
   const enableMotion = matchMedia('(prefers-reduced-motion: no-preference)');
   const fine = matchMedia('(hover: hover) and (pointer: fine)');
   let frame = 0, point = null;
@@ -501,14 +494,14 @@ function setupCardStage() {
     if (frame) { cancelAnimationFrame(frame); frame = 0; }
     for (const card of cards) for (const prop of ['--move-x','--move-y','--move-r']) card.style.removeProperty(prop);
   };
-  control.addEventListener('pointermove', e => {
+  stage.addEventListener('pointermove', e => {
     if (!enableMotion.matches || !fine.matches || e.pointerType !== 'mouse') return;
     point = [e.clientX,e.clientY];
     if (frame) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
       if (!point) return;
-      const rect = control.getBoundingClientRect();
+      const rect = stage.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
       const x = Math.max(-1, Math.min(1, (point[0] - rect.left) * 2 / rect.width - 1));
       const y = Math.max(-1, Math.min(1, (point[1] - rect.top) * 2 / rect.height - 1));
@@ -520,8 +513,8 @@ function setupCardStage() {
       });
     });
   });
-  control.addEventListener('pointerleave', clearPointer);
-  control.addEventListener('pointercancel', clearPointer);
+  stage.addEventListener('pointerleave', clearPointer);
+  stage.addEventListener('pointercancel', clearPointer);
   enableMotion.addEventListener?.('change',clearPointer);
   if ('IntersectionObserver' in window) {
     const observer = new IntersectionObserver(([entry]) => {

@@ -170,14 +170,28 @@ button:disabled { opacity: .65; cursor: wait; }
   padding: 9px 12px; background: var(--bg); color: var(--ink); font: inherit; font-size: 1rem;
 }
 .pay-sheet .primary { margin-top: 2px; }
-.pay-card {
-  width: min(100%, 318px); min-height: 150px; display: grid; gap: 6px; align-content: space-between;
-  padding: 15px; border: 1px solid #505969; border-radius: 18px; color: var(--accent); background: #303643;
+.pay-sandbox .pay-card {
+  width: min(100%, 318px); min-height: 158px; aspect-ratio: 1.586;
+  display: grid; gap: 7px; align-content: space-between;
+  padding: clamp(11px, 3.2vw, 18px); border: 1px solid #b4c6df; border-radius: 15px;
+  color: #141d30; background: linear-gradient(142deg, #dce5f4 0%, #bdcbe1 65%, #9daecb 100%);
 }
-.pay-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.pay-card strong { font: 600 clamp(.86rem, 4vw, 1.04rem) ui-monospace, monospace; overflow-wrap: anywhere; }
-.pay-card small, .pay-card-top span { font-size: .64rem; letter-spacing: .06em; }
-.pay-chip { width: 30px; height: auto; }
+.pay-sandbox .pay-card-top, .pay-sandbox .pay-card-bottom {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 5px;
+}
+.pay-sandbox .pay-card-top b { font-size: clamp(1.05rem, 5vw, 1.5rem); letter-spacing: -.075em; line-height: 1; }
+.pay-sandbox .pay-card-top > span {
+  color: #263650; border: 1px solid #6f809a; border-radius: 5px;
+  padding: 2px 4px; font-size: .64rem; font-weight: 720; line-height: 1.24;
+}
+.pay-sandbox .pay-card strong { font: 680 clamp(.83rem, 4vw, 1.04rem) ui-monospace, monospace; overflow-wrap: anywhere; }
+.pay-sandbox .pay-card small { color: #34425a; font-size: .62rem; font-weight: 660; line-height: 1.2; }
+.pay-sandbox .pay-card-network {
+  display: flex; align-self: flex-end; align-items: center; gap: 4px;
+  color: #18243a; white-space: nowrap; font-size: .78rem; font-weight: 760; line-height: 1.1;
+}
+.pay-sandbox .pay-card-network svg { width: .98rem; height: auto; flex: none; }
+.pay-sandbox .pay-chip { width: 30px; height: auto; }
 .pay-feedback { margin-top: 20px; border-top: 1px solid var(--rule); padding-top: 17px; }
 .pay-feedback h2 { margin: 0; }
 .pay-feedback .secondary { width: max-content; max-width: 100%; margin-top: 14px; }

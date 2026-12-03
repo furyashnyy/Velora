@@ -84,16 +84,10 @@ dialog::backdrop{background:#0009}
 /* Sign-in stays a two-panel composition. The artwork owns its own interaction
    plane; it never sits above a field nor participates in authentication. */
 .gate{grid-template-columns:minmax(0,1.08fr) minmax(0,1fr)}
-.gate-story{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(230px,1fr) auto;justify-content:stretch;align-content:stretch;min-height:100svh;padding:clamp(20px,4vw,47px);border-inline-end:1px solid #2f2922;background:#181614;color:var(--ink)}
+.gate-story{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(230px,1fr) auto;justify-content:stretch;align-content:stretch;min-height:100svh;padding:clamp(20px,4vw,47px);border-inline-end:1px solid #2f2922;background:radial-gradient(ellipse at 50% 49%,#31271c 0%,#211b15 40%,transparent 73%),#181614;color:var(--ink)}
 .gate-story>.brand{position:static;justify-self:start}
 .gate-story .mark{background:#302921;color:#f0d7ae}
-.gate-art{align-self:center;contain:layout paint;isolation:isolate;width:100%;height:clamp(220px,32vw,420px)}
-.gate-card-control{position:relative;display:grid;place-items:center;width:100%;height:100%;padding:0;outline-offset:-4px;border:0;border-radius:12px;background:radial-gradient(ellipse at 50% 58%,#97784d36,transparent 71%);touch-action:pan-y;color:inherit;-webkit-tap-highlight-color:transparent}
-.gate-card-hint{position:absolute;inset:auto 0 0 auto;display:grid;place-items:center;width:34px;height:34px;border:1px solid #554633;border-radius:50%;font-size:18px;color:#e3cda9;background:#241e17}
-.gate-card-control:is(:hover,:focus-visible) .gate-card-hint{background:#3a2e20}
-.gate-card-control:focus-visible{outline:none}
-.gate-card-control:focus-visible .gate-card-hint{outline:2px solid currentColor;outline-offset:-3px}
-@media(forced-colors:active){.gate-card-control:focus-visible .gate-card-hint{outline-color:Highlight}}
+.gate-art{position:relative;align-self:center;isolation:isolate;width:100%;height:clamp(220px,32vw,420px)}
 .gate-card-array{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
 .gate-card{
   --x:0%;--y:0%;--angle:0deg;--fall:20px;--delay:0ms;
@@ -117,7 +111,6 @@ dialog::backdrop{background:#0009}
 .gate-card-network{position:absolute;right:9%;bottom:10%;display:flex;align-items:center;gap:3px;color:#3e3425;white-space:nowrap;font-size:clamp(9px,1.2vw,15px);font-weight:720;letter-spacing:-.035em;line-height:1.1}
 .gate-card-network svg{width:clamp(13px,1.65vw,23px);height:auto;flex:none}
 .gate-card-face i{position:absolute;right:13%;top:44%;width:14%;aspect-ratio:1.28;border:1px solid #665c45;border-radius:clamp(2px,.5vw,5px);background:linear-gradient(90deg,transparent 28%,#756745 29% 33%,transparent 34% 64%,#756745 65% 69%,transparent 70%),linear-gradient(0deg,#c9bd9f 38%,#756745 39% 43%,#c9bd9f 44% 69%,#756745 70% 74%,#c9bd9f 75%)}
-.gate-card[data-front] .gate-card-face{box-shadow:0 12px 30px #0008,inset 0 0 0 1px #fff3d4b8}
 .gate-story>p.gate-legend{display:grid;gap:4px;max-width:none;margin:0;color:#e5d7c5;font-size:clamp(15px,2vw,20px);font-weight:620;letter-spacing:-.02em}
 .gate-story .gate-legend small{position:static;color:#b1a99c;font-size:12px;font-weight:500;letter-spacing:0}
 .gate-form{background:var(--bg);padding-inline:clamp(20px,5vw,48px)}
@@ -129,8 +122,6 @@ dialog::backdrop{background:#0009}
 .gate-form .message:empty{display:none}
 @media (prefers-reduced-motion:no-preference){
  .gate-card{transition:transform .28s cubic-bezier(.2,.73,.28,1)}
- .gate-card[data-front]{--select-y:-4px}
- .gate-card-control[data-selected]:active .gate-card[data-front]{--select-y:-2px}
  .gate-art[data-in-view] .gate-card-face{animation:merchant-card-in .54s cubic-bezier(.2,.73,.28,1) var(--delay) both}
  @keyframes merchant-card-in{from{translate:0 var(--fall);rotate:10deg;opacity:0}}
  .gate:has(.gate-form input:focus) .gate-card:nth-child(1){--x:-33%;--angle:-24deg}
@@ -139,6 +130,7 @@ dialog::backdrop{background:#0009}
 @media(max-width:620px){
  .gate{grid-template-columns:1fr;grid-template-rows:auto 1fr}
  .gate-story{display:grid;min-height:0;grid-template-rows:auto auto auto;gap:4px;padding:13px 15px 11px;border:0;border-bottom:1px solid #30291f}
+ .gate-story{background-position:center top;background-size:100% 100%}
  .gate-art{display:block;height:clamp(125px,39vw,166px)}
  .gate-card{width:min(40%,145px)}
  .gate-story>p.gate-legend{gap:0;line-height:1.32}
