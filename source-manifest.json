@@ -703,13 +703,13 @@
     },
     {
       "path": "apps/web/terminal.css",
-      "bytes": 10174,
-      "sha256": "0cccd9ded39d6a11b83ba0ab244dcd0d2777aa7874f4a73424b4d72aa808e399"
+      "bytes": 13972,
+      "sha256": "240a82714463d6a499d2a79e155d34f02d89548ab1287a78a6923d4f6fc1c116"
     },
     {
       "path": "apps/web/terminal.html",
-      "bytes": 13026,
-      "sha256": "297cbffd899e51cd365b2988b960489839a26b57e855138a68c99032de577895"
+      "bytes": 14544,
+      "sha256": "ed34bfcb403f7c50e5065915d2be7ebbcf2810dde9eab93680bfc5d7d2aa4d5c"
     },
     {
       "path": "apps/web/terminal.js",
@@ -2788,8 +2788,8 @@
     },
     {
       "path": "tests/terminal_history_ui.py",
-      "bytes": 3816,
-      "sha256": "4c68286c0977e635a8b9d1872a16a5cb5d6dfb29b652b5daf1614ba53804c01b"
+      "bytes": 5487,
+      "sha256": "fb6873220164c61050219cdc1aa93989431bf80d97a7fbe655c53a778594c308"
     },
     {
       "path": "tests/terminal_receipt_ui.py",

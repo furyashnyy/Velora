@@ -26,7 +26,7 @@ def run(browser, mobile):
         path = urlsplit(route.request.url).path
         if not path.startswith('/api/'):
             name = 'terminal.html' if path == '/' else path.rsplit('/', 1)[-1]
-            assert name.startswith('terminal')
+            assert name.startswith('terminal') or name == 'interaction.css'
             mime = {'.html': 'text/html', '.css': 'text/css', '.js': 'application/javascript'}[Path(name).suffix]
             route.fulfill(content_type=mime, body=(WEB / name).read_bytes())
             return
@@ -42,9 +42,35 @@ def run(browser, mobile):
 
     page.route(ORIGIN + '/**', respond)
     page.goto(ORIGIN)
+    scene = page.locator('#device-login .pos-card-scene')
+    assert scene.get_attribute('aria-hidden') == 'true'
+    expect(scene.locator('.pos-scene-card')).to_have_count(4)
+    assert scene.evaluate("node => getComputedStyle(node).pointerEvents") == 'none'
+    assert len(set(scene.locator('.pos-scene-card').evaluate_all(
+        'cards => cards.map(card => card.style.getPropertyValue("--x") || getComputedStyle(card).getPropertyValue("--x"))'
+    ))) == 4
+    page.emulate_media(reduced_motion='reduce')
+    assert scene.locator('.pos-scene-card').first.evaluate('node => getComputedStyle(node).animationName') == 'none'
+    page.emulate_media(reduced_motion='no-preference')
+    if directory := os.getenv('VELORA_TERMINAL_HISTORY_SHOTS'):
+        path = Path(directory)
+        path.mkdir(exist_ok=True, parents=True)
+        for width in ([320, 390] if mobile else [1280]):
+            page.set_viewport_size({'width':width,'height':850})
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+            if width != 320:
+                page.screenshot(path=path / ('terminal-connect-' + ('mobile' if mobile else 'desktop') + '.png'),
+                                animations='disabled')
     page.locator('#device-key').fill('vpos_' + '0' * 64)
     page.locator('#device-form button[type=submit]').click()
     expect(page.locator('#pos-menu')).to_be_visible()
+    page.locator('#pos-menu [data-pos-menu=amount]').first.click()
+    expect(page.locator('#invoice-amount')).to_be_focused()
+    assert page.locator('#invoice-form .pos-scene-card').count() == 0
+    if directory:
+        page.screenshot(path=path / ('terminal-amount-' + ('mobile' if mobile else 'desktop') + '.png'),
+                        animations='disabled')
+    page.locator('#terminal-menu').click()
     page.locator('#pos-menu [data-pos-menu=history]').first.click()
     expect(page.locator('#pos-history')).to_be_focused()
     expect(page.locator('#payment-list button')).to_have_count(2)

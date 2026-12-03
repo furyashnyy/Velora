@@ -33,8 +33,9 @@
     <p id="pos-message" class="pos-message" role="status" aria-live="polite"></p>
 
     <section id="device-panel" aria-labelledby="device-tab">
-      <div id="device-login" class="pos-grid">
-        <div class="panel">
+      <div id="device-login" class="pos-grid pos-entry">
+        <div class="panel pos-entry-form">
+          <p class="pos-kicker">Устройство</p>
           <h2>Подключить кассу</h2>
           <p class="muted">Введите ключ устройства. Его выдаёт владелец магазина в разделе «Подключение».</p>
           <form id="device-form">
@@ -42,7 +43,14 @@
             <button class="primary" type="submit">Подключить</button>
           </form>
         </div>
-        <aside class="panel pos-guide">
+        <aside class="panel pos-guide pos-entry-guide">
+          <div class="pos-card-scene" aria-hidden="true">
+            <span class="pos-scene-line"></span>
+            <span class="pos-scene-card"><b>velora.</b><i></i></span>
+            <span class="pos-scene-card"><b>velora.</b><i></i></span>
+            <span class="pos-scene-card"><b>velora.</b><i></i></span>
+            <span class="pos-scene-card"><b>velora.</b><i></i></span>
+          </div>
           <p class="pos-kicker">Справка</p><h2>Как принять оплату</h2>
           <ol>
             <li>Создайте счёт с суммой и назначением.</li>
@@ -106,13 +114,21 @@
             <input id="history-search" type="search" maxlength="120" placeholder="Назначение, сумма или ID счёта" autocomplete="off">
           </label>
           <div id="payment-list" class="pos-list"></div>
+          <div class="pos-history-atmosphere"><div class="pos-card-scene" aria-hidden="true">
+            <span class="pos-scene-line"></span>
+            <span class="pos-scene-card"><b>velora.</b><i></i></span>
+            <span class="pos-scene-card"><b>velora.</b><i></i></span>
+            <span class="pos-scene-card"><b>velora.</b><i></i></span>
+            <span class="pos-scene-card"><b>velora.</b><i></i></span>
+          </div></div>
         </div>
       </div>
     </section>
 
     <section id="owner-panel" aria-labelledby="owner-tab" hidden>
-      <div id="owner-login" class="pos-grid">
-        <div class="panel">
+      <div id="owner-login" class="pos-grid pos-entry">
+        <div class="panel pos-entry-form">
+          <p class="pos-kicker">Управление устройствами</p>
           <h2>Вход владельца</h2>
           <p class="muted">Войдите под аккаунтом владельца магазина, чтобы управлять ключами касс.</p>
           <form id="owner-form">
@@ -121,7 +137,14 @@
             <button class="primary" type="submit">Войти</button>
           </form>
         </div>
-        <aside class="panel pos-guide">
+        <aside class="panel pos-guide pos-entry-guide">
+          <div class="pos-card-scene" aria-hidden="true">
+            <span class="pos-scene-line"></span>
+            <span class="pos-scene-card"><b>velora.</b><i></i></span>
+            <span class="pos-scene-card"><b>velora.</b><i></i></span>
+            <span class="pos-scene-card"><b>velora.</b><i></i></span>
+            <span class="pos-scene-card"><b>velora.</b><i></i></span>
+          </div>
           <p class="pos-kicker">Справка</p><h2>Первое подключение</h2>
           <ol>
             <li>Зарегистрируйте магазин и терминал в кабинете продавца.</li>
@@ -133,9 +156,9 @@
       <div id="owner-work" class="pos-grid" hidden>
         <div class="panel">
           <div class="section-head"><h2>Ключи устройств</h2><button id="owner-exit" class="text-btn" type="button">Выйти</button></div>
-          <label>Терминал<select id="terminal-select"></select></label>
+          <label class="pos-register-field">Терминал<select id="terminal-select"></select></label>
           <p class="muted" id="credential-state">Выберите терминал.</p>
-          <div class="pos-actions">
+          <div class="pos-actions pos-key-actions">
             <button id="issue-key" class="primary" type="button" disabled>Выпустить ключ</button>
             <button id="revoke-key" class="soft" type="button" disabled>Отозвать</button>
           </div>
