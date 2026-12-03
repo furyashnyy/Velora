@@ -668,8 +668,8 @@
     },
     {
       "path": "apps/web/style.css",
-      "bytes": 195885,
-      "sha256": "10b0d6e5e28cbde9e0a545d14932324aeeebe39414f004181f1a8eac79b347b5"
+      "bytes": 200158,
+      "sha256": "26367a4963c1131924e9190a4f40fa915e3270316a82959b124a457f90b37d8f"
     },
     {
       "path": "apps/web/support.js",
@@ -2283,8 +2283,8 @@
     },
     {
       "path": "tests/bank_search_ui.py",
-      "bytes": 5761,
-      "sha256": "797b0167ee1a11115724fb02018e674eee97a42ce896e6fb5baf170168c4cb9c"
+      "bytes": 6740,
+      "sha256": "2a29f52275aee07874e9be32d873ecbde10128558a5f5e56272dd2cd949766c2"
     },
     {
       "path": "tests/baseline_015.sha256",

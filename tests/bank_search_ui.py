@@ -20,7 +20,7 @@ def capture(page, label):
     if directory := os.getenv('VELORA_BANK_SEARCH_SHOTS'):
         path = Path(directory)
         path.mkdir(exist_ok=True, parents=True)
-        page.screenshot(path=path / (label + '.png'))
+        page.screenshot(path=path / (label + '.png'), animations='disabled')
 
 
 def run(browser, origin, sender, card_id, mobile):
@@ -36,6 +36,13 @@ def run(browser, origin, sender, card_id, mobile):
     page.goto(origin + '/bank')
     expect(page.locator('#dashboard')).to_be_visible(timeout=15_000)
     expect(page.locator('#recent .row')).to_have_count(2)
+    expect(page.locator('.va-scene')).to_be_hidden()
+    home = page.locator('.vx-home-stage')
+    if not mobile:
+        assert home.evaluate('el => getComputedStyle(el).display') == 'grid'
+        feed = page.locator('.vx-home-feed')
+        assert len(feed.evaluate("el => getComputedStyle(el).gridTemplateColumns.split(' ')")) == 2
+    capture(page, 'bank-home-' + ('mobile' if mobile else 'desktop'))
     if not mobile:
         page.locator('#search').fill('нет такой операции')
         expect(page.locator('#recent [role=status]')).to_be_visible()
@@ -44,7 +51,9 @@ def run(browser, origin, sender, card_id, mobile):
         expect(page.locator('#recent .row')).to_have_count(2)
 
     page.locator('.nav[data-view=history]').click()
+    expect(page.locator('.nav[data-view=history]')).to_have_attribute('aria-current', 'page')
     search = page.locator('#history-search')
+    capture(page, 'bank-history-' + ('mobile' if mobile else 'desktop'))
     search.fill('325.80')
     expect(page.locator('#history .row')).to_have_count(1)
     page.locator('[data-history-filter=in]').click()
@@ -56,6 +65,12 @@ def run(browser, origin, sender, card_id, mobile):
     expect(search).to_be_focused()
 
     page.locator('.nav[data-view=payments]').click()
+    expect(page.locator('.nav[data-view=payments]')).to_have_attribute('aria-current', 'page')
+    if not mobile:
+        transfer = page.locator('.vpay-transfer').bounding_box()
+        services = page.locator('.vpay-services').bounding_box()
+        assert transfer['x'] + transfer['width'] < services['x']
+    capture(page, 'bank-payments-' + ('mobile' if mobile else 'desktop'))
     search = page.locator('#payments-search')
     search.fill('нет такого способа')
     expect(page.locator('#payments-search-empty')).to_be_visible()
