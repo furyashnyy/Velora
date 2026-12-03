@@ -115,6 +115,15 @@ textarea{resize:vertical}
 
 :root { --canvas:#151618; --surface:#202226; --control:#303338; --hover:#3c4046; --primary:#f4f5f6; --on-primary:#191c1f; --rule:#414449; --dim:#c9c9cd; }
 .pos-wordmark span,.pos-guide ol li::marker {color:var(--primary);}
+.pos-history{align-self:start;padding:clamp(15px,3vw,24px);background:var(--surface);border:1px solid var(--rule)}
+.pos-history-filter{margin-top:12px}
+.pos-history-filter input{min-height:44px}
+.pos-history .pos-list button:hover,.pos-history .pos-list button[aria-current=true]{background:var(--bg)}
+.pos-list button [data-payment-state]{display:flex;align-items:center;gap:7px}
+.pos-list button [data-payment-state]::before{content:"";width:6px;height:6px;flex:0 0 6px;border-radius:50%;background:currentColor}
+.pos-list button [data-payment-state=captured]{color:#a7e5c4}
+.pos-list button [data-payment-state=authorized]{color:#b4ccff}
+.pos-list button [data-payment-state=expired],.pos-list button [data-payment-state=cancelled]{color:#ffc1bc}
 .pos-head h1 {font-size:clamp(36px,5vw,64px);font-weight:640;letter-spacing:-.07em;}
 .panel {border-radius:10px;}
 .pos-tabs button[aria-pressed=true] {background:#e3ebfc;color:#191c1f;}

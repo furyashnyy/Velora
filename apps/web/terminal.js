@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 let owner='',device='',credential=null,selected='',current=null,pending=null,busy=false,currency=$('invoice-currency').textContent;
-let linkDown=false, terminalBank=null, checking=false;
+let linkDown=false, terminalBank=null, checking=false, deviceHistory=[];
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const endings=new Set(['captured','cancelled','expired','refunded']);
 const states={pending:'Ожидает подтверждения',authorized:'Средства в резерве',captured:'Оплачено',cancelled:'Отменён',expired:'Срок истёк',refunded:'Возвращён'};
@@ -119,14 +119,37 @@ $('hide-key').onclick=hideKey;$('terminal-select').onchange=()=>run(async()=>{hi
 $('issue-key').onclick=()=>{if(credential&&!confirm('Заменить ключ? Старый перестанет работать.'))return;run(async()=>{hideKey();try{const r=await api('/network/terminals/'+selected+'/credential',owner,{expected_id:credential?.id||null});$('new-key').value=r.device_key;$('new-key-box').hidden=false;}finally{await loadCredential();}});};
 $('revoke-key').onclick=()=>{if(!confirm('Отозвать ключ кассы?'))return;run(async()=>{hideKey();try{await api('/network/terminals/'+selected+'/credential/revoke',owner,{expected_id:credential.id});}finally{await loadCredential();}});};
 $('owner-exit').onclick=()=>run(async()=>{try{await api('/auth/logout',owner,{});}finally{owner='';selected='';credential=null;hideKey();$('terminal-select').replaceChildren();$('owner-work').hidden=true;$('owner-login').hidden=false;}});
-async function history(){const r=await api('/device/payments',device);$('payment-list').replaceChildren();if(!r.items.length){const empty=document.createElement('p');empty.className='pos-empty';empty.textContent='Здесь появятся платежи этой кассы.';$('payment-list').append(empty);return;}for(const p of r.items){const b=document.createElement('button'),l=document.createElement('span'),sm=document.createElement('small'),v=document.createElement('strong');l.textContent=p.description;sm.textContent=states[p.status]||p.status;l.append(sm);v.textContent=money(p.amount_minor);b.type='button';b.dataset.paymentId=p.id;b.setAttribute('aria-controls','payment-card');b.setAttribute('aria-current',String(current?.id===p.id));b.append(l,v);b.onclick=()=>run(()=>loadPayment(p.id));$('payment-list').append(b);}}
+function renderDeviceHistory(){
+  const list=$('payment-list'),query=$('history-search').value.trim().toLocaleLowerCase();
+  const items=deviceHistory.filter(p=>!query||[p.description,p.id,states[p.status],money(p.amount_minor)].some(
+    value=>String(value??'').toLocaleLowerCase().replace(/\s/g,' ').includes(query)));
+  list.replaceChildren();
+  if(!items.length){
+    const empty=document.createElement('p');empty.className='pos-empty';empty.setAttribute('role','status');
+    empty.textContent=query&&deviceHistory.length?'Нет платежей по этому запросу.':'Здесь появятся платежи этой кассы.';
+    list.append(empty);return;
+  }
+  for(const p of items){
+    const b=document.createElement('button'),label=document.createElement('span'),status=document.createElement('small'),amount=document.createElement('strong');
+    label.textContent=p.description;status.textContent=states[p.status]||p.status;
+    status.dataset.paymentState=p.status;label.append(status);amount.textContent=money(p.amount_minor);
+    b.type='button';b.dataset.paymentId=p.id;b.setAttribute('aria-controls','payment-card');b.setAttribute('aria-current',String(current?.id===p.id));
+    b.append(label,amount);b.onclick=()=>run(()=>loadPayment(p.id));list.append(b);
+  }
+}
+async function history(){
+  const key=device,r=await api('/device/payments',device);
+  if(key!==device)return;
+  deviceHistory=r.items;renderDeviceHistory();
+}
+$('history-search').addEventListener('input',renderDeviceHistory);
 async function loadPayment(id,{quiet=false}={}){const before=current;const payment=await api('/device/payments/'+id,device);if(quiet&&(busy||!device||current!==before||menu.open||devPanel.open||resultWindow.open))return;current=payment;$('payment-card').hidden=false;$('payment-amount').textContent=money(current.amount_minor);$('payment-desc').textContent=current.description;$('payment-status').textContent=states[current.status]||current.status;$('payment-status').dataset.state=current.status;for(const b of $('payment-list').querySelectorAll('button'))b.setAttribute('aria-current',String(b.dataset.paymentId===current.id));$('payment-id').textContent=current.id;
  if(endings.has(current.status)&&(!quiet||before?.id!==current.id||before?.status!==current.status))result(current);
  else if(!quiet&&!endings.has(current.status))dismissResult();
  sync();
 }
 $('device-form').onsubmit=e=>{e.preventDefault();run(async()=>{const key=$('device-key').value.trim();$('device-key').value='';if(!/^vpos_[0-9a-f]{64}$/i.test(key))throw Error('Некорректный формат ключа кассы.');const r=await api('/device/info',key);device=key;terminalBank=r.bank||null;currency=typeof r.currency==='string'&&r.currency.startsWith('SIM:')?r.currency.slice(4):currency;$('invoice-currency').textContent=currency;$('merchant-name').textContent=r.merchant;$('terminal-name').textContent=r.terminal;$('device-login').hidden=true;$('device-work').hidden=false;setService(false);menu.showModal();await history();});};
-$('device-exit').onclick=()=>{if(busy||pending&&!confirm('Неизвестен результат запроса. При повторном подключении проверьте историю. Отключить?'))return;device='';current=null;pending=null;terminalBank=null;dismissResult();$('device-work').hidden=true;$('device-login').hidden=false;$('payment-card').hidden=true;$('payment-list').replaceChildren();$('invoice-form').reset();$('print-receipt').textContent='';$('print-receipt').hidden=true;sync();};
+$('device-exit').onclick=()=>{if(busy||pending&&!confirm('Неизвестен результат запроса. При повторном подключении проверьте историю. Отключить?'))return;device='';current=null;pending=null;terminalBank=null;deviceHistory=[];dismissResult();$('device-work').hidden=true;$('device-login').hidden=false;$('payment-card').hidden=true;$('history-search').value='';$('payment-list').replaceChildren();$('invoice-form').reset();$('print-receipt').textContent='';$('print-receipt').hidden=true;sync();};
 async function sendInvoice(){
   if(!pending||linkDown)return;
   const invoice=pending;let r;

@@ -1,0 +1,79 @@
+"""Real terminal UI assets with a read-only mocked device history."""
+import os
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+
+
+WEB = Path(__file__).resolve().parents[1] / 'apps/web'
+ORIGIN = 'https://terminal.velora.test'
+PAYMENTS = [
+    dict(id='11111111-1111-4111-8111-111111111111', description='Оплата фотокниги',
+         status='pending', amount_minor='4250'),
+    dict(id='22222222-2222-4222-8222-222222222222', description='Аренда студии',
+         status='authorized', amount_minor='119000'),
+]
+
+
+def run(browser, mobile):
+    page = browser.new_page(viewport={'width': 390 if mobile else 1280, 'height': 850},
+                            is_mobile=mobile, has_touch=mobile)
+    calls, errors = [], []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+
+    def respond(route):
+        path = urlsplit(route.request.url).path
+        if not path.startswith('/api/'):
+            name = 'terminal.html' if path == '/' else path.rsplit('/', 1)[-1]
+            assert name.startswith('terminal')
+            mime = {'.html': 'text/html', '.css': 'text/css', '.js': 'application/javascript'}[Path(name).suffix]
+            route.fulfill(content_type=mime, body=(WEB / name).read_bytes())
+            return
+        assert route.request.method == 'GET'
+        calls.append(path)
+        if path.endswith('/device/info'):
+            result = {'merchant': 'Студия Форма', 'terminal': 'Онлайн-заказы', 'currency': 'SIM:VLR'}
+        elif path.endswith('/device/payments'):
+            result = {'items': PAYMENTS}
+        else:
+            result = next(payment for payment in PAYMENTS if path.endswith(payment['id']))
+        route.fulfill(json=result)
+
+    page.route(ORIGIN + '/**', respond)
+    page.goto(ORIGIN)
+    page.locator('#device-key').fill('vpos_' + '0' * 64)
+    page.locator('#device-form button[type=submit]').click()
+    expect(page.locator('#pos-menu')).to_be_visible()
+    page.locator('#pos-menu [data-pos-menu=history]').first.click()
+    expect(page.locator('#pos-history')).to_be_focused()
+    expect(page.locator('#payment-list button')).to_have_count(2)
+    if directory := os.getenv('VELORA_TERMINAL_HISTORY_SHOTS'):
+        path = Path(directory)
+        path.mkdir(exist_ok=True, parents=True)
+        page.locator('#pos-history').screenshot(path=path / ('terminal-history-' + ('mobile' if mobile else 'desktop') + '.png'))
+    search = page.locator('#history-search')
+    search.fill('22222222')
+    expect(page.locator('#payment-list button')).to_have_count(1)
+    expect(page.locator('#payment-list button')).to_contain_text('Аренда студии')
+    search.fill('отсутствующий счёт')
+    expect(page.locator('#payment-list [role=status]')).to_have_text('Нет платежей по этому запросу.')
+    assert calls == ['/api/v1/device/info', '/api/v1/device/payments'], 'filter must be local'
+    search.fill('фотокниги')
+    page.locator('#payment-list button').click()
+    expect(page.locator('#payment-card')).to_be_visible()
+    expect(page.locator('#payment-list button')).to_have_attribute('aria-current', 'true')
+    page.locator('#device-exit').click()
+    expect(page.locator('#history-search')).to_have_value('')
+    expect(page.locator('#payment-list button')).to_have_count(0)
+    assert not errors, errors
+    page.close()
+
+
+if __name__ == '__main__':
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH'), args=['--no-sandbox'])
+        for mobile in (False, True):
+            run(browser, mobile)
+        browser.close()
+    print('PASS: terminal history focus, local filter, payment selected and device state cleared')

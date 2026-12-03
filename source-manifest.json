@@ -698,18 +698,18 @@
     },
     {
       "path": "apps/web/terminal.css",
-      "bytes": 9424,
-      "sha256": "6c2d4da5d6c6517f339b861c7a71086f8f450a037f6dcb516120d8ba8db91469"
+      "bytes": 10174,
+      "sha256": "0cccd9ded39d6a11b83ba0ab244dcd0d2777aa7874f4a73424b4d72aa808e399"
     },
     {
       "path": "apps/web/terminal.html",
-      "bytes": 12707,
-      "sha256": "b4f11cda38d08f972d05b303bf353c02f776a71c006b48974104d166abf4822d"
+      "bytes": 12969,
+      "sha256": "3d56f9db4d842d6959cbf514f2a7708f21ddb8866ab393631b8a7c0d704203fb"
     },
     {
       "path": "apps/web/terminal.js",
-      "bytes": 18579,
-      "sha256": "3801666add1d1ca960e155bc1922355b1f1c6449da2da04119f48a31e978fa50"
+      "bytes": 19336,
+      "sha256": "cc55d8adc01e4820fe0b813b7736cd5ec2e2cfbdc4aad84c0b885f61c5d8319c"
     },
     {
       "path": "apps/web/velora-mark.svg",
@@ -2775,6 +2775,11 @@
       "path": "tests/terminal_devpad_ui.py",
       "bytes": 4585,
       "sha256": "4e7738ab168267b428998565d76e27693a10ccd721e219ea3ea109fff8e408e1"
+    },
+    {
+      "path": "tests/terminal_history_ui.py",
+      "bytes": 3816,
+      "sha256": "4c68286c0977e635a8b9d1872a16a5cb5d6dfb29b652b5daf1614ba53804c01b"
     },
     {
       "path": "tests/terminal_receipt_ui.py",

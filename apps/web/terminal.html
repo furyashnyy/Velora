@@ -101,6 +101,9 @@
         </div>
         <div class="panel pos-history" id="pos-history" tabindex="-1">
           <div class="section-head"><h2>Последние платежи</h2><button id="history-refresh" class="text-btn" type="button">Обновить</button></div>
+          <label class="pos-history-filter">Поиск по истории кассы
+            <input id="history-search" type="search" maxlength="120" placeholder="Назначение, сумма или ID счёта" autocomplete="off">
+          </label>
           <div id="payment-list" class="pos-list"></div>
         </div>
       </div>
