@@ -136,6 +136,7 @@ async fn terminal_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/java
 async fn auth_ui_css() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/css; charset=utf-8")],include_str!("../../web/auth-ui.css")) }
 async fn auth_ui_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/auth-ui.js")) }
 async fn landing_css() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/css; charset=utf-8")],include_str!("../../web/landing.css")) }
+async fn interaction_css() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/css; charset=utf-8")],include_str!("../../web/interaction.css")) }
 async fn css() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/css; charset=utf-8")],include_str!("../../web/style.css")) }
 async fn i18n_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/i18n.js")) }
 async fn auth_hero() -> impl IntoResponse { ([(header::CONTENT_TYPE, "image/jpeg")], include_bytes!("../../web/auth-hero.jpg").to_vec()) }
@@ -328,6 +329,7 @@ let password_slots=bounded_env("VELORA_PASSWORD_SLOTS",1,1,8)?;
     .route("/mini",get(mini::page))
     .route("/mini/bank",get(mini::bank_page))
     .route("/api/v1/mini/bank-session",post(mini::bank_session))
+    .route("/assets/interaction.css",get(interaction_css))
     .route("/assets/mini-storage.js",get(mini::storage_js))
     .route("/assets/mini.js",get(mini::js))
     .route("/assets/mini.css",get(mini::css))

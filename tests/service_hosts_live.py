@@ -65,13 +65,20 @@ def main():
                                 (TERMINAL,'/terminal',b'terminal.css'),(DEV,'/developers',b'developers.css')]:
             status,location,html=r(host,'GET','/')
             assert (status,location)==(200,None) and asset in html
+            assert b'/assets/interaction.css' in html
+            css_status,_,css=r(host,'GET','/assets/interaction.css')
+            assert css_status==200 and b'-webkit-tap-highlight-color: transparent' in css
             assert r(host,'HEAD','/')==(200,None,b'')
             assert r(host,'GET',path+'?tab=1')[:2]==(307,'/?tab=1')
             assert r(host,'GET','/mini')[0]==404
         assert b'href="https://pay.example.test/test"' in r(PAY,'GET','/')[2]
         assert b'href="https://bank.example.test/bank"' in r(MERCHANT,'GET','/')[2]
         assert b'href="https://dev.example.test/api-specification.json"' in r(DEV,'GET','/')[2]
-        assert b'href="https://pay.example.test/"' in r('example.test','GET','/')[2]
+        landing=r('example.test','GET','/')[2]
+        assert b'href="https://pay.example.test/"' in landing and b'/assets/interaction.css' in landing
+        for path in ('/bank','/mini'):
+            assert b'/assets/interaction.css' in r(BANK,'GET',path)[2]
+        assert r(BANK,'GET','/assets/interaction.css')[0]==200
         for clean,asset in [('/'+pid,b'pay-checkout.js'),('/test',b'pay-test.js'),('/test/'+pid,b'pay-test.js')]:
             assert r(PAY,'GET','/pay'+clean)[:2]==(307,clean)
             assert r(BANK,'HEAD','/pay'+clean)[:2]==(307,'https://'+PAY+clean)

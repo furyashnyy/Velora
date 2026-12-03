@@ -1,0 +1,44 @@
+/* Shared fallback. Surface-specific motion and keyboard rings may override it. */
+/* Preserve the placement/width of existing rings, but use one neutral color. */
+:where(button, a[href], summary, [role="button"], input, select, textarea):not([aria-invalid="true"]):focus-visible {
+  outline-color: #778196 !important;
+  outline-color: light-dark(#596477, #d2d7e1) !important;
+}
+
+@layer velora-feedback {
+  :where(html, button, a[href], summary, [role="button"], input, select, textarea) {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  :where(button, a[href], summary, [role="button"], input, select, textarea):focus-visible {
+    outline: 2px solid #778196;
+    outline-offset: 3px;
+  }
+
+  :where(button:not(.card-tile), summary, [role="button"]):not(:disabled):not([aria-disabled="true"]) {
+    transition: filter 120ms ease-out, scale 120ms ease-out;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    :where(button:not(.card-tile), summary, [role="button"]):not(:disabled):not([aria-disabled="true"]):hover {
+      filter: brightness(1.09);
+    }
+  }
+
+  :where(button:not(.card-tile), a[href], summary, [role="button"]):not(:disabled):not([aria-disabled="true"]):active {
+    filter: brightness(.9);
+  }
+
+  :where(button:not(.card-tile), summary, [role="button"]):not(:disabled):not([aria-disabled="true"]):active {
+    scale: .985;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :where(button:not(.card-tile), summary, [role="button"]):not(:disabled):not([aria-disabled="true"]) {
+      transition: none;
+    }
+    :where(button:not(.card-tile), summary, [role="button"]):not(:disabled):not([aria-disabled="true"]):active {
+      scale: none;
+    }
+  }
+}

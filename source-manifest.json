@@ -363,8 +363,8 @@
     },
     {
       "path": "apps/sqlite-server/src/main.rs",
-      "bytes": 39773,
-      "sha256": "a752904baa836c8f4d5330d285533a925b141cf9d182cf34fe089fc700240e9e"
+      "bytes": 39979,
+      "sha256": "f6fefb90b0ebeef4ba566afcc4ba1183b5ad971c2107d927dfd9725b076cc96b"
     },
     {
       "path": "apps/sqlite-server/src/maintenance.rs",
@@ -443,8 +443,8 @@
     },
     {
       "path": "apps/sqlite-server/src/service_hosts.rs",
-      "bytes": 13976,
-      "sha256": "a13361686ce172ee062b21e85c2d2bb932835e05708acab5f5bddb811f1028b1"
+      "bytes": 14013,
+      "sha256": "eccd8beec2bedf5ccc479915f9954fe17d41c0d7851caf9e8347a5cd1e822173"
     },
     {
       "path": "apps/sqlite-server/src/support.rs",
@@ -493,8 +493,8 @@
     },
     {
       "path": "apps/web/bank.html",
-      "bytes": 130866,
-      "sha256": "9c2cf73862cdbda4086d3f909520297b4da630b47de5a493b4b94eebabf87be0"
+      "bytes": 130920,
+      "sha256": "9c1a1a34b99ca724067b80ebb20fa842cfe5046953a374b6f077551a4b4620be"
     },
     {
       "path": "apps/web/bank.js",
@@ -508,8 +508,8 @@
     },
     {
       "path": "apps/web/developers.html",
-      "bytes": 15299,
-      "sha256": "4b02284c661404d5a9e0f30bddd239928481694ff8cfac9429f06508f692efeb"
+      "bytes": 15356,
+      "sha256": "09c99d883caca43fe4e92b083ade8e0b7154b6ce97296689b157f15698caca2a"
     },
     {
       "path": "apps/web/economy.js",
@@ -537,6 +537,11 @@
       "sha256": "7a0fdeb03c01a1d22091f78bc5ecf9046e75615a649da89a98949dfbcd793815"
     },
     {
+      "path": "apps/web/interaction.css",
+      "bytes": 1677,
+      "sha256": "92c83ceddf9868de72fbb0fbf3e8fa0b8fde53bbe8dc5635f686c6e9159aee0b"
+    },
+    {
       "path": "apps/web/investments.js",
       "bytes": 5982,
       "sha256": "696e19d9506026cb165c53d0dc342405b492f455a3ddd4b8810ccaa32624e503"
@@ -548,8 +553,8 @@
     },
     {
       "path": "apps/web/landing.html",
-      "bytes": 9543,
-      "sha256": "206609774d4d425f4abaf60e7787e55035a2a05e9fbc559eda4e78dbe3e3e48e"
+      "bytes": 9600,
+      "sha256": "469906cba69b7eae0a17693c0a2f8fa450f41b0d811bc2826b8a6241ffb70e6b"
     },
     {
       "path": "apps/web/management.js",
@@ -563,8 +568,8 @@
     },
     {
       "path": "apps/web/merchant.html",
-      "bytes": 7625,
-      "sha256": "9a0725a5ed88fb57b1adc5a0ead2c35c6258204e764504bd6608baab83b46fc7"
+      "bytes": 7682,
+      "sha256": "3148d897214cf06f7634b535a6fb7bf089c9fea116743b80173754d3f829c269"
     },
     {
       "path": "apps/web/merchant.js",
@@ -598,8 +603,8 @@
     },
     {
       "path": "apps/web/mini.html",
-      "bytes": 8492,
-      "sha256": "183838b1ed6b52ddad10b4db351d7aaaefe9042438a9696932fe761e0d049853"
+      "bytes": 8546,
+      "sha256": "518fdfef46b52a1f151ace0b48523e5703cd61b37152e79c9de7ec354ef07e76"
     },
     {
       "path": "apps/web/mini.js",
@@ -623,8 +628,8 @@
     },
     {
       "path": "apps/web/pay-checkout.html",
-      "bytes": 3121,
-      "sha256": "ab6556318fc4a3da61a58c3df0e983ddba52a2ebeb720c51688ae6fa1e54c1f0"
+      "bytes": 3176,
+      "sha256": "aa78daa1a1e014374dacdecc323ee7f556475ca13db7c2d102a462b6ea141bd5"
     },
     {
       "path": "apps/web/pay-checkout.js",
@@ -633,13 +638,13 @@
     },
     {
       "path": "apps/web/pay-home.html",
-      "bytes": 1278,
-      "sha256": "b426f44a5f19f34eb92472ca3993581f4879eba778d530d225feca9602ca5922"
+      "bytes": 1332,
+      "sha256": "2b51d3bf97cb890058a3231b2975db01b64d71a12c7c462d9e9d25834e1a7d87"
     },
     {
       "path": "apps/web/pay-test.html",
-      "bytes": 3018,
-      "sha256": "7f93058b70d882d33c752f55a2b3cd05bfdf95751fcbf2e3377ef037ca92a116"
+      "bytes": 3072,
+      "sha256": "4be675ed7d8849cf3a6e132c286ee47b39d343911eb828ecbc88d3c5ffeaf875"
     },
     {
       "path": "apps/web/pay-test.js",
@@ -703,8 +708,8 @@
     },
     {
       "path": "apps/web/terminal.html",
-      "bytes": 12969,
-      "sha256": "3d56f9db4d842d6959cbf514f2a7708f21ddb8866ab393631b8a7c0d704203fb"
+      "bytes": 13026,
+      "sha256": "297cbffd899e51cd365b2988b960489839a26b57e855138a68c99032de577895"
     },
     {
       "path": "apps/web/terminal.js",
@@ -943,8 +948,8 @@
     },
     {
       "path": "docs/UX-ACCEPTANCE.md",
-      "bytes": 2054,
-      "sha256": "8d84d6c622e3b673c7dec00935e24b541bd7f47a562a37b32288667d41f1d174"
+      "bytes": 3424,
+      "sha256": "09fda85debb6b728eb4cf4ecff54ad0c0490994a030ab65259b0954ea073a9e6"
     },
     {
       "path": "docs/VALIDATION.md",
@@ -2392,6 +2397,11 @@
       "sha256": "19ccdf803d34adba6eefbd364760e607a7403e0e6819b7b77565e5c93feb87fb"
     },
     {
+      "path": "tests/interaction_feedback_ui.py",
+      "bytes": 1677,
+      "sha256": "076fc9155e955db9128977adb0bb2672472b9624d5a5802cbd4ef9f8d806ea71"
+    },
+    {
       "path": "tests/investments_smoke.py",
       "bytes": 3872,
       "sha256": "4f426a04bdac0710d2771c3cf8e959870bc795d37b03b5890a63f45da0f76ba4"
@@ -2643,8 +2653,8 @@
     },
     {
       "path": "tests/service_hosts_live.py",
-      "bytes": 8103,
-      "sha256": "7d7c1537519ec1cfef7a2b334c4afcc840a99668008f9f50cd816080002d0164"
+      "bytes": 8555,
+      "sha256": "1edec00c7487fd2374e8c3cdcbb90887619849127112bd620a28be20c9c873a8"
     },
     {
       "path": "tests/service_hosts_test.py",
