@@ -1559,7 +1559,6 @@ body.dark .vx-home-revolut #recent .row-symbol[data-direction="in"]{color:#8ce4b
 .vc-detail-visual .card-back-btn,.vc-detail-visual .card-back-close{min-height:36px}
 .vc-detail-visual .card-back-head small{font-size:9px;letter-spacing:0}
 .vc-detail-visual .card-copy-row code{font-size:11px}
-.vc-reveal{display:block;width:100%;margin:12px 0 0;min-height:44px;border-radius:99px;background:var(--field);color:var(--text);font-size:14px;font-weight:650}
 .vc-screen .vx-controls{display:flex;justify-content:center;flex-wrap:wrap;gap:12px;margin:18px 0}
 .vc-screen .vx-controls .soft{display:flex;flex-direction:column;justify-content:flex-start;align-items:center;flex:1 1 74px;max-width:110px;gap:8px;padding:0 2px;min-height:77px;border:0;background:transparent;color:var(--text);text-align:center;font-size:12px;line-height:1.25}
 .vc-screen .vx-controls .soft::after{display:none}
@@ -1633,8 +1632,6 @@ body.bank:is([data-view="cards"],[data-view="card-new"],[data-view="card-detail"
 .vc-screen .card-copy-btn:active,.vc-screen .card-copy-btn.is-copied{background:rgba(127,127,127,.2)}
 .vc-screen .card-meta-wide .card-copy-btn{color:var(--text);background:var(--field);width:44px;min-width:44px;height:44px}
 .vc-screen .card-meta-wide .card-copy-btn.is-copied{color:var(--positive)}
-.vc-reveal-slot{min-height:56px;display:flow-root}
-.vc-reveal-slot .vc-reveal[hidden]{display:none!important}
 @media(max-width:360px){
  .vc-detail-visual .card-face-front,.vc-detail-visual .card-face-back{padding:10px!important}
  .vc-detail-visual .card-copy-row{padding:4px 5px}
@@ -1681,7 +1678,6 @@ body.bank:is([data-view="cards"],[data-view="card-new"],[data-view="card-detail"
 
 /* The card artwork fills its entire grid track rather than its content width. */
 .vc-screen .card-realistic,.vc-detail-visual .card-face-back.card-realistic-back{grid-template-columns:minmax(0,1fr);justify-content:stretch;justify-items:stretch}
-.vc-detail-visual .vc-reveal-slot:has(.vc-reveal[hidden]){display:none}
 
 /* Payments overview and confirmation: a single, scoped mobile layout. */
 .vpay-screen{max-width:640px;margin:0 auto;width:100%;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:20px;padding:0 0 12px}
@@ -2560,17 +2556,17 @@ body.bank #dashboard .vtransfer-footer .vpay-primary:not(:disabled):hover{backgr
 .vc-screen .card-single-side .card-preview.card-single-face{
   grid-area:1/1;position:absolute;inset:0;width:100%;margin:0!important;
   max-width:none!important;backface-visibility:visible;-webkit-backface-visibility:visible;
-  transform:none!important
+  transform:none!important;pointer-events:none;z-index:2
 }
 .vc-screen .card-face-toggle{
-  position:absolute;z-index:3;inset:0;width:100%;height:100%;padding:0;
+  position:absolute;z-index:1;inset:0;width:100%;height:100%;padding:0;
   background:transparent;border:0;border-radius:17px;color:inherit
 }
 .vc-screen .card-face-toggle:focus-visible{
   outline:2px solid color-mix(in srgb,var(--text) 88%,var(--surface));outline-offset:3px
 }
 @media (hover:hover) and (pointer:fine){
-  .vc-screen .card-single-side:has(.card-face-toggle:hover) .card-single-face{box-shadow:inset 0 0 0 1px var(--velcard-rule),0 12px 30px #0004}
+  .vc-screen .card-single-side:has(.card-face-toggle:enabled:hover) .card-single-face{box-shadow:inset 0 0 0 1px var(--velcard-rule),0 12px 30px #0004}
 }
 .vc-screen .card-single-side .card-detail-reverse{
   display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:clamp(7px,2.4vw,16px);
@@ -2594,7 +2590,7 @@ body.bank #dashboard .vtransfer-footer .vpay-primary:not(:disabled):hover{backgr
   letter-spacing:0;font-weight:720;line-height:1.18;font-variant-numeric:tabular-nums
 }
 .vc-screen .card-detail-reverse .card-copy-btn{
-  margin-inline-start:auto;min-width:44px;min-height:44px;color:var(--card-ink)
+  pointer-events:auto;margin-inline-start:auto;min-width:44px;min-height:44px;color:var(--card-ink)
 }
 .vc-screen .card-detail-reverse .card-copy-btn:focus-visible{
   outline:2px solid var(--card-ink);outline-offset:1px
@@ -2624,7 +2620,7 @@ body.bank #dashboard .vtransfer-footer .vpay-primary:not(:disabled):hover{backgr
 .vc-screen .card-reverse-code>small{align-self:end}
 .vc-screen .card-reverse-code>strong{grid-row:2;align-self:start}
 .vc-screen .card-cvv-toggle{
-  grid-column:2;grid-row:1/3;align-self:center;min-height:44px;padding:0 3px;border:0;border-radius:6px;max-width:70px;
+  pointer-events:auto;grid-column:2;grid-row:1/3;align-self:center;min-height:44px;padding:0 3px;border:0;border-radius:6px;max-width:70px;
   color:var(--card-ink);background:none;font-size:clamp(10px,2.7vw,13px);line-height:1.04;font-weight:650
 }
 .vc-screen .card-cvv-toggle:is(:hover,:active){background:color-mix(in srgb,var(--card-ink) 12%,transparent)}
@@ -2637,7 +2633,6 @@ body.bank #dashboard .vtransfer-footer .vpay-primary:not(:disabled):hover{backgr
 .bank .card-cvv-dialog::backdrop{background:#0009}
 .bank .card-cvv-dialog h2{margin:0 0 8px}
 .bank .card-cvv-dialog p{margin:0 0 12px}
-.bank .card-cvv-dialog form{display:grid;gap:12px}
 .bank .card-cvv-actions{display:flex;justify-content:end;gap:8px;flex-wrap:wrap}
 .bank .card-cvv-dialog .message:empty{display:none}
 
@@ -2645,3 +2640,9 @@ body.bank #dashboard .vtransfer-footer .vpay-primary:not(:disabled):hover{backgr
 .bank .card-cvv-dialog .soft{background:var(--field);color:var(--text)}
 .bank .card-cvv-dialog .primary{background:var(--text);color:var(--bg)}
 .bank .card-cvv-dialog .primary:focus-visible{outline-color:var(--text)}
+
+.vc-screen .card-reverse-code:has(.card-copy-btn:not([hidden])){grid-template-columns:minmax(0,1fr) auto}
+.vc-screen .card-reverse-code:has(.card-copy-btn:not([hidden])) .card-cvv-toggle{
+  grid-column:1;grid-row:3;min-height:26px;justify-self:start;max-width:none;text-align:start
+}
+.vc-screen .card-reverse-code .card-copy-btn{grid-column:2;grid-row:1/4;align-self:center}

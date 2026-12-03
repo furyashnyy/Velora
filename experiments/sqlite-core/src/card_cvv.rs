@@ -60,103 +60,43 @@ const CHALLENGE_TTL: i64 = 300;
 
 pub struct RevealChallenge {
     pub id: Uuid,
-    pub method: &'static str,
     pub expires_in: i64,
-    pub email_delivery: Option<(String, String)>,
 }
 
-async fn step_up_method(tx: &mut Transaction<'_, Sqlite>, user: &str, mfa_configured: bool) -> Result<(&'static str, Option<String>)> {
-    let (telegram_only, mfa, email): (bool, bool, Option<String>) = sqlx::query_as(
-        "SELECT u.telegram_only, EXISTS(SELECT 1 FROM mfa_factors WHERE user_id=u.id),
-         CASE WHEN u.email_verified=1 THEN u.email END FROM users u WHERE u.id=?"
-    ).bind(user).fetch_one(&mut **tx).await?;
-    if mfa {
-        if !mfa_configured { return Err(Error::MfaUnavailable); }
-        return Ok(("totp", None));
-    }
-    if !telegram_only { return Ok(("password", None)); }
-    Ok(("email", Some(email.ok_or(Error::ScopeDenied)?)))
-}
-
-fn mail_proof(key: &[u8;32], challenge: Uuid, email: &str, code: &str) -> Vec<u8> {
-    let mut tag = Hmac::<Sha256>::new_from_slice(key).expect("fixed HMAC key size");
-    tag.update(b"velora:simulated-card:reveal-email:v1\0");
-    tag.update(challenge.as_bytes());
-    tag.update(email.as_bytes());
-    tag.update(b"\0");
-    tag.update(code.as_bytes());
-    tag.finalize().into_bytes().to_vec()
+// The prefix makes old credential challenges ineligible for confirmation-only
+// reveal. The legacy method column still requires one of its original values.
+fn confirmation_id(id: Uuid) -> String {
+    format!("confirm-v1:{id}")
 }
 
 /// Prepare a challenge without deriving or revealing a card verification code.
-pub async fn challenge(pool: &SqlitePool, token: &[u8], card: Uuid, mfa_configured: bool) -> Result<RevealChallenge> {
+pub async fn challenge(pool: &SqlitePool, token: &[u8], card: Uuid) -> Result<RevealChallenge> {
     let user = auth::user_for_token(pool, token).await?;
     auth::rate(pool, &format!("card-cvv:issue:{user}"), 5).await?;
     let mut tx = writer(pool).await?;
     if owner(&mut tx, token, card).await? != user { return Err(Error::Unauthorized); }
-    let (method, email) = step_up_method(&mut tx, &user, mfa_configured).await?;
     let challenge = Uuid::new_v4();
     sqlx::query("DELETE FROM virtual_card_reveal_challenges WHERE expires_at<=unixepoch()")
         .execute(&mut *tx).await?;
-    let (email_delivery, mail_hash) = if let Some(email) = email {
-        let recent: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM virtual_card_reveal_challenges WHERE user_id=? AND method='email' AND created_at>unixepoch()-60)")
-            .bind(&user).fetch_one(&mut *tx).await?;
-        if recent { return Err(Error::RateLimited); }
-        let otp = format!("{:06}", u32::from_be_bytes(auth::random::<4>()) % 1_000_000);
-        let tag = mail_proof(&key(&mut tx).await?, challenge, &email, &otp);
-        (Some((email, otp)), Some(tag))
-    } else { (None, None) };
     sqlx::query("DELETE FROM virtual_card_reveal_challenges WHERE token_hash=? AND card_id=?")
         .bind(token).bind(card.to_string()).execute(&mut *tx).await?;
-    sqlx::query("INSERT INTO virtual_card_reveal_challenges (id,token_hash,user_id,card_id,method,mail_hash,expires_at) VALUES (?,?,?,?,?,?,unixepoch()+?)")
-        .bind(challenge.to_string()).bind(token).bind(user).bind(card.to_string()).bind(method).bind(mail_hash).bind(CHALLENGE_TTL)
+    sqlx::query("INSERT INTO virtual_card_reveal_challenges (id,token_hash,user_id,card_id,method,expires_at) VALUES (?,?,?,?,'password',unixepoch()+?)")
+        .bind(confirmation_id(challenge)).bind(token).bind(user).bind(card.to_string()).bind(CHALLENGE_TTL)
         .execute(&mut *tx).await?;
     tx.commit().await?;
-    Ok(RevealChallenge { id: challenge, method, expires_in: CHALLENGE_TTL, email_delivery })
+    Ok(RevealChallenge { id: challenge, expires_in: CHALLENGE_TTL })
 }
 
-/// A short-lived challenge is usable once, only by the owner who requested it
-/// for this card from the same still-authorized session.
-pub async fn reveal(pool: &SqlitePool, token: &[u8], card: Uuid, challenge: Uuid, credential: String, mfa_key: Option<&[u8;32]>) -> Result<String> {
+/// Confirm a short-lived challenge once from the same authorized owner session.
+pub async fn reveal(pool: &SqlitePool, token: &[u8], card: Uuid, challenge: Uuid) -> Result<String> {
     let user = auth::user_for_token(pool, token).await?;
     auth::rate(pool, &format!("card-cvv:confirm:{user}"), 5).await?;
-    if credential.is_empty() || credential.len() > 128 { return Err(Error::PasswordIncorrect); }
     let mut tx = writer(pool).await?;
     if owner(&mut tx, token, card).await? != user { return Err(Error::Unauthorized); }
-    let challenge_id = challenge.to_string();
-    let card_id = card.to_string();
-    let method: String = sqlx::query_scalar(
-        "UPDATE virtual_card_reveal_challenges SET attempts=attempts+1 WHERE id=? AND token_hash=?
-         AND user_id=? AND card_id=? AND expires_at>unixepoch() AND attempts<5 RETURNING method"
-    ).bind(&challenge_id).bind(token).bind(&user).bind(&card_id).fetch_optional(&mut *tx).await?.ok_or(Error::NotFound)?;
-    tx.commit().await?;
-    let password = if method == "password" {
-        Some(auth::password_for(pool, &user, credential.clone()).await?)
-    } else { None };
-    let mut tx = writer(pool).await?;
-    if owner(&mut tx, token, card).await? != user { return Err(Error::Unauthorized); }
-    let (current_method, email) = step_up_method(&mut tx, &user, mfa_key.is_some()).await?;
-    if current_method != method { return Err(Error::NotFound); }
-    let (mail_hash,): (Option<Vec<u8>>,) = sqlx::query_as(
-        "SELECT mail_hash FROM virtual_card_reveal_challenges WHERE id=? AND token_hash=? AND user_id=? AND card_id=? AND expires_at>unixepoch()"
-    ).bind(&challenge_id).bind(token).bind(&user).bind(&card_id).fetch_optional(&mut *tx).await?.ok_or(Error::NotFound)?;
-    match method.as_str() {
-        "password" => auth::password_still(&mut tx, &user, &password.ok_or(Error::PasswordIncorrect)?).await?,
-        "totp" => {
-            if credential.len()!=6 || !credential.bytes().all(|b| b.is_ascii_digit()) ||
-                !auth::consume(&mut tx, &user, mfa_key, Some(&credential)).await? { return Err(Error::MfaInvalid); }
-        }
-        "email" => {
-            if credential.len()!=6 || !credential.bytes().all(|b| b.is_ascii_digit()) { return Err(Error::PasswordIncorrect); }
-            let expected = mail_proof(&key(&mut tx).await?, challenge, &email.ok_or(Error::ScopeDenied)?, &credential);
-            let actual = mail_hash.ok_or(Error::PasswordIncorrect)?;
-            if !bool::from(expected.as_slice().ct_eq(actual.as_slice())) { return Err(Error::PasswordIncorrect); }
-        }
-        _ => return Err(Error::Invalid),
-    }
     let used = sqlx::query("DELETE FROM virtual_card_reveal_challenges WHERE id=? AND token_hash=? AND user_id=? AND card_id=? AND expires_at>unixepoch()")
-        .bind(challenge_id).bind(token).bind(user).bind(card_id).execute(&mut *tx).await?.rows_affected();
-    if used!=1 { return Err(Error::NotFound); }
+        .bind(confirmation_id(challenge)).bind(token).bind(user).bind(card.to_string())
+        .execute(&mut *tx).await?.rows_affected();
+    if used != 1 { return Err(Error::NotFound); }
     let cvv = code(&mut tx, card).await?;
     tx.commit().await?;
     Ok(cvv)
@@ -186,14 +126,20 @@ mod tests {
         tx.commit().await.unwrap();
         pool.close().await;
         let pool = open_existing(&path).await.unwrap();
-        let proof = challenge(&pool, &token, card, false).await.unwrap();
-        assert_eq!(proof.method, "password");
-        assert!(proof.email_delivery.is_none());
-        assert!(matches!(challenge(&pool, &other, card, false).await, Err(Error::NotFound)));
-        assert!(matches!(reveal(&pool, &token, card, Uuid::new_v4(), password.into(), None).await, Err(Error::NotFound)));
-        assert!(matches!(reveal(&pool, &token, card, proof.id, "invalid fixture password".into(), None).await, Err(Error::PasswordIncorrect)));
-        let revealed = reveal(&pool, &token, card, proof.id, password.into(), None).await.unwrap();
-        assert!(matches!(reveal(&pool, &token, card, proof.id, password.into(), None).await, Err(Error::NotFound)));
+        let proof = challenge(&pool, &token, card).await.unwrap();
+        assert_eq!(proof.expires_in, CHALLENGE_TTL);
+        assert!(matches!(challenge(&pool, &other, card).await, Err(Error::NotFound)));
+        assert!(matches!(reveal(&pool, &token, card, Uuid::new_v4()).await, Err(Error::NotFound)));
+        let old = Uuid::new_v4();
+        sqlx::query("INSERT INTO virtual_card_reveal_challenges (id,token_hash,user_id,card_id,method,expires_at) SELECT ?,s.token_hash,s.user_id,?,'password',unixepoch()+300 FROM sessions s WHERE s.token_hash=?")
+            .bind(old.to_string()).bind(card.to_string()).bind(&token[..]).execute(&pool).await.unwrap();
+        assert!(matches!(reveal(&pool, &token, card, old).await, Err(Error::NotFound)));
+        let revealed = reveal(&pool, &token, card, proof.id).await.unwrap();
+        assert!(matches!(reveal(&pool, &token, card, proof.id).await, Err(Error::NotFound)));
+        let expired = challenge(&pool, &token, card).await.unwrap();
+        sqlx::query("UPDATE virtual_card_reveal_challenges SET expires_at=unixepoch()-1 WHERE id=?")
+            .bind(confirmation_id(expired.id)).execute(&pool).await.unwrap();
+        assert!(matches!(reveal(&pool, &token, card, expired.id).await, Err(Error::NotFound)));
         assert_eq!(revealed.len(), 3);
         assert!(revealed.bytes().all(|b| b.is_ascii_digit()));
         assert!(business::card_detail(&pool, &token, card).await.unwrap()["card"].get("cvv").is_none());
@@ -201,12 +147,14 @@ mod tests {
         verify(&mut tx, card, &revealed).await.unwrap();
         assert!(matches!(verify(&mut tx, card, "untrusted").await, Err(Error::CardUnavailable)));
         tx.commit().await.unwrap();
+        sqlx::query("UPDATE auth_attempts SET window_start=unixepoch()-120 WHERE bucket LIKE 'card-cvv:confirm:%'")
+            .execute(&pool).await.unwrap();
         pool.close().await;
         let pool = open_existing(&path).await.unwrap();
-        let proof = challenge(&pool, &token, card, false).await.unwrap();
-        assert!(reveal(&pool, &token, card, proof.id, password.into(), None).await.unwrap() == revealed);
+        let proof = challenge(&pool, &token, card).await.unwrap();
+        assert!(reveal(&pool, &token, card, proof.id).await.unwrap() == revealed);
         business::change_card(&pool, &token, card, 1, "frozen").await.unwrap();
-        assert!(matches!(challenge(&pool, &token, card, false).await, Err(Error::NotFound)));
+        assert!(matches!(challenge(&pool, &token, card).await, Err(Error::NotFound)));
         pool.close().await;
         std::fs::remove_file(path).unwrap();
     }

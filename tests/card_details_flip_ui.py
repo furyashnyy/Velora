@@ -42,18 +42,18 @@ def fixture(browser, width, mini, reduced, fake_clock=False):
         expires_at:'2029-12-01'
       };
       globalThis.revealCalls=0;globalThis.challengeCalls=0;globalThis.delayReveal=false;globalThis.finishReveal=null;
-      globalThis.mode='password';globalThis.wrongProof=false;
+      globalThis.denied=false;globalThis.clipboardFixture=null;
+      Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{clipboardFixture=text;}}});
       const api=async (path,method,body)=>{
         if(path==='/cards/fixture-card/reveal/challenge'){
           if(method!=='POST'||JSON.stringify(body)!=='{}')throw Error('wrong challenge request');
           challengeCalls++;
-          return {challenge_id:'00000000-0000-4000-8000-000000000001',method:mode,expires_in:300};
+          return {challenge_id:'00000000-0000-4000-8000-000000000001',expires_in:30};
         }
         if(path==='/cards/fixture-card/reveal'){
-          if(method!=='POST'||body.challenge_id!=='00000000-0000-4000-8000-000000000001'
-             ||body.credential!==(mode==='password'?'fixture-password':'129459'))throw Error('wrong reveal request');
+          if(method!=='POST'||JSON.stringify(body)!=='{"challenge_id":"00000000-0000-4000-8000-000000000001"}')throw Error('wrong reveal request');
           revealCalls++;
-          if(wrongProof)throw Error(mode==='totp'?'mfa_invalid':'password_incorrect');
+          if(denied)throw Error('rate_limited');
           return delayReveal?new Promise(resolve=>{finishReveal=resolve;}):{cvv:'073'};
         }
         return {card:syntheticCard,history:[]};
@@ -69,32 +69,33 @@ def fixture(browser, width, mini, reduced, fake_clock=False):
 
 
 
-def begin_code(page, mode='password'):
+def begin_code(page):
+    before = page.evaluate('[challengeCalls,revealCalls]')
     page.get_by_role('button', name='Показать CVV', exact=True).click()
     dialog = page.get_by_role('dialog', name='Показать CVV')
     expect(dialog).to_be_visible()
-    field = dialog.locator('input')
-    expect(field).to_be_focused()
-    assert field.get_attribute('type') == ('password' if mode == 'password' else 'text')
-    assert field.get_attribute('autocomplete') == ('current-password' if mode == 'password' else 'one-time-code')
-    return dialog, field
+    expect(dialog.get_by_role('button', name='Отмена')).to_be_focused()
+    expect(dialog.locator('input')).to_have_count(0)
+    assert page.evaluate('[challengeCalls,revealCalls]') == before
+    return dialog
 
 
-def submit_code(page, mode='password'):
-    dialog, field = begin_code(page, mode)
-    field.fill('fixture-password' if mode == 'password' else '129459')
-    dialog.get_by_role('button', name='Подтвердить').click()
-    return dialog, field
+def submit_code(page):
+    dialog = begin_code(page)
+    dialog.get_by_role('button', name='OK', exact=True).click()
+    return dialog
+
 
 def verify(browser, width, mini, reduced):
     page, errors = fixture(browser, width, mini, reduced)
     stage = page.locator('#card-detail-card')
     inner = stage.locator('.card-single-side')
-    reveal = page.locator('#card-detail-reveal')
+    reveal = stage.locator('.card-face-toggle')
     front = stage.locator('.card-face-front')
     reverse = stage.locator('.card-detail-reverse')
     tag = f'{width}px-' + ('mini' if mini else 'web')
     expect(reveal).to_be_enabled()
+    expect(page.locator('#card-detail-reveal')).to_have_count(0)
     expect(reveal).to_have_attribute('aria-expanded', 'false')
     expect(front).to_be_visible()
     expect(reverse).to_have_count(0)
@@ -104,13 +105,18 @@ def verify(browser, width, mini, reduced):
     assert page.evaluate('revealCalls') == 0
     expected = inner.bounding_box()
     if not mini:
-        stage.get_by_role("button", name="Показать реквизиты карты").hover()
+        reveal.hover()
         expect(front).to_be_visible()
         assert page.evaluate('revealCalls') == 0
         assert inner.evaluate("el=>getComputedStyle(el).filter") == 'none'
         assert inner.evaluate("el=>getComputedStyle(el).transformStyle") == 'flat'
         snapshot(page, tag + '-front-hover')
-    toggle = stage.get_by_role('button', name='Показать реквизиты карты')
+        page.mouse.move(expected['x'] + 30, expected['y'] + 25)
+        page.mouse.down()
+        page.mouse.move(expected['x'] + 100, expected['y'] + 27, steps=4)
+        page.mouse.up()
+        expect(reveal).to_have_attribute('aria-expanded', 'false')
+    toggle = stage.get_by_role('button', name='Повернуть карту обратной стороной')
     if mini:
         toggle.tap()
     else:
@@ -130,26 +136,33 @@ def verify(browser, width, mini, reduced):
     if reduced:
         assert not animations
     if not mini:
-        reverse.hover()
+        reveal.hover(position={'x': 25, 'y': 25})
         expect(reverse).to_be_visible()
         assert inner.evaluate("el=>getComputedStyle(el).filter") == 'none'
     assert abs(inner.bounding_box()['height'] - expected['height']) < 1
     assert stage.locator('.card-single-face').count() == 1
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     snapshot(page, tag + '-back')
-    dialog, _ = submit_code(page)
+    dialog = submit_code(page)
     expect(dialog).to_have_count(0)
     expect(reverse.locator('.card-reverse-code strong')).to_have_text('073')
     assert page.evaluate('[challengeCalls,revealCalls]') == [1,1]
     snapshot(page, tag + '-cvv-visible')
+    reverse.get_by_role('button', name='Копировать: CVV').click()
+    expect(reverse).to_be_visible()
+    assert page.evaluate('clipboardFixture') == '073'
     reverse.get_by_role('button', name='Скрыть CVV').click()
     expect(reverse.locator('.card-reverse-code strong')).to_have_text('•••')
     assert '073' not in stage.inner_html()
+    expect(reverse.get_by_role('button', name='Копировать: CVV')).to_have_count(0)
+    reverse.get_by_role('button', name='Копировать: Номер карты').click()
+    assert page.evaluate('clipboardFixture') == PAN.replace(' ', '')
+    expect(reveal).to_have_attribute('aria-expanded','true')
     if mini:
-        reveal.tap()
+        reveal.tap(position={'x': 25, 'y': 25})
     else:
-        reverse.get_by_role('button', name='Копировать: Номер карты').focus()
-        page.keyboard.press('Escape')
+        reveal.focus()
+        page.keyboard.press('Space')
         expect(reveal).to_be_focused()
     expect(reveal).to_have_attribute('aria-expanded','false')
     expect(reverse).to_have_count(0)
@@ -167,17 +180,21 @@ def verify(browser, width, mini, reduced):
 
 def secret_lifetime(browser):
     p, errors = fixture(browser, 390, True, True, fake_clock=True)
-    reveal = p.locator('#card-detail-reveal')
     stage = p.locator('#card-detail-card')
-    p.evaluate("mode='totp';wrongProof=true")
+    reveal = stage.locator('.card-face-toggle')
     reveal.click()
-    dialog, field = submit_code(p, 'totp')
-    expect(dialog.get_by_text('Код не подошёл.', exact=False)).to_be_visible()
-    expect(field).to_have_value('')
+    dialog = begin_code(p)
+    snapshot(p, '390px-mini-cvv-warning', '.card-cvv-dialog')
+    dialog.get_by_role('button', name='Отмена').click()
+    assert p.evaluate('[challengeCalls,revealCalls]') == [0,0]
+    expect(dialog).to_have_count(0)
+    p.evaluate('denied=true')
+    dialog = submit_code(p)
+    expect(dialog.get_by_text('Слишком много попыток.', exact=False)).to_be_visible()
     expect(stage.locator('.card-reverse-code strong')).to_have_text('•••')
-    p.evaluate('wrongProof=false')
-    field.fill('129459')
-    dialog.get_by_role('button', name='Подтвердить').click()
+    dialog.get_by_role('button', name='Отмена').click()
+    p.evaluate('denied=false')
+    submit_code(p)
     expect(stage.locator('.card-reverse-code strong')).to_have_text('073')
     p.clock.fast_forward(20_001)
     expect(stage.locator('.card-reverse-code strong')).to_have_text('•••')
@@ -186,26 +203,23 @@ def secret_lifetime(browser):
     expect(stage.locator('.card-face-front')).to_be_visible()
     assert PAN not in stage.inner_html()
 
-    p.evaluate("delayReveal=true;mode='email'")
+    p.evaluate("delayReveal=true")
     reveal.click()
-    dialog, _ = submit_code(p, 'email')
-    expect(dialog.get_by_text('Код отправлен на подтверждённую почту.')).to_be_visible()
+    dialog = submit_code(p)
+    expect(dialog.get_by_text('Загружаем CVV…')).to_be_visible()
     expect(stage.locator('.card-reverse-code strong')).to_have_text('•••')
     p.keyboard.press('Escape')
     expect(dialog).to_have_count(0)
     p.evaluate("finishReveal({cvv:'073'})")
     expect(stage.locator('.card-reverse-code strong')).to_have_text('•••')
     assert '073' not in stage.inner_html()
-    reveal.click()
 
-    p.evaluate("delayReveal=false;mode='password'")
-    reveal.click()
-    dialog, _ = submit_code(p)
+    p.evaluate("delayReveal=false")
+    dialog = submit_code(p)
     expect(stage.locator('.card-reverse-code strong')).to_have_text('073')
     p.evaluate("window.dispatchEvent(new Event('blur'))")
     expect(stage.locator('.card-reverse-code strong')).to_have_text('•••')
-    dialog, _ = begin_code(p)
-    snapshot(p, '390px-mini-cvv-verification', '.card-cvv-dialog')
+    dialog = begin_code(p)
     p.evaluate("syntheticCard.status='frozen';loadCardDetail()")
     expect(dialog).to_have_count(0)
     reveal.click()

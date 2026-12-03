@@ -54,8 +54,8 @@
   "paths": {
     "/cards/{id}/reveal/challenge": {
       "post": {
-        "summary": "Start short-lived verification for a simulated card",
-        "description": "Requires the card owner’s authenticated session and an active simulated card. Never returns card credentials. The server selects a fresh authenticator code, current password, or a code sent to the verified email of a passwordless account.",
+        "summary": "Start short-lived confirmation for a simulated card",
+        "description": "Requires the card owner’s authenticated session and an active simulated card. Never returns card credentials. The client starts this request only after the owner accepts the reveal warning.",
         "security": [
           {
             "session": []
@@ -85,28 +85,19 @@
         },
         "responses": {
           "200": {
-            "description": "Single-use verification challenge",
+            "description": "Single-use confirmation challenge",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "required": [
                     "challenge_id",
-                    "method",
                     "expires_in"
                   ],
                   "properties": {
                     "challenge_id": {
                       "type": "string",
                       "format": "uuid"
-                    },
-                    "method": {
-                      "type": "string",
-                      "enum": [
-                        "password",
-                        "totp",
-                        "email"
-                      ]
                     },
                     "expires_in": {
                       "type": "integer",
@@ -121,16 +112,13 @@
             "description": "Session is absent or invalid"
           },
           "403": {
-            "description": "No eligible verification method"
+            "description": "Cross-origin request with browser credentials"
           },
           "404": {
             "description": "No eligible card owned by this session"
           },
           "429": {
-            "description": "Verification rate limit"
-          },
-          "503": {
-            "description": "Required verification method is temporarily unavailable"
+            "description": "Confirmation rate limit"
           }
         }
       }
@@ -138,7 +126,7 @@
     "/cards/{id}/reveal": {
       "post": {
         "summary": "Explicitly reveal a simulated card verification code",
-        "description": "Returns the simulated CVV only after successful reauthentication using a live challenge bound to the card, its owner and the same session. Successful challenges cannot be replayed. Never returned by card detail or list.",
+        "description": "Returns the simulated CVV only after confirmation using a live challenge bound to the card, its owner and the same session. Successful challenges cannot be replayed. Never returned by card detail or list.",
         "security": [
           {
             "session": []
@@ -163,18 +151,13 @@
                 "type": "object",
                 "additionalProperties": false,
                 "required": [
-                  "challenge_id",
-                  "credential"
+                  "challenge_id"
                 ],
                 "properties": {
                   "challenge_id": {
                     "type": "string",
                     "format": "uuid"
-                  },
-                  "credential": {
-                    "type": "string",
-                    "maxLength": 128,
-                    "writeOnly": true
+
                   }
                 }
               }
@@ -221,7 +204,7 @@
             "description": "Reveal rate limit"
           },
           "403": {
-            "description": "Verification failed or unavailable to this account"
+            "description": "Cross-origin request with browser credentials"
           }
         }
       }

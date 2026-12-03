@@ -2,6 +2,7 @@
 """Exercise hosted checkout/card number against an explicitly disposable Velora instance."""
 import json
 import re
+import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
@@ -64,18 +65,31 @@ def main():
     assert 'cvv' not in ok('/cards/' + card, token=buyer)['card']
     assert all('cvv' not in item and 'number' not in item for item in ok('/cards', token=buyer)['items'])
     assert req(reveal, {}, buyer)[0] == 422
-    challenge = ok(challenge_route, {}, buyer)
-    assert set(challenge) == {'challenge_id', 'method', 'expires_in'} and challenge['method'] == 'password'
-    proof = {'challenge_id': challenge['challenge_id'], 'credential': buyer_login['password']}
+    cookie = {'Content-Type': 'application/json', 'Cookie': '__Host-velora_session=' + buyer}
+    def cookie_request(route, body, origin):
+        return urllib.request.Request(BASE + '/api/v1' + route, data=json.dumps(body).encode(),
+                                      headers={**cookie, 'Origin': origin})
+    def assert_cross_origin_blocked(route, body):
+        try:
+            urllib.request.urlopen(cookie_request(route, body, 'https://other.invalid'), timeout=20)
+        except urllib.error.HTTPError as error:
+            assert error.code == 403
+        else:
+            raise AssertionError('Cross-origin reveal request was accepted')
+    assert_cross_origin_blocked(challenge_route, {})
+    with urllib.request.urlopen(cookie_request(challenge_route, {}, BASE), timeout=20) as response:
+        assert response.headers['Cache-Control'] == 'no-store'
+        challenge = json.load(response)
+    assert set(challenge) == {'challenge_id', 'expires_in'} and challenge['expires_in'] == 300
+    proof = {'challenge_id': challenge['challenge_id']}
+    assert_cross_origin_blocked(reveal, proof)
+    assert req(reveal, proof)[0] == 401
     assert req(reveal, {**proof, 'challenge_id': key()}, buyer)[0] == 404
     assert req(reveal, proof, owner)[0] == 404
     other_session = ok('/auth/login', buyer_login)['token']
     assert req(reveal, proof, other_session)[0] == 404
-    assert req(reveal, {**proof, 'credential': 'incorrect-fixture-password'}, buyer)[0] == 403
-    request = urllib.request.Request(BASE + '/api/v1' + reveal, data=json.dumps(proof).encode(), headers={
-        'Content-Type': 'application/json', 'Authorization': 'Bearer ' + buyer
-    })
-    with urllib.request.urlopen(request, timeout=20) as response:
+    assert req(reveal, {**proof, 'credential': 'unexpected-field'}, buyer)[0] == 422
+    with urllib.request.urlopen(cookie_request(reveal, proof, BASE), timeout=20) as response:
         assert response.headers['Cache-Control'] == 'no-store'
         assert response.status == 200
         disclosed = json.load(response)

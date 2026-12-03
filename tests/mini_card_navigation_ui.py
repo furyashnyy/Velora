@@ -54,13 +54,13 @@ def inspect(browser, origin, token, card_id, mobile):
     tile.click()
     page.wait_for_function("document.body.dataset.view==='card-detail'")
     expect(page.locator('#card-detail-card .card-face-front')).to_be_visible()
-    expect(page.locator('#card-detail-reveal')).to_be_disabled()
+    expect(page.locator('#card-detail-card .card-face-toggle')).to_be_disabled()
     assert 'Загрузка' not in page.locator('#card-detail-card').inner_text()
     if os.environ.get('VELORA_MINI_CARD_SHOTS'):
         capture(page, 'mini-card-opening-' + label)
     assert pending
     pending.pop().continue_()
-    expect(page.locator('#card-detail-reveal')).to_be_enabled()
+    expect(page.locator('#card-detail-card .card-face-toggle')).to_be_enabled()
     page.locator('#card-detail-card').evaluate('el=>Promise.all(el.getAnimations().map(a=>a.finished))')
     capture(page, 'mini-card-detail-' + label)
     page.go_back()

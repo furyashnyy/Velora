@@ -103,24 +103,37 @@ function flipCard(c,{interactive=true}={}){
   const theme=['azure','midnight','lilac'].includes(c.design)?c.design:'azure';
   const pan=cardNumber(c),exp=cardExpiry(c.expires_at),canReveal=interactive&&!!pan.raw;
   const wrap=element('div',undefined,'card-flip-wrap'),inner=element('div',undefined,'card-flip-inner card-single-side');
-  inner.id='card-detail-face';
+  const toggle=element('button',undefined,'card-face-toggle');
+  toggle.type='button';
+  toggle.disabled=!canReveal;
+  toggle.setAttribute('aria-controls','card-detail-face');
   let open=false,motion=null,revealSeq=0,revealTimer=null,codeTimer=null,codeControl=null,challenge=null,focusSeq=0;
+  let press=null,dragged=false;
+  toggle.addEventListener('pointerdown',event=>{
+    if(event.isPrimary&&event.button===0){press={x:event.clientX,y:event.clientY};dragged=false;}
+  });
+  const track=event=>{
+    if(press&&Math.hypot(event.clientX-press.x,event.clientY-press.y)>8)dragged=true;
+  };
+  toggle.addEventListener('pointermove',track);
+  toggle.addEventListener('pointerup',event=>{track(event);press=null;});
+  toggle.addEventListener('pointercancel',()=>{press=null;dragged=true;});
+  toggle.onclick=event=>{
+    if(event.detail&&dragged){dragged=false;return;}
+    setOpen(!open);
+  };
   function showFace(){
+    toggle.setAttribute('aria-label',open?'Повернуть карту лицевой стороной':'Повернуть карту обратной стороной');
+    toggle.setAttribute('aria-expanded',String(open));
     if(!open){
       const front=element('div',undefined,'card-preview card-face-front card-single-face '+theme);
+      front.id='card-detail-face';
       populateCardFront(front,c);
-      const toggle=canReveal?element('button',undefined,'card-face-toggle'):null;
-      if(toggle){
-        toggle.type='button';
-        toggle.setAttribute('aria-label','Показать реквизиты карты');
-        toggle.setAttribute('aria-controls',inner.id);
-        toggle.setAttribute('aria-expanded','false');
-        toggle.onclick=()=>setOpen(true);
-      }
-      inner.replaceChildren(...(toggle?[front,toggle]:[front]));
+      inner.replaceChildren(toggle,front);
       return;
     }
     const back=element('div',undefined,'card-preview card-single-face card-detail-reverse card-realistic-back '+theme);
+    back.id='card-detail-face';
     const heading=element('div',undefined,'card-reverse-head');
     heading.append(element('strong','Реквизиты VelCard','card-reverse-title'),element('small','SIMULATION ONLY','card-reverse-note'));
     back.append(heading,copyRow('Номер карты',pan.grouped,pan.raw));
@@ -132,28 +145,37 @@ function flipCard(c,{interactive=true}={}){
     if(c.status==='active'){
       const button=element('button','Показать CVV','card-cvv-toggle');
       button.type='button';
-      codeControl={value,button,shown:false};
+      const copy=cardCopyButton('CVV','');
+      copy.hidden=true;
+      copy.onclick=event=>{
+        event.stopPropagation();
+        const code=value.textContent;
+        if(codeControl?.shown&&/^[0-9]{3}$/.test(code))void copyCardField(copy,code,'CVV');
+      };
+      codeControl={value,button,copy,shown:false};
       button.onclick=()=>codeControl.shown?clearCode():void beginCodeChallenge();
-      code.append(button);
+      code.append(button,copy);
     }
     footer.append(copyRow('Срок',exp,exp),code);
     back.append(footer);
-    inner.replaceChildren(back);
+    inner.replaceChildren(toggle,back);
   }
   function clearCode(){
     clearTimeout(codeTimer);
     if(!codeControl)return;
-    const {value,button}=codeControl;
+    const {value,button,copy}=codeControl;
     value.textContent='•••';
     button.textContent='Показать CVV';
-    button.disabled=false;
+    button.removeAttribute('aria-label');
+    button.hidden=false;
+    copy.hidden=true;
+    if(document.activeElement===copy)button.focus({preventScroll:true});
     codeControl.shown=false;
   }
   function cancelChallenge(){
     ++revealSeq;
     if(challenge){
       const current=challenge;challenge=null;
-      current.querySelector('form')?.reset();
       if(current.open)current.close();
       current.remove();
     }
@@ -162,37 +184,28 @@ function flipCard(c,{interactive=true}={}){
     clearTimeout(revealTimer);
     if(open)revealTimer=setTimeout(()=>setOpen(false,{animate:false}),30000);
   }
-  async function beginCodeChallenge(){
+  function beginCodeChallenge(){
     if(!open||!codeControl||challenge)return;
-    const {value,button}=codeControl;
+    const {value,button,copy}=codeControl;
     const path='/cards/'+encodeURIComponent(c.id)+'/reveal';
     const seq=++revealSeq;
     clearTimeout(revealTimer);
     const dialog=element('dialog',undefined,'card-cvv-dialog');
     const title=element('h2','Показать CVV');
     title.id='card-cvv-dialog-title';
+    const note=element('p','Это код виртуальной карты Velora. Он появится на 20 секунд. Не показывайте его другим и не вводите вне Velora.','muted');
+    note.id='card-cvv-dialog-note';
     dialog.setAttribute('aria-labelledby',title.id);
-    const note=element('p','Проверяем способ подтверждения…','muted');
-    note.setAttribute('role','status');
-    const form=element('form');
-    const label=element('label');
-    label.hidden=true;
-    const field=element('span');
-    const credential=element('input');
-    credential.required=true;
-    credential.spellcheck=false;
-    credential.autocapitalize='none';
-    label.append(field,credential);
+    dialog.setAttribute('aria-describedby',note.id);
     const status=element('p',undefined,'message');
     status.setAttribute('role','status');
     const actions=element('div',undefined,'card-cvv-actions');
     const cancel=element('button','Отмена','soft');
-    cancel.type='button';
-    const confirmButton=element('button','Подтвердить','primary');
-    confirmButton.type='submit';confirmButton.hidden=true;
+    cancel.type='button';cancel.autofocus=true;
+    const confirmButton=element('button','OK','primary');
+    confirmButton.type='button';
     actions.append(cancel,confirmButton);
-    form.append(label,status,actions);
-    dialog.append(title,note,form);
+    dialog.append(title,note,status,actions);
     const active=()=>open&&wrap.isConnected&&seq===revealSeq&&challenge===dialog&&dialog.open;
     const finish=()=>{
       cancelChallenge();
@@ -203,69 +216,37 @@ function flipCard(c,{interactive=true}={}){
     cancel.onclick=close;
     dialog.addEventListener('cancel',close);
     dialog.addEventListener('close',()=>{if(challenge===dialog)finish();});
+    confirmButton.onclick=async()=>{
+      if(!active()||confirmButton.disabled)return;
+      const focusAtSubmit=focusSeq;
+      confirmButton.disabled=true;
+      status.textContent='Загружаем CVV…';
+      try{
+        const {challenge_id}=await api(path+'/challenge','POST',{});
+        if(!active())return;
+        if(typeof challenge_id!=='string')throw new Error('not_found');
+        const {cvv}=await api(path,'POST',{challenge_id});
+        if(!active())return;
+        if(!/^[0-9]{3}$/.test(cvv??''))throw new Error('not_found');
+        finish();
+        if(!open||!value.isConnected||focusSeq!==focusAtSubmit)return;
+        codeControl.shown=true;
+        value.textContent=cvv;
+        button.textContent='Скрыть';
+        button.setAttribute('aria-label','Скрыть CVV');
+        copy.hidden=false;
+        codeTimer=setTimeout(clearCode,20000);
+      }catch(error){
+        if(!active())return;
+        status.classList.add('error');
+        status.textContent=error.message==='rate_limited'?'Слишком много попыток. Повторите позже.':'Не удалось показать CVV. Закройте окно и повторите позже.';
+        cancel.focus();
+      }
+    };
     challenge=dialog;
     document.body.append(dialog);
     try{dialog.showModal();}
-    catch{finish();value.textContent='Недоступен';return;}
-    const notices={
-      forbidden:'Этот способ подтверждения недоступен. Проверьте настройки безопасности.',
-      smtp_unavailable:'Не удалось отправить код на почту. Повторите позже.',
-      mfa_unavailable:'Приложение-аутентификатор временно недоступно.',
-      not_found:'Запрос недоступен или истёк. Откройте показ CVV заново.',
-      rate_limited:'Слишком много попыток. Повторите позже.',
-      request_timeout:'Сервер не ответил вовремя. Повторите позже.'
-    };
-    function fail(message){ status.classList.add('error');status.textContent=message; }
-    try{
-      const data=await api(path+'/challenge','POST',{});
-      if(!active())return;
-      const mode=data.method;
-      if(typeof data.challenge_id!=='string'||!['password','totp','email'].includes(mode))throw new Error('not_found');
-      const password=mode==='password';
-      const descriptions={
-        password:['Подтвердите действие паролем Velora.','Пароль веб-банка'],
-        totp:['Введите свежий код из приложения-аутентификатора.','Код из приложения'],
-        email:['Код отправлен на подтверждённую почту.','Код из письма']
-      };
-      [note.textContent,field.textContent]=descriptions[mode];
-      credential.type=password?'password':'text';
-      credential.autocomplete=password?'current-password':'one-time-code';
-      credential.inputMode=password?'text':'numeric';credential.maxLength=password?128:6;
-      if(!password)credential.pattern='[0-9]{6}';
-      label.hidden=false;confirmButton.hidden=false;
-      credential.focus();
-      form.onsubmit=async event=>{
-        event.preventDefault();
-        if(!active()||confirmButton.disabled)return;
-        confirmButton.disabled=true;status.textContent='';
-        const focusAtSubmit=focusSeq;
-        const result=api(path,'POST',{challenge_id:data.challenge_id,credential:credential.value});
-        credential.value='';
-        try{
-          const {cvv}=await result;
-          if(!active())return;
-          if(!/^[0-9]{3}$/.test(cvv??''))throw new Error('not_found');
-          finish();
-          if(!open||!value.isConnected||focusSeq!==focusAtSubmit)return;
-          value.textContent=cvv;
-          button.textContent='Скрыть CVV';
-          codeControl.shown=true;
-          codeTimer=setTimeout(clearCode,20000);
-        }catch(error){
-          if(!active())return;
-          const bad=error.message==='mfa_invalid'?'Код не подошёл. Введите новый код из приложения.':error.message==='password_incorrect'?
-            (password?'Пароль не подошёл.':'Код не подошёл.'):null;
-          fail(bad||notices[error.message]||'Не удалось показать CVV. Откройте показ заново.');
-          if(bad){confirmButton.disabled=false;credential.focus();}
-          else{label.hidden=true;confirmButton.hidden=true;cancel.focus();}
-        }
-      };
-    }catch(error){
-      if(active()){
-        note.textContent='Не удалось подтвердить действие.';
-        fail(notices[error.message]||'Откройте показ CVV заново.');
-      }
-    }
+    catch{finish();value.textContent='Недоступен';}
   }
   function setOpen(next,{animate=true,focus=true}={}){
     if(open===next||!canReveal)return;
@@ -280,19 +261,13 @@ function flipCard(c,{interactive=true}={}){
     // means nested transforms and old WebViews cannot mirror or cull either face.
     showFace();
     if(open)armDetailsTimeout();
-    const reveal=$('card-detail-reveal');
-    if(reveal&&wrap.closest('#card-detail-card')){
-      reveal.setAttribute('aria-expanded',String(open));
-      reveal.textContent=open?'Скрыть реквизиты':'Реквизиты карты';
-      if(focus&&hadFocus)reveal.focus({preventScroll:true});
-    }
+    if(focus&&hadFocus)toggle.focus({preventScroll:true});
     const side=inner.querySelector('.card-single-face');
     if(animate&&typeof side.animate==='function'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
       motion=side.animate([{scale:'.84 1',opacity:.8},{scale:'1 1',opacity:1}],
         {duration:185,easing:'cubic-bezier(.2,.72,.24,1)'});
     }
   }
-  wrap.toggleDetails=()=>setOpen(!open);
   wrap.hideDetails=()=>setOpen(false,{animate:false,focus:false});
   wrap.hideCode=()=>{focusSeq++;if(codeControl?.shown)clearCode();};
   inner.addEventListener('keydown',e=>{
@@ -499,21 +474,12 @@ async function loadCardDetail(){
     $('card-detail-title').textContent='Карта ···· '+cardNumber(cached).last;
     stage.replaceChildren(flipCard(cached,{interactive:false}));
   }else stage.replaceChildren(element('p','Загрузка…','muted'));
-  const reveal=$('card-detail-reveal');reveal.hidden=false;reveal.disabled=true;reveal.onclick=null;reveal.textContent='Реквизиты карты';reveal.setAttribute('aria-expanded','false');reveal.setAttribute('aria-controls','card-detail-face');
   $('card-detail-meta').replaceChildren();$('card-detail-actions').replaceChildren();$('card-detail-history').replaceChildren();msg('card-detail-message');
   try{
     const r=await api('/cards/'+activeCardId);if(e!==epoch||s!==cardSeq)return;
     const c=r.card;
     $('card-detail-title').textContent='Карта ···· '+cardNumber(c).last;
-    const card=flipCard(c);
-    stage.replaceChildren(card);
-    reveal.disabled=!cardNumber(c).raw;
-    reveal.onclick=card.toggleDetails;
-    reveal.onkeydown=event=>{
-      if(event.key==='Escape'&&reveal.getAttribute('aria-expanded')==='true'){
-        event.preventDefault();event.stopPropagation();card.hideDetails();
-      }
-    };
+    stage.replaceChildren(flipCard(c));
     const meta=$('card-detail-meta');
     for(const [label,value] of [['Банк-эмитент',cardIssuer(c)],['Держатель карты',holderName()],['Платёжная система',cardNetwork(c.network).label],['Валюта',c.multicurrency?'Мультивалютное зачисление':cardCurrency(c)+' · '+cardNetwork(c.network).label],['Статус',cardStatus(c)],['Действует до',new Date(c.expires_at).toLocaleDateString(window.VeloraI18n?window.VeloraI18n.locale():'ru-RU')]]){
       const row=element('div',undefined,'card-meta-row');row.append(element('span',label),element('strong',value));meta.append(row);

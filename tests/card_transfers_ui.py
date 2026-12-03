@@ -117,7 +117,7 @@ def verify_transfer(browser, base, host, sender, card, bank_card, mobile):
     if mobile:
         page.evaluate("show('cards')")
         page.locator('.card-tile').first.click()
-        expect(page.locator('#card-detail-reveal')).to_be_enabled()
+        expect(page.locator('#card-detail-card .card-face-toggle')).to_be_enabled()
         expect(page.locator('#card-detail-meta')).to_contain_text('Банк-эмитент')
         expect(page.locator('#card-detail-meta')).to_contain_text('Держатель карты')
         page.screenshot(path=str(OUT/'04-card-details-mobile.png'), animations='disabled')

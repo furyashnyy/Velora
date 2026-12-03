@@ -87,10 +87,10 @@ def run(browser, origin, sender, card_id, mobile):
     page.route('**/api/v1/cards/' + card_id, lambda route: pending.append(route))
     tile.click()
     expect(page.locator('#card-detail-card .card-face-front')).to_be_visible()
-    expect(page.locator('#card-detail-reveal')).to_be_disabled()
+    expect(page.locator('#card-detail-card .card-face-toggle')).to_be_disabled()
     assert pending
     pending.pop().continue_()
-    expect(page.locator('#card-detail-reveal')).to_be_enabled()
+    expect(page.locator('#card-detail-card .card-face-toggle')).to_be_enabled()
     capture(page, 'bank-card-detail-' + ('mobile' if mobile else 'desktop'))
     page.go_back()
     expect(tile).to_be_focused()

@@ -37,22 +37,17 @@ pub(crate) struct RevealChallenge {}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct Reveal { challenge_id:Uuid, credential:String }
+pub(crate) struct Reveal { challenge_id:Uuid }
 
 pub(crate) async fn card_reveal_challenge(State(app):State<App>,Path(id):Path<Uuid>,h:HeaderMap,Json(_):Json<RevealChallenge>)->Api<Json<Value>> {
     let hash = session_hash(&h)?;
-    let c=core::card_cvv::challenge(&app.db,&hash,id,app.mfa_key.is_some()).await?;
-    if let Some((address, code)) = c.email_delivery {
-        email::smtp_ready()?;
-        email::deliver(&address,"security",&code).await?;
-    }
-    Ok(Json(json!({"challenge_id":c.id,"method":c.method,"expires_in":c.expires_in})))
+    let c=core::card_cvv::challenge(&app.db,&hash,id).await?;
+    Ok(Json(json!({"challenge_id":c.id,"expires_in":c.expires_in})))
 }
 
 pub(crate) async fn card_reveal(State(app):State<App>,Path(id):Path<Uuid>,h:HeaderMap,Json(b):Json<Reveal>)->Api<Json<Value>> {
     let hash = session_hash(&h)?;
-    let _permit=password_permit(&app)?;
-    Ok(Json(json!({"cvv":core::card_cvv::reveal(&app.db,&hash,id,b.challenge_id,b.credential,app.mfa_key.as_ref()).await?})))
+    Ok(Json(json!({"cvv":core::card_cvv::reveal(&app.db,&hash,id,b.challenge_id).await?})))
 }
 
 pub(crate) async fn card_change(State(app):State<App>,Path(id):Path<Uuid>,h:HeaderMap,Json(b):Json<CardChange>)->Api<Json<Value>> {
