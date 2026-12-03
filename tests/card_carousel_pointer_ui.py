@@ -27,8 +27,8 @@ def fixture(browser, mobile=False, rtl=False, reduced=False):
     page.set_content(f"""<!doctype html><html dir="{direction}"><head>
       <meta name="viewport" content="width=device-width, initial-scale=1"></head>
       <body class="bank dark" data-view="cards"><section>{SECTION}</section><output id="opened"></output>
-      <select id="move-direction"></select><select id="move-company"></select>
-      <form id="company-move-form"></form><form id="bank-form"></form></body></html>""")
+      <div hidden><select id="move-direction"></select><select id="move-company"></select>
+      <form id="company-move-form"></form><form id="bank-form"></form></div></body></html>""")
     page.add_style_tag(path=WEB / 'style.css')
     page.add_script_tag(content="""const $=id=>document.getElementById(id);
       const errors={},epoch=1;
@@ -108,6 +108,9 @@ def alternate_inputs(browser):
 
     mobile, errors = fixture(browser, mobile=True)
     expect(mobile.locator('.vc-drag-hint')).to_be_hidden()
+    mobile.set_viewport_size({'width': 320, 'height': 720})
+    assert mobile.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    mobile.set_viewport_size({'width': 390, 'height': 850})
     session = mobile.context.new_cdp_session(mobile)
     box = mobile.locator('.card-tile').first.bounding_box()
     x, y = box['x'] + box['width'] * .84, box['y'] + box['height'] / 2

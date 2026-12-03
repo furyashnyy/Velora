@@ -2284,4 +2284,15 @@ body.bank.mini-bank:has(dialog[open]) {overflow-y:hidden;}
   body.bank.mini-bank {scrollbar-width:thin;scrollbar-color:rgba(132,139,153,.45) transparent;}
 }
 
-body.mini-bank #card-detail-card {width:min(100%,360px);margin-inline:auto;}
+body.bank #card-detail-card {width:min(100%,360px);margin-inline:auto;}
+
+/* Search feedback stays attached to the bank controls that produced it. */
+#dashboard :is(#recent,#history).empty:has(button),#dashboard .vpay-search-empty{
+  display:grid;justify-items:start;gap:6px;min-height:90px;align-content:center;
+  color:var(--muted);padding:16px 0;
+}
+#dashboard .vpay-search-empty{border-top:1px solid var(--line);margin-top:8px}
+#dashboard :is(#recent,#history).empty .text-btn{min-height:44px;text-align:start}
+@media(min-width:701px) and (hover:hover) and (pointer:fine){
+ .vc-screen #card-list{width:min(100%,454px);margin-inline:auto}
+}

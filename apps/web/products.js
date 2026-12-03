@@ -247,7 +247,7 @@ async function loadCards(){
   try{
     const r=await api('/cards');if(e!==epoch||s!==productSeq)return;
     const items=r.items||[];
-    if(document.body.classList.contains('mini-bank')&&list.querySelector('.card-tile')&&JSON.stringify(items)===JSON.stringify(cardsCache))return;
+    if(list.querySelector('.card-tile')&&JSON.stringify(items)===JSON.stringify(cardsCache))return;
     cardsCache=items;
     const previous=list.scrollLeft;list.replaceChildren();
     if(!cardsCache.length){
@@ -281,7 +281,7 @@ function styleCardAction(button,kind){
 async function loadCardDetail(){
   if(!activeCardId){show('cards');return;}
   const e=epoch,s=++cardSeq;
-  const cached=document.body.classList.contains('mini-bank')&&cardsCache.find(card=>card.id===activeCardId);
+  const cached=cardsCache.find(card=>card.id===activeCardId);
   const stage=$('card-detail-card');
   if(cached){
     $('card-detail-title').textContent='Карта ···· '+cardNumber(cached).last;

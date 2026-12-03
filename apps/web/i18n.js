@@ -497,6 +497,8 @@ Object.assign(D, {
 'Переключить тему':'Toggle theme',
 'Подразделы':'Subsections',
 'Поиск операций':'Search transactions',
+'Нет операций по этому запросу.':'No transactions match this search.',
+'Сбросить поиск и фильтры':'Clear search and filters',
 'Разделы банка':'Bank sections',
 'Уведомления':'Notifications',
 'я согласен с удалением моего аккаунта':'I agree to delete my account',
