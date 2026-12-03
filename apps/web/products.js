@@ -264,8 +264,11 @@ function flipCard(c,{interactive=true}={}){
     if(focus&&hadFocus)toggle.focus({preventScroll:true});
     const side=inner.querySelector('.card-single-face');
     if(animate&&typeof side.animate==='function'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
-      motion=side.animate([{scale:'.84 1',opacity:.8},{scale:'1 1',opacity:1}],
-        {duration:185,easing:'cubic-bezier(.2,.72,.24,1)'});
+      motion=side.animate([
+        {scale:'.62 1',opacity:.76,filter:'brightness(.83)'},
+        {scale:'.94 1',opacity:.98,filter:'brightness(1)',offset:.65},
+        {scale:'1 1',opacity:1,filter:'brightness(1)'}
+      ],{duration:360,easing:'cubic-bezier(.28,.58,.28,1)'});
     }
   }
   wrap.hideDetails=()=>setOpen(false,{animate:false,focus:false});

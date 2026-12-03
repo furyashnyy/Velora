@@ -518,8 +518,8 @@
     },
     {
       "path": "apps/web/bank.js",
-      "bytes": 91891,
-      "sha256": "8a2477984eb0099a96d59c44ef056d91c3cf224c0e41d17c2a29bf8afda68b07"
+      "bytes": 92310,
+      "sha256": "4dc8ef77044b39132071393dc082f86a9d682fa4127fa5fde9eb33403bc0f7b1"
     },
     {
       "path": "apps/web/developers.css",
@@ -678,8 +678,8 @@
     },
     {
       "path": "apps/web/products.js",
-      "bytes": 37782,
-      "sha256": "6a4b445f647e8c3c45f5f6cec1a849f2e95b2f68c4b8f2559a526633653c642a"
+      "bytes": 37919,
+      "sha256": "baa3fa1b6c3c3e93acceb441438a14921fcc211918691c8a2f59677e3f26ec21"
     },
     {
       "path": "apps/web/regulation.js",
@@ -693,8 +693,8 @@
     },
     {
       "path": "apps/web/style.css",
-      "bytes": 227578,
-      "sha256": "9d0e87dae3508c9353f2e56a6cf0c9d30bf18232b0780acb419de3dc2d20a032"
+      "bytes": 227806,
+      "sha256": "bb59a5652369c455c9a6a20faac070f0586e70821c34aa717ef9bcdd5b3367e6"
     },
     {
       "path": "apps/web/support.js",
@@ -2463,8 +2463,8 @@
     },
     {
       "path": "tests/card_details_flip_ui.py",
-      "bytes": 11451,
-      "sha256": "4fe49a43f52343b9d509ef6bd2eb73756c413d76c47eba05d68b55a198b57b6b"
+      "bytes": 12524,
+      "sha256": "cd5b1a5a23088818f984b3fcd5f8f1286b02e8b51b54bf1d2bca0d2a539d48dc"
     },
     {
       "path": "tests/card_transfers_smoke.py",
@@ -2753,8 +2753,8 @@
     },
     {
       "path": "tests/mini_card_navigation_ui.py",
-      "bytes": 5322,
-      "sha256": "96d828b0de13d9b47145a953eaf9a3870a04ce797cf4947b2bd82a4d7f42ea9a"
+      "bytes": 6426,
+      "sha256": "dbf90f3b694161131fc336331a0a1221ddd4166b0643855c72a525f480fe4de9"
     },
     {
       "path": "tests/mini_smoke.py",

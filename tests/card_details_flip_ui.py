@@ -103,7 +103,10 @@ def verify(browser, width, mini, reduced):
     assert PAN not in stage.inner_html()
     assert '073' not in stage.inner_html()
     assert page.evaluate('revealCalls') == 0
+    dimensions = '(el)=>[el.offsetWidth,el.offsetHeight]'
     expected = inner.bounding_box()
+    size = inner.evaluate(dimensions)
+    assert front.evaluate(dimensions) == size
     if not mini:
         reveal.hover()
         expect(front).to_be_visible()
@@ -116,6 +119,14 @@ def verify(browser, width, mini, reduced):
         page.mouse.move(expected['x'] + 100, expected['y'] + 27, steps=4)
         page.mouse.up()
         expect(reveal).to_have_attribute('aria-expanded', 'false')
+    page.evaluate("""() => {
+      window.faceDurations=[];
+      const animate=Element.prototype.animate;
+      Element.prototype.animate=function(frames,options){
+        if(this.classList.contains('card-single-face'))faceDurations.push(options.duration);
+        return animate.call(this,frames,options);
+      };
+    }""")
     toggle = stage.get_by_role('button', name='Повернуть карту обратной стороной')
     if mini:
         toggle.tap()
@@ -135,6 +146,12 @@ def verify(browser, width, mini, reduced):
     animations = reverse.evaluate('(el) => el.getAnimations().length')
     if reduced:
         assert not animations
+    else:
+        assert page.evaluate('faceDurations') == [360]
+        reverse.evaluate('(el)=>Promise.all(el.getAnimations().map(a=>a.finished))')
+    assert reverse.evaluate(dimensions) == size
+    assert 'radial-gradient' in reverse.evaluate("(el)=>getComputedStyle(el,'::before').backgroundImage")
+    cvv_frame = reverse.locator('.card-reverse-code').bounding_box()
     if not mini:
         reveal.hover(position={'x': 25, 'y': 25})
         expect(reverse).to_be_visible()
@@ -147,6 +164,8 @@ def verify(browser, width, mini, reduced):
     expect(dialog).to_have_count(0)
     expect(reverse.locator('.card-reverse-code strong')).to_have_text('073')
     assert page.evaluate('[challengeCalls,revealCalls]') == [1,1]
+    assert reverse.evaluate(dimensions) == size
+    assert reverse.locator('.card-reverse-code').bounding_box() == cvv_frame
     snapshot(page, tag + '-cvv-visible')
     reverse.get_by_role('button', name='Копировать: CVV').click()
     expect(reverse).to_be_visible()
@@ -155,6 +174,7 @@ def verify(browser, width, mini, reduced):
     expect(reverse.locator('.card-reverse-code strong')).to_have_text('•••')
     assert '073' not in stage.inner_html()
     expect(reverse.get_by_role('button', name='Копировать: CVV')).to_have_count(0)
+    assert reverse.locator('.card-reverse-code').bounding_box() == cvv_frame
     reverse.get_by_role('button', name='Копировать: Номер карты').click()
     assert page.evaluate('clipboardFixture') == PAN.replace(' ', '')
     expect(reveal).to_have_attribute('aria-expanded','true')
@@ -238,4 +258,4 @@ if __name__ == '__main__':
             verify(browser, width, mini, reduced)
         secret_lifetime(browser)
         browser.close()
-    print('PASS: desktop hover, keyboard/touch reveal, masked defaults, no mirrored or duplicate face, reduced motion and concealment')
+    print('PASS: desktop hover, keyboard/touch reveal, fixed face/CVV rectangles, patterned reverse, no mirrored or duplicate face, reduced motion and concealment')

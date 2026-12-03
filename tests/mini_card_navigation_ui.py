@@ -6,6 +6,7 @@ import socket
 import subprocess
 import tempfile
 import time
+import uuid
 from urllib.request import urlopen
 
 from playwright.sync_api import expect, sync_playwright
@@ -51,8 +52,18 @@ def inspect(browser, origin, token, card_id, mobile):
       document.body.scrollTop=0; return scrolls;
     }""")
     page.locator('.nav[data-view=cards]:visible').first.click()
-    tile = page.locator('.card-tile').first
-    expect(tile).to_be_visible()
+    cards = page.locator('.card-tile')
+    expect(cards).to_have_count(2)
+    tile = page.locator('.card-tile[data-card-id="' + card_id + '"]')
+    # Use the rightmost position regardless of SQL's symmetric same-time ID order.
+    if tile.evaluate('(el)=>el===el.parentElement.firstElementChild'):
+        tile = cards.last
+        card_id = tile.get_attribute('data-card-id')
+    page.evaluate("document.getElementById('card-list').scrollTo({left:9999,behavior:'instant'})")
+    rail = page.locator('#card-list')
+    page.wait_for_function("document.getElementById('card-list').scrollLeft>0")
+    rail_offset = rail.evaluate('el=>el.scrollLeft')
+    order = cards.evaluate_all('(tiles)=>tiles.map(t=>t.dataset.cardId)')
     capture(page, 'mini-cards-' + label)
     pending = []
     page.route('**/api/v1/cards/' + card_id, lambda route: pending.append(route))
@@ -70,6 +81,9 @@ def inspect(browser, origin, token, card_id, mobile):
     capture(page, 'mini-card-detail-' + label)
     page.go_back()
     expect(tile).to_be_focused()
+    assert abs(rail.evaluate('el=>el.scrollLeft') - rail_offset) < 1
+    assert cards.evaluate_all('(tiles)=>tiles.map(t=>t.dataset.cardId)') == order
+    assert not tile.locator('.card-preview').evaluate('el=>el.getAnimations().some(a=>a.effect.getKeyframes().some(k=>k.transform))')
     page.emulate_media(reduced_motion='reduce')
     tile.click()
     expect(page.locator('#card-detail-card')).to_be_visible()
@@ -102,6 +116,8 @@ def main():
                 smoke.BASE = origin
                 token, _, _ = smoke.make()
                 card = smoke.receive_card(token)
+                smoke.ok('/cards',{'design':'midnight','network':'velora','currency':'SIM:VLR','bank':'velora'},
+                         token,str(uuid.uuid4()))
                 with sync_playwright() as pw:
                     browser = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'), args=['--no-sandbox'])
                     for mobile in (False, True):

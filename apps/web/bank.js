@@ -782,7 +782,7 @@ function syncNav(view){
   /* back visibility follows real navigation history */
   document.querySelectorAll('.nav[data-view]').forEach(b=>{const on=b.dataset.view===group.root;b.classList.toggle('active',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
 }
-let currentView='overview',navDepth=0,cardListScroll=0;
+let currentView='overview',navDepth=0,cardListScroll=0,cardRailScroll=0;
 function afterLogout(){try{sessionStorage.removeItem('velora.pending_checkout')}catch{}navDepth=0;currentView='overview';try{history.replaceState(null,'',location.pathname);}catch{}const b=$('back-button');if(b)b.hidden=true;}
 $('back-button').onclick=()=>{
   if(navDepth>0){history.back();return;}
@@ -799,8 +799,12 @@ show=function(view,opts){
   const tile=(enteringCard||leavingCard)&&document.querySelector('#card-list [data-card-id="'+CSS.escape(activeCardId||'')+'"]');
   const stage=$('card-detail-card');
   const tileVisual=tile&&tile.querySelector('.card-preview');
-  const origin=tileVisual&&(enteringCard?tileVisual:stage).getBoundingClientRect();
-  if(enteringCard)cardListScroll=MINI_BANK?document.body.scrollTop:window.scrollY;
+  const origin=enteringCard&&tileVisual&&tileVisual.getBoundingClientRect();
+  if(enteringCard){
+    cardListScroll=MINI_BANK?document.body.scrollTop:window.scrollY;
+    cardRailScroll=$('card-list').scrollLeft;
+  }
+  if(leavingCard)bankAnimations.get(stage)?.cancel();
   if(previous==='card-detail'&&view!=='card-detail'&&typeof closeCardDetails==='function')closeCardDetails();
   if(previous==='checkout'&&view!=='checkout'&&typeof clearCheckoutCardInput==='function')clearCheckoutCardInput();
   document.body.dataset.view=view;
@@ -809,16 +813,22 @@ show=function(view,opts){
     if(MINI_BANK)document.body.scrollTop=leavingCard?cardListScroll:0;
     else if(leavingCard||!opts.fromHistory)window.scrollTo({top:leavingCard?cardListScroll:0,behavior:'instant'});
   }
-  if(tileVisual){
-    const target=enteringCard?stage:tileVisual;
+  if(leavingCard){
+    // The cached rail already contains the selected card. Don't translate its
+    // clipped tile from the detail panel, which makes it appear to regenerate.
+    $('card-list').scrollTo({left:cardRailScroll,behavior:'instant'});
+    if(typeof updateCardPager==='function')updateCardPager();
+  }
+  if(origin){
+    const target=stage;
     const dest=target.getBoundingClientRect();
     if(dest.width&&dest.height&&origin.width&&origin.height){
       const dx=origin.x-dest.x+(origin.width-dest.width)/2;
       const dy=origin.y-dest.y+(origin.height-dest.height)/2;
       bankAnimate(target,[{transform:'translate('+dx+'px,'+dy+'px) scale('+origin.width/dest.width+','+origin.height/dest.height+')'},{transform:'none'}],245);
     }
-    (enteringCard?$('card-detail-back'):tile).focus({preventScroll:true});
   }
+  if(tileVisual)(enteringCard?$('card-detail-back'):tile).focus({preventScroll:true});
   if(opts.fromHistory){navDepth=Math.max(0,navDepth-1);}
   else if(opts.replace){if(history.state?.view!==view)history.replaceState({view},'','#'+view);}
   else if(view!==previous||!history.state){history.pushState({view},'','#'+view);navDepth+=1;}
