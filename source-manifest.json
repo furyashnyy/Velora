@@ -13,8 +13,8 @@
     },
     {
       "path": ".git",
-      "bytes": 85,
-      "sha256": "58f3a8447a7c5180d274b2fa485d5e697ab3d6f664eaba7e6a2ac057374853f3"
+      "bytes": 86,
+      "sha256": "748aa4b9e9a96b3f0290fab8f0af5f73dc4d319e8d32e42ec1627e1dd22f3ecd"
     },
     {
       "path": ".gitattributes",
@@ -373,8 +373,8 @@
     },
     {
       "path": "apps/sqlite-server/src/main.rs",
-      "bytes": 42082,
-      "sha256": "d4c9037093ac5e996e5906ca381cf1752c1f167e4b076fd181c7560bcb97cc42"
+      "bytes": 43016,
+      "sha256": "99d234878ed9098ec36597f033d3a21332edfc106b9d57660cf12cffc4d7ea16"
     },
     {
       "path": "apps/sqlite-server/src/maintenance.rs",
@@ -513,13 +513,13 @@
     },
     {
       "path": "apps/web/bank.html",
-      "bytes": 130058,
-      "sha256": "fd9a68fb3c3d98eea0cc6d80403ef30ad2434d380b3bc4b3ddc8fe863f3e5835"
+      "bytes": 130366,
+      "sha256": "c9400d63d342d2bed307e5494b41df49604ec2a9ce626eb8fa209358f40a1a25"
     },
     {
       "path": "apps/web/bank.js",
-      "bytes": 87641,
-      "sha256": "9f5620e7aedd7afa5e67512d306a504073ed8cdc78869c4b4dbe35c086b35a15"
+      "bytes": 88798,
+      "sha256": "f3cb0e1a87a45bff894634c2e073e7c414183e942bcb9e3fbe5a347cd971ec5e"
     },
     {
       "path": "apps/web/developers.css",
@@ -553,8 +553,8 @@
     },
     {
       "path": "apps/web/i18n.js",
-      "bytes": 107981,
-      "sha256": "09bc0c9b2c9858f6d3d0b4eb5e5a02700b264f40d278a5123f07ae602e46ff17"
+      "bytes": 109233,
+      "sha256": "11fbec2471a49314c132227497b3d6f382a98aedee349d931a60cce7f24b5dbd"
     },
     {
       "path": "apps/web/interaction.css",
@@ -693,8 +693,8 @@
     },
     {
       "path": "apps/web/style.css",
-      "bytes": 224210,
-      "sha256": "e5ce1a05fa8d84a83ba2f8b621822a4f6aeec34d50b3083b784f39a2ded01bd4"
+      "bytes": 224825,
+      "sha256": "4e51cc82cfd59db37b300103d7a2df13e61033fd5d5f794c5e09ad1561654cd8"
     },
     {
       "path": "apps/web/support.js",
@@ -808,8 +808,8 @@
     },
     {
       "path": "docs/CURRENCY-BURN.md",
-      "bytes": 3419,
-      "sha256": "79f291caa023f08fa1838fa34acd51ddc53d08773528236d41d34724a66747d3"
+      "bytes": 4990,
+      "sha256": "5391c0e9ae75e804269c68587a832e4e06065f8ec872d88986873a13c677a5a9"
     },
     {
       "path": "docs/CURRENCY-REGISTRY.md",
@@ -2473,8 +2473,8 @@
     },
     {
       "path": "tests/currency_burn_live.py",
-      "bytes": 8902,
-      "sha256": "fdb5fcad31a2d5d1bcd4c99d94443ee111d056dc251f5cb34b0599890970a26e"
+      "bytes": 9555,
+      "sha256": "171892ed57e81d5bc95886a9c828f1139decc2def21e607c2e5a0577fdb1dc56"
     },
     {
       "path": "tests/currency_registry_ui.py",
@@ -2483,8 +2483,8 @@
     },
     {
       "path": "tests/currency_signs_ui.py",
-      "bytes": 6600,
-      "sha256": "2ac9a0918fff03b8f846152fab0cc2863214f5b912c991e387c00c89b915b8e9"
+      "bytes": 9837,
+      "sha256": "e7f01e8a8bed68cc5d3cb462f0aba166efb38bd03f571986707903f0fa35822a"
     },
     {
       "path": "tests/demo_shop_retirement_smoke.py",

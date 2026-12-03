@@ -25,10 +25,15 @@ CATALOG = {
 
 def exercise(browser, mini):
     filename = 'mini-390' if mini else 'bank-1366'
+    submits = []
+    burn_enabled = True
+
     def serve(route):
         pathname = urlsplit(route.request.url).path
         if pathname in ('/bank', '/mini/bank'):
             html = (WEB / 'bank.html').read_text()
+            if burn_enabled:
+                html = html.replace('id="transfer-burn-shortcut" hidden', 'id="transfer-burn-shortcut"')
             if mini:
                 html = html.replace('<body class="bank">', '<body class="bank mini-bank">').replace(
                     '<section id="auth" class="auth rev-auth">', '<section id="auth" class="auth rev-auth" hidden inert>'
@@ -58,7 +63,17 @@ def exercise(browser, mini):
                                      ]},
             }.get(endpoint, {'items': [], 'events': [], 'unread': 0})
             if endpoint == '/transfers/quote':
-                assert route.request.post_data_json['from_id'] == ACCOUNTS[1]['id']
+                data = route.request.post_data_json
+                assert data['from_id'] == ACCOUNTS[1]['id']
+                if data['card_number'] == '00000000000000001':
+                    if not burn_enabled:
+                        route.fulfill(status=409, json={'error': 'currency_burn_disabled'})
+                        return
+                    payload = {'kind': 'currency_burn', 'quote_id': str(UUID(int=124)), 'currency': 'SIM:NVA',
+                               'amount_minor': data['amount_minor'], 'fee_minor': '0'}
+            elif endpoint == '/transfers':
+                submits.append(route.request.post_data_json)
+                payload = {'status': 'burned', 'amount_minor': '1550', 'total_burned_minor': '1550'}
             route.fulfill(status=200, json=payload)
         else:
             route.fulfill(status=404)
@@ -96,15 +111,54 @@ def exercise(browser, mini):
             page.screenshot(path=out / (filename + '-home-' + code + '.png'), animations='disabled')
     page.evaluate("show('payments')")
     page.locator('#transfer-source').select_option(ACCOUNTS[1]['id'])
+    expect(page.locator('#review')).to_have_text('Перевести')
+    expect(page.locator('#transfer-review-hint')).to_contain_text('после подтверждения')
+    assert page.locator('#transfer-source').bounding_box()['y'] <= page.locator('#recipient').bounding_box()['y']
+    assert page.locator('#recipient').bounding_box()['y'] < page.locator('#sum').bounding_box()['y']
     expect(page.locator('#transfer-currency').get_by_role('img', name='Назар · NVA')).to_be_visible()
     assert 'NVA' in page.locator('#transfer-source option:checked').text_content()
     page.locator('#sum').fill('15,50')
     page.locator('#recipient').fill('00000000000008890')
-    page.locator('#review').click()
+    if out:
+        page.screenshot(path=out / (filename + '-transfer-draft.png'), animations='disabled')
+    page.locator('#recipient').press('Enter')
+    assert not submits
     expect(page.locator('#payment-confirm-amount').get_by_role('img', name='Назар · NVA')).to_be_visible()
     expect(page.locator('#payment-confirm-fee').get_by_role('img', name='Назар · NVA')).to_be_visible()
     if out:
         page.screenshot(path=out / (filename + '-review.png'), animations='disabled')
+    page.locator('#cancel').click()
+    expect(page.locator('#recipient')).to_have_value('00000000000008890')
+    expect(page.locator('#recipient')).to_be_focused()
+    page.locator('#transfer-burn-shortcut').click()
+    expect(page.locator('#transfer-review-label')).to_have_text('Проверить сжигание')
+    expect(page.locator('#transfer-burn-warning')).to_be_visible()
+    expect(page.locator('#sum')).to_be_focused()
+    if out:
+        page.screenshot(path=out / (filename + '-burn-draft.png'), animations='disabled')
+    page.locator('#review').click()
+    expect(page.locator('#payment-confirm-heading')).to_have_text('Подтвердите сжигание')
+    expect(page.locator('#payment-confirm-bank-field')).to_be_hidden()
+    assert not submits
+    if out:
+        page.screenshot(path=out / (filename + '-burn-review.png'), animations='disabled')
+    page.locator('#send').click()
+    expect(page.locator('#transfer-message')).to_contain_text('Сожжено')
+    assert submits == [{'quote_id': str(UUID(int=124)), 'confirm_burn': True}]
+    expect(page.locator('#transfer-review-label')).to_have_text('Перевести')
+    expect(page.locator('#transfer-burn-warning')).to_be_hidden()
+    burn_enabled = False
+    page.reload()
+    expect(page.locator('#dashboard')).to_be_visible()
+    page.evaluate("show('payments')")
+    expect(page.locator('#transfer-burn-shortcut')).to_be_hidden()
+    page.locator('#transfer-source').select_option(ACCOUNTS[1]['id'])
+    page.locator('#recipient').fill('00000000000000001')
+    page.locator('#sum').fill('15,50')
+    page.locator('#review').click()
+    expect(page.locator('#transfer-message')).to_contain_text('Сжигание валюты отключено.')
+    expect(page.locator('#confirm-box')).to_be_hidden()
+    assert len(submits) == 1
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     assert not errors, errors
     page.close()
@@ -116,4 +170,4 @@ if __name__ == '__main__':
         exercise(browser, False)
         exercise(browser, True)
         browser.close()
-    print('PASS: VLR, NVA, ELN and dynamic fallback in desktop bank, mobile Mini App and transfer confirmation')
+    print('PASS: VLR, NVA, ELN and dynamic fallback in desktop bank, mobile Mini App transfer confirmation and optional burn with separate confirmation')

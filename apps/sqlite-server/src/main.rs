@@ -104,7 +104,7 @@ async fn transfer_quote(State(app):State<App>,h:HeaderMap,Json(t):Json<TransferQ
     limit(&app,&h,"transfer-quote",12).await?;
     throttle(&app,"transfer-quote:all",300).await?;
     if core::currency_burn::targets(&t.card_number) {
-        if !currency_burn_enabled(){return Err(bad("recipient_unavailable"));}
+        if !currency_burn_enabled(){return Err(conflict("currency_burn_disabled"));}
         let n=t.amount_minor.parse::<i64>().ok().filter(|n|*n>0&&t.amount_minor.bytes().all(|b|b.is_ascii_digit())).ok_or_else(||bad("invalid_amount"))?;
         return Ok(Json(core::currency_burn::quote(&app.db,&session_hash(&h)?,t.from_id,n).await?));
     }
@@ -113,18 +113,22 @@ async fn transfer_quote(State(app):State<App>,h:HeaderMap,Json(t):Json<TransferQ
 async fn transfer(State(app):State<App>,h:HeaderMap,Json(t):Json<Transfer>)->Api<Json<Value>>{
     limit(&app,&h,"transfer",60).await?;
     if t.confirm_burn {
-        if !currency_burn_enabled(){return Err(bad("recipient_unavailable"));}
+        if !currency_burn_enabled(){return Err(conflict("currency_burn_disabled"));}
         return Ok(Json(core::currency_burn::confirm(&app.db,&session_hash(&h)?,idem(&h)?,t.quote_id).await?));
     }
     let v=core::card_transfers::send(&app.db,&session_hash(&h)?,idem(&h)?,t.quote_id).await?;
     Ok(Json(json!({"id":v.id,"status":"settled","replayed":v.replayed})))
 }
 async fn health(State(app): State<App>) -> StatusCode { if sqlx::query_scalar::<_,i32>("SELECT 1").fetch_one(&app.db).await.is_ok() { StatusCode::OK } else { StatusCode::SERVICE_UNAVAILABLE } }
+fn render_currency_burn(html:String,enabled:bool)->String {
+    let html=html.replace("id=\"transfer-form\"",if enabled{"id=\"transfer-form\" data-currency-burn=\"1\""}else{"id=\"transfer-form\" data-currency-burn=\"0\""});
+    if enabled{html.replace("id=\"transfer-burn-shortcut\" hidden","id=\"transfer-burn-shortcut\"")}else{html}
+}
 fn bank_html(app: &App) -> String {
     let html=include_str!("../../web/bank.html");
     let html=if oidc::enabled(app){html.replace("id=\"oidc-login\" hidden","id=\"oidc-login\"")}else{html.to_owned()};
     let html=if email::recovery_enabled(app){html.replace("id=\"owner-recovery-tab\" hidden","id=\"owner-recovery-tab\"")}else{html};
-    let html=if currency_burn_enabled(){html.replace("id=\"transfer-burn-shortcut\" hidden","id=\"transfer-burn-shortcut\"")}else{html};
+    let html=render_currency_burn(html,currency_burn_enabled());
     let html=service_hosts::rewrite_links(app,html);
     match &app.landing_host { Some(host)=>html.replace("href=\"/\"",&format!("href=\"https://{host}/\"")), None=>html }
 }
@@ -288,7 +292,7 @@ async fn main()->Result<(),Box<dyn std::error::Error>>{
     }
 let password_slots=bounded_env("VELORA_PASSWORD_SLOTS",1,1,8)?;
  let app=App{db,hosts:Arc::new(hosts),password_slots:Arc::new(Semaphore::new(password_slots as usize)),bank_host,landing_host,services,mfa_key:mfa::configured_key()?};
- tracing::info!(event="startup_config",smtp_configured=mail::configured(),mini_configured=mini::launch_url(&app).is_some(),oidc_configured=oidc::enabled(&app),mfa_configured=app.mfa_key.is_some(),http_logging=diagnostics::enabled("VELORA_LOG_HTTP"),navigation_logging=diagnostics::enabled("VELORA_LOG_NAVIGATION"),"Velora runtime configuration");
+ tracing::info!(event="startup_config",smtp_configured=mail::configured(),mini_configured=mini::launch_url(&app).is_some(),oidc_configured=oidc::enabled(&app),mfa_configured=app.mfa_key.is_some(),http_logging=diagnostics::enabled("VELORA_LOG_HTTP"),navigation_logging=diagnostics::enabled("VELORA_LOG_NAVIGATION"),currency_burn_enabled=currency_burn_enabled(),"Velora runtime configuration");
  let pay_targets=pay_hooks::configure(&app.db).await?;pay_hooks::spawn(app.db.clone(),pay_targets)?;
  telegram::spawn(app.clone());maintenance::spawn(app.db.clone());account::spawn_purge(app.db.clone());
     let router=Router::new()
@@ -432,4 +436,17 @@ async fn shutdown_signal() {
     #[cfg(not(unix))]
     {let _=tokio::signal::ctrl_c().await;}
     tracing::info!("Shutdown requested; draining HTTP requests");
+}
+
+#[cfg(test)]
+mod currency_burn_markup_tests {
+    #[test]
+    fn reports_runtime_flag_without_disrupting_mini_body_marker(){
+        for (enabled,flag) in [(false,"0"),(true,"1")] {
+            let html=super::render_currency_burn(include_str!("../../web/bank.html").to_owned(),enabled);
+            assert!(html.contains(&format!("id=\"transfer-form\" data-currency-burn=\"{flag}\"")));
+            assert_eq!(html.contains("id=\"transfer-burn-shortcut\" hidden"),!enabled);
+            assert!(html.contains("<body class=\"bank\">"),"Mini App's shared bank document requires this marker");
+        }
+    }
 }

@@ -176,20 +176,23 @@
   <div class="vpay-transfer">
     <form id="transfer-form" novalidate>
       <header class="vtransfer-header">
-        <h3>Перевод по номеру карты</h3>
+        <h3 id="transfer-draft-title">Перевод по номеру карты</h3>
         <ol class="vtransfer-steps" aria-label="Шаги перевода"><li aria-current="step">1. Реквизиты</li><li>2. Проверка</li></ol>
       </header>
-      <div class="vtransfer-amount">
-        <label for="sum">Сумма перевода</label>
-        <div class="vtransfer-money"><input id="sum" required inputmode="decimal" autocomplete="off" placeholder="0,00" aria-describedby="transfer-currency payment-balance"><span id="transfer-currency">VLR</span></div>
-        <div class="vtransfer-balance"><span>Баланс счёта</span><strong id="payment-balance">—</strong></div>
-      </div>
       <div class="vtransfer-fields">
-        <label class="vtransfer-field"><span>Кому</span><small>Номер виртуальной карты Velora</small><input id="recipient" aria-label="Номер виртуальной карты Velora" required inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="24" placeholder="00000 0000 0000 0000"></label>
-        <label class="vtransfer-field"><span>Со счёта</span><small>Выберите счёт для списания</small><select id="transfer-source" aria-label="Счёт списания" required></select></label>
+        <label class="vtransfer-field"><span>Со счёта</span><select id="transfer-source" aria-label="Счёт списания" required></select></label>
+        <label class="vtransfer-field"><span>Кому</span><input id="recipient" aria-label="Номер виртуальной карты Velora" required inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="24" placeholder="00000 0000 0000 0000"></label>
       </div>
-      <div class="vtransfer-footer"><p class="vpay-note">Без комиссии · только виртуальные средства<br><button class="text-btn" type="button" id="transfer-burn-shortcut" hidden>Сжечь валюту</button></p>
-        <button class="primary vpay-primary" id="review">Проверить перевод <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+      <p class="vpay-note vtransfer-burn-warning" id="transfer-burn-warning" hidden>Получателя нет. После подтверждения виртуальную валюту нельзя вернуть.</p>
+      <div class="vtransfer-amount">
+        <label for="sum" id="transfer-sum-label">Сумма перевода</label>
+        <div class="vtransfer-money"><input id="sum" required inputmode="decimal" autocomplete="off" placeholder="0,00" aria-describedby="transfer-currency payment-balance"><span id="transfer-currency">VLR</span></div>
+        <div class="vtransfer-balance"><span>Доступно</span><strong id="payment-balance">—</strong></div>
+      </div>
+      <div class="vtransfer-footer">
+        <button class="primary vpay-primary" id="review" type="submit" aria-describedby="transfer-review-hint"><span id="transfer-review-label">Перевести</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+        <p class="vpay-note" id="transfer-review-hint">Сначала покажем детали. Списание только после подтверждения.</p>
+        <button class="text-btn vtransfer-burn-shortcut" type="button" id="transfer-burn-shortcut" hidden>Сжечь валюту</button>
       </div>
     </form>
     <div id="confirm-box" hidden>

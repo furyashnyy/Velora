@@ -96,10 +96,18 @@ def run(db, enabled):
             return req('/transfers/quote', {'from_id':account,'card_number':card,'amount_minor':amount}, a)
 
         page = urlopen(smoke.BASE+'/bank').read().decode()
+        assert f'id="transfer-form" data-currency-burn="{int(enabled)}"' in page
         if not enabled:
             assert 'id="transfer-burn-shortcut" hidden' in page
-            assert quote()[1]['error'] == 'recipient_unavailable'
-            assert req('/transfers',{'quote_id':str(uuid4()),'confirm_burn':True},a,str(uuid4()))[0] == 400
+            assert quote() == (409, {'error':'currency_burn_disabled'})
+            assert quote(card='00000000000000002') == (400, {'error':'recipient_unavailable'})
+            assert req('/transfers',{'quote_id':str(uuid4()),'confirm_burn':True},a,str(uuid4())) == (409, {'error':'currency_burn_disabled'})
+            assert balance(a,aid) == int(wallet['balance_minor'])
+            with sqlite3.connect(db) as conn:
+                for table in ('currency_burn_quotes','currency_burn_receipts','currency_burn_totals'):
+                    assert conn.execute(f'SELECT count(*) FROM {table}').fetchone()[0] == 0
+            ordinary = transfer_body(a,aid,b,1)
+            assert ok('/transfers',ordinary,a,str(uuid4()))['status']=='settled'
             return
 
         assert 'id="transfer-burn-shortcut" hidden' not in page

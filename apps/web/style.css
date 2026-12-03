@@ -2481,6 +2481,7 @@ body.bank .vpay-screen .vpay-transfer :is(#transfer-form,#confirm-box){gap:16px}
 .vtransfer-steps{display:flex;flex-wrap:wrap;gap:4px 12px;padding:0;margin:0;align-items:center;list-style:none}
 .vtransfer-steps li{padding:3px 0;font-size:12px;line-height:1.2;color:var(--muted);font-weight:550}
 .vtransfer-steps li[aria-current=step]{color:var(--text);font-weight:700}
+.vtransfer-steps li:first-child[aria-current=step]{padding-inline:8px;border-radius:14px;background:var(--field)}
 .vtransfer-steps li+li::before{content:"";display:inline-block;width:4px;height:4px;border-radius:50%;background:var(--muted);margin-inline-end:12px;vertical-align:middle}
 .vtransfer-amount{
   display:grid;gap:4px;min-width:0;padding:clamp(13px,3vw,20px);background:var(--vtransfer-fill);color:var(--vtransfer-ink);border-radius:14px;
@@ -2510,6 +2511,11 @@ body.bank #dashboard .vtransfer-money #sum[aria-invalid=true]{border-color:#d15c
   border:1px solid var(--line);border-radius:9px;background:var(--field);color:var(--text);font-size:14px;font-weight:550
 }
 .vtransfer-field input::placeholder{color:var(--muted);opacity:.88}
+.vtransfer-field input#recipient{font-variant-numeric:tabular-nums;letter-spacing:.045em}
+.vpay-transfer .vtransfer-burn-warning{border-inline-start:2px solid var(--muted);padding:0 0 0 10px;text-align:start}
+.vtransfer-footer .vtransfer-burn-shortcut{justify-self:center;min-height:44px;padding:6px 12px;color:var(--muted);font-size:12px;text-decoration:underline;text-underline-offset:3px}
+.vtransfer-footer .vtransfer-burn-shortcut:hover{color:var(--text)}
+#transfer-review-hint{text-align:center}
 .vtransfer-footer{display:grid;gap:8px;margin-top:2px;min-width:0}
 .vpay-screen .vtransfer-footer :is(.vpay-primary,.vpay-cancel){border-radius:10px}
 .vtransfer-footer .vpay-primary svg{width:18px;height:18px;flex:none}
