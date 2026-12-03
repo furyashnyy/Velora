@@ -363,8 +363,8 @@
     },
     {
       "path": "apps/sqlite-server/src/main.rs",
-      "bytes": 39659,
-      "sha256": "ce0a6f75301544a16030f6cfe7b2fc39ff3fd355be8b8787b6b0726691609bd1"
+      "bytes": 39773,
+      "sha256": "a752904baa836c8f4d5330d285533a925b141cf9d182cf34fe089fc700240e9e"
     },
     {
       "path": "apps/sqlite-server/src/maintenance.rs",
@@ -383,8 +383,8 @@
     },
     {
       "path": "apps/sqlite-server/src/mini.rs",
-      "bytes": 9964,
-      "sha256": "3ea617adfdd513f58be70820f5ecf23a239257f815fbb6c6d7b7efd8056c48af"
+      "bytes": 10261,
+      "sha256": "45ae3af15869a27ae4acd33f551ca21828e1d6a770ae49bf9e0856bd61fa40bc"
     },
     {
       "path": "apps/sqlite-server/src/monetary.rs",
@@ -592,24 +592,34 @@
       "sha256": "3de055990fe4a151a5312e1b99eed06413d0c83ab87689342fcafa0b0f4e8a0e"
     },
     {
+      "path": "apps/web/mini-admin.css",
+      "bytes": 15384,
+      "sha256": "9104aec8e54d011cc4c36f0e81a588bd73f81ef48cef480209b8691626cc0711"
+    },
+    {
+      "path": "apps/web/mini-admin.js",
+      "bytes": 73331,
+      "sha256": "fa4ebe0ad1eb3bf7d6bd79af74f5852fa80c77e21d96f389bc49d0ddb0c9fbdc"
+    },
+    {
       "path": "apps/web/mini-storage.js",
       "bytes": 1877,
       "sha256": "fb1c8d62d09fff1146d69245a6c978604b4d403b4e451dd3c9e2c148a50ecdf8"
     },
     {
       "path": "apps/web/mini.css",
-      "bytes": 46270,
-      "sha256": "05faccc1dd163eeff92bd23ff30089fbe4fa6b563f5f569baa1bc805d0daa705"
+      "bytes": 19844,
+      "sha256": "9db70e10e4bffc2cf43035baa87b8823f66992bee9bb024043c04651bbd7c7c5"
     },
     {
       "path": "apps/web/mini.html",
-      "bytes": 8388,
-      "sha256": "699fd5435f0bc7935f29a1c603770b76c500f5942ec038ce651a078eb112d870"
+      "bytes": 8492,
+      "sha256": "183838b1ed6b52ddad10b4db351d7aaaefe9042438a9696932fe761e0d049853"
     },
     {
       "path": "apps/web/mini.js",
-      "bytes": 98778,
-      "sha256": "0dd19a2b125acae9bd6ab77bdc61e9dac45a1c9cd599a583d611807d36b215fd"
+      "bytes": 27560,
+      "sha256": "ed16a780802e64b84e01cc201a2bfb3c9a6c955c1be62c4ee7a1dbbdb9e42571"
     },
     {
       "path": "apps/web/monetary.js",

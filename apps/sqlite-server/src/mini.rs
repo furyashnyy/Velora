@@ -71,6 +71,8 @@ pub(crate) async fn bank_session(State(app):State<App>,h:HeaderMap,Json(b):Json<
 pub(crate) async fn storage_js()->impl IntoResponse{([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/mini-storage.js"))}
 pub(crate) async fn js()->impl IntoResponse{([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/mini.js"))}
 pub(crate) async fn css()->impl IntoResponse{([(header::CONTENT_TYPE,"text/css; charset=utf-8")],include_str!("../../web/mini.css"))}
+pub(crate) async fn admin_js()->impl IntoResponse{([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/mini-admin.js"))}
+pub(crate) async fn admin_css()->impl IntoResponse{([(header::CONTENT_TYPE,"text/css; charset=utf-8")],include_str!("../../web/mini-admin.css"))}
 pub(crate) async fn exchange(State(app):State<App>,Json(b):Json<Init>)->Api<Json<Value>> {
  enabled(&app)?;let bot=telegram::bot_token().ok_or_else(unauthorized)?;Ok(Json(core::telegram::exchange(&app.db,&b.init_data,&bot).await?))
 }
