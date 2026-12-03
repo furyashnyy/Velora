@@ -46,11 +46,14 @@ app = dict(id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name='North Bank', founder
            fee_minor='10000', created_at=now)
 calls = []
 confirmed = []
+blocked_overview = False
+fail_overview_once = False
 tariff_writes = []
 tariffs = [dict(currency='SIM:VLR', qr_free_minor='10000000', qr_one_minor='100000000', qr_two_minor='1000000000', card_bps=200, version=1)]
 
 
 def fixture(route):
+    global fail_overview_once
     req = route.request
     url = urlsplit(req.url)
     path, query = url.path, parse_qs(url.query)
@@ -75,6 +78,11 @@ def fixture(route):
         page = lambda items: dict(items=items, total=len(items), page=0, size=20)
         name = path.split('/admin/')[-1]
         if name == 'overview':
+            if blocked_overview:
+                return route.fulfill(status=403, content_type='application/json', body='{"error":"forbidden"}')
+            if fail_overview_once:
+                fail_overview_once = False
+                return route.fulfill(status=500, content_type='application/json', body='{"error":"database_error"}')
             body = overview
         elif name == 'users':
             body = page(([user] + [
@@ -134,10 +142,11 @@ def visible(p, text):
 
 def snap(p, name):
     assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'), name
-    if not name.endswith('-desktop'):
-        return
     size = p.viewport_size
-    p.set_viewport_size({'width': 1440, 'height': 1050})
+    if name.endswith('-desktop'):
+        p.set_viewport_size({'width': 1440, 'height': 1050})
+    else:
+        p.set_viewport_size({'width': 390, 'height': 844})
     path = str(out / ('admin-' + name + '.png'))
     dialog = p.locator('dialog[open]')
     if ('role-editor' in name or 'tariff-editor' in name) and dialog.count() == 1:
@@ -156,7 +165,10 @@ with sync_playwright() as pw:
     p.on('pageerror', lambda e: errors.append(str(e)))
     p.route('https://velora.test/**', fixture)
     p.route('https://telegram.org/js/telegram-web-app.js', fixture)
+    fail_overview_once = True
     p.goto('https://velora.test/mini?view=admin')
+    p.get_by_role('alert').get_by_text('Данные не загрузились').wait_for()
+    p.get_by_role('alert').get_by_role('button', name='Повторить').click()
     visible(p, 'Очередь работы')
     assert p.locator('#navigation').is_hidden()
     assert p.locator('.admin-workspace').evaluate('el => getComputedStyle(el).animationName') == 'none'
@@ -166,6 +178,19 @@ with sync_playwright() as pw:
     snap(p, 'overview-desktop')
     p.set_viewport_size({'width': 390, 'height': 844})
     snap(p, 'overview-mobile')
+    p.set_viewport_size({'width': 320, 'height': 700})
+    keyboard_nav = p.get_by_role('navigation', name='Разделы управления')
+    for button in keyboard_nav.get_by_role('button').all():
+        bounds = button.bounding_box()
+        assert bounds['x'] >= 0 and bounds['x'] + bounds['width'] <= 320, bounds
+    keyboard_nav.get_by_role('button', name='Пользователи').focus()
+    p.keyboard.press('Enter')
+    visible(p, '@roman_north')
+    assert p.evaluate("document.activeElement.id === 'admin-screen-title'")
+    keyboard_nav.get_by_role('button', name='Обзор').focus()
+    p.keyboard.press('Enter')
+    visible(p, 'Очередь работы')
+    p.set_viewport_size({'width': 390, 'height': 844})
     p.locator('#theme').click()
     snap(p, 'overview-light-mobile')
     p.locator('#theme').click()
@@ -180,6 +205,9 @@ with sync_playwright() as pw:
     p.get_by_role('group', name='Статус аккаунта').get_by_role('button', name='Активные').click()
     visible(p, 'Нет пользователей.')
     assert calls[-1][1] == {'page': ['0'], 'status': ['active']}
+    p.get_by_role('button', name='Показать все').click()
+    visible(p, '@roman_north')
+    assert calls[-1][1] == {'page': ['0'], 'status': ['all']}
     nav.get_by_role('button', name='Обзор').click()
     visible(p, 'Очередь работы')
     p.get_by_role('button', name='Заявки на регистрацию банков', exact=False).click()
@@ -254,6 +282,15 @@ with sync_playwright() as pw:
     visible(p, 'Регулятор · Назначена')
     assert roles[-1]['confirm'] is True and roles[-1]['enabled'] is True and roles[-1]['expected'] is False
     visible(p, 'Активные доступы')
+    revoke_all = p.get_by_role('button', name='Отозвать все доступы', exact=False)
+    p.get_by_role('button', name='Разблокировать аккаунт', exact=False).focus()
+    p.keyboard.press('Shift+Tab')
+    assert revoke_all.evaluate("el => document.activeElement === el")
+    assert revoke_all.evaluate("el => getComputedStyle(el).outlineStyle") == 'solid'
+    assert revoke_all.evaluate("el => getComputedStyle(el).borderTopWidth") == '1px'
+    assert revoke_all.evaluate("el => getComputedStyle(el).borderTopColor") != p.get_by_role(
+        'button', name='Завершить все сессии', exact=False
+    ).evaluate("el => getComputedStyle(el).borderTopColor")
     snap(p, 'access-mobile')
     p.set_viewport_size({'width': 390, 'height': 844})
     back.click()
@@ -327,6 +364,15 @@ with sync_playwright() as pw:
     assert confirmed == [{'confirm': True}]
     assert not errors, errors
     p.close()
+    blocked_overview = True
+    denied = browser.new_page(viewport={'width': 390, 'height': 844})
+    denied.route('https://velora.test/**', fixture)
+    denied.route('https://telegram.org/js/telegram-web-app.js', fixture)
+    denied.goto('https://velora.test/mini?view=admin')
+    denied.get_by_text('Ваш Telegram ID не имеет административного доступа.').wait_for()
+    assert denied.locator('#signed').is_hidden()
+    assert not denied.get_by_role('navigation', name='Разделы управления').count()
+    denied.close()
     browser.close()
 
 print('PASS: focused owner user flow and back, ID copy/fallback, role editor, tariff validation and save, dashboard, audit, and responsive layouts')

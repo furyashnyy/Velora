@@ -467,21 +467,6 @@
       "sha256": "ef93d432d2f5176b74f1b45144d7f82f45a20a1f8711f707319d3b11775e9704"
     },
     {
-      "path": "apps/web/admin.css",
-      "bytes": 4977,
-      "sha256": "f1939327605c441d86f6e55cb0dde337882205a69444b8ed47ec61e92baeac10"
-    },
-    {
-      "path": "apps/web/admin.html",
-      "bytes": 3078,
-      "sha256": "44eb67ceea0d7c353d056900d7706134bfafcfda2c42cb8543ce6a27dfc9f5bf"
-    },
-    {
-      "path": "apps/web/admin.js",
-      "bytes": 11854,
-      "sha256": "dcf797ae70714cc2b8dd4e2012099fe337128ed7a0b152af2168a12089be8572"
-    },
-    {
       "path": "apps/web/api-specification.json",
       "bytes": 100907,
       "sha256": "8e5d8e8b604a73ef21a2752bcfea179cab5a3466d37ada4131fd38ec3e428792"
@@ -593,13 +578,13 @@
     },
     {
       "path": "apps/web/mini-admin.css",
-      "bytes": 15384,
-      "sha256": "9104aec8e54d011cc4c36f0e81a588bd73f81ef48cef480209b8691626cc0711"
+      "bytes": 17343,
+      "sha256": "99abe764406bc22f4f621be4092bcf20412cb407159ca9632a99de083b2b1b78"
     },
     {
       "path": "apps/web/mini-admin.js",
-      "bytes": 73331,
-      "sha256": "fa4ebe0ad1eb3bf7d6bd79af74f5852fa80c77e21d96f389bc49d0ddb0c9fbdc"
+      "bytes": 74666,
+      "sha256": "f2ec8cb5856a528e34f04f02f97c861a8f255c0718c378f6eeb889cce51fec6f"
     },
     {
       "path": "apps/web/mini-storage.js",
@@ -2278,8 +2263,8 @@
     },
     {
       "path": "tests/admin_ui.py",
-      "bytes": 19742,
-      "sha256": "32ed04676f4a3e1afa8bb078f8e71baca8ef27032914ec27fd8ee450ca3f3a8c"
+      "bytes": 22603,
+      "sha256": "fd54181c54d416fed91313d754f7cc148cde825301f0dc38950220a67c3a35d4"
     },
     {
       "path": "tests/atm_security_smoke.py",

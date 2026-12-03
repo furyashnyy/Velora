@@ -235,7 +235,7 @@ window.VeloraOwnerConsole = Object.freeze({create(context) {
   if(tariffs)box.append(adminButton('‹ Финансы',()=>adminGo('finance'),'admin-back admin-filled-back'));
   const heading=node('div',null,'admin-section-head');
   const title=node('div'),h2=node('h2',userDetail?'Управление пользователем':adminTitles[adminSection]);
-  h2.tabIndex=-1;title.append(h2);
+  h2.tabIndex=-1;h2.id='admin-screen-title';box.setAttribute('aria-labelledby',h2.id);title.append(h2);
   if(!userDetail)title.append(node('p',adminDescriptions[adminSection],'muted'));
   heading.append(title);
   if(includeRefresh&&!userDetail){
@@ -313,6 +313,12 @@ window.VeloraOwnerConsole = Object.freeze({create(context) {
  function adminSearch(box,query,placeholder,change){
   const form=node('form',null,'admin-search');const input=node('input');input.type='search';input.placeholder=placeholder;input.setAttribute('aria-label',placeholder);input.maxLength=128;input.value=query;
   const search=node('button','Найти','primary');search.type='submit';form.append(input,search);form.onsubmit=e=>{e.preventDefault();change(input.value.trim());};box.append(form);
+ }
+ function adminEmpty(text,detail,reset){
+  const panel=node('div',null,'admin-empty');
+  panel.append(node('strong',text),node('p',detail));
+  if(reset)panel.append(adminButton('Показать все',reset));
+  return panel;
  }
  function adminMetricList(box,title,items){
   if(title)box.append(node('h2',title,'admin-section-title'));
@@ -412,7 +418,7 @@ window.VeloraOwnerConsole = Object.freeze({create(context) {
     adminMetricList(box,'Активные доступы',[['Сессии банка',d.sessions],['Сессии Mini App',d.mini_sessions],['Активные API-ключи',d.api_keys]]);
     if(!d.deleted&&!d.protected){
      box.append(node('h2','Управление доступом','admin-section-title'));
-     const actions=node('div',null,'admin-list');const descriptions={suspend:'Запретить вход, отозвать сессии и ключи',unsuspend:'Снова разрешить вход',revoke_sessions:'Выйти из банка на всех устройствах',revoke_mini:'Завершить только Telegram-сессии',revoke_keys:'Отключить программный доступ',revoke_all:'Завершить сессии и отключить ключи'};
+     const actions=node('div',null,'admin-access-actions');const descriptions={suspend:'Запретить вход, отозвать сессии и ключи',unsuspend:'Снова разрешить вход',revoke_sessions:'Выйти из банка на всех устройствах',revoke_mini:'Завершить только Telegram-сессии',revoke_keys:'Отключить программный доступ',revoke_all:'Завершить сессии и отключить ключи'};
      for(const [action,label] of Object.entries(adminLabels)){if(action==='suspend'&&d.suspended||action==='unsuspend'&&!d.suspended)continue;actions.append(adminActionRow(label,descriptions[action],()=>adminUserAction(d.id,action),['suspend','revoke_all'].includes(action)));}box.append(actions);
     }else if(d.protected)box.append(node('p','Защищённый административный аккаунт.','admin-note'));
    }else{
@@ -421,13 +427,13 @@ window.VeloraOwnerConsole = Object.freeze({create(context) {
     adminSearch(tools,userQuery,'Имя, почта или ID',q=>{userQuery=q;userPage=0;load('admin')});box.append(tools);box.append(node('p','Найдено: '+countValue(d.total),'muted'));
     const list=node('div',null,'admin-list');
     for(const u of d.items||[]){const item=adminButton('',()=>{selectedUser=u.id;load('admin')},'admin-user-row');const avatar=node('span',(u.username||'?').slice(0,2).toUpperCase(),'admin-avatar');const identity=node('span',null,'admin-identity');identity.append(node('strong','@'+u.username),node('small',u.email||'Без почты'));const badge=node('span',status(u),'admin-status'+(u.suspended?' is-suspended':''));item.append(avatar,identity,badge,node('span','›','admin-chevron'));list.append(item);}
-    if(!d.items?.length)list.append(node('p','Нет пользователей.','admin-note'));box.append(list);if(userPage>0||d.total>(d.size||20))adminPager(box,userPage,d.total||0,d.size||20,p=>{userPage=p;load('admin')});
+    if(!d.items?.length)list.append(adminEmpty('Нет пользователей.',userQuery||userStatus!=='all'?'Поиск и фильтры не дали результатов.':'Аккаунты появятся здесь после регистрации.',userQuery||userStatus!=='all'?()=>{userQuery='';userStatus='all';userPage=0;load('admin');}:null));box.append(list);if(userPage>0||d.total>(d.size||20))adminPager(box,userPage,d.total||0,d.size||20,p=>{userPage=p;load('admin')});
    }
   }else if(adminSection==='banks'){
    if(!selectedBank){
     const controls=node('div',null,'admin-system-tabs');controls.append(adminButton('Создать банк',()=>{adminSection='bankCreate';load('admin')},'primary'),adminButton('Заявки',()=>{adminSection='applications';applicationPage=0;applicationStatus='all';load('admin')}));box.append(controls);
     adminSearch(box,bankQuery,'Название, ID или валюта',q=>{bankQuery=q;bankPage=0;load('admin')});box.append(node('p','Найдено: '+countValue(d.total),'muted'));const list=node('div',null,'admin-list');
-    for(const b of d.items||[]){const item=adminButton('',()=>{selectedBank=b.id;load('admin')},'admin-user-row');const avatar=node('span',code(b.currency),'admin-avatar admin-bank-avatar');const identity=node('span',null,'admin-identity');identity.append(node('strong',b.name),node('small',(b.kind==='central_bank'?'Центральный банк':'Коммерческий банк')+' · '+(licenseNames[b.deposit_license]||code(b.currency))));item.append(avatar,identity,node('span','›','admin-chevron'));list.append(item);}if(!d.items?.length)list.append(node('p','Банки не найдены.','admin-note'));box.append(list);adminPager(box,bankPage,d.total||0,d.size||20,p=>{bankPage=p;load('admin')});
+    for(const b of d.items||[]){const item=adminButton('',()=>{selectedBank=b.id;load('admin')},'admin-user-row');const avatar=node('span',code(b.currency),'admin-avatar admin-bank-avatar');const identity=node('span',null,'admin-identity');identity.append(node('strong',b.name),node('small',(b.kind==='central_bank'?'Центральный банк':'Коммерческий банк')+' · '+(licenseNames[b.deposit_license]||code(b.currency))));item.append(avatar,identity,node('span','›','admin-chevron'));list.append(item);}if(!d.items?.length)list.append(adminEmpty('Банки не найдены.',bankQuery?'Попробуйте другое название, ID или валюту.':'Зарегистрированные банки появятся здесь.',bankQuery?()=>{bankQuery='';bankPage=0;load('admin');}:null));box.append(list);adminPager(box,bankPage,d.total||0,d.size||20,p=>{bankPage=p;load('admin')});
    }else{
     box.append(adminButton('‹ Все банки',()=>{selectedBank=null;load('admin')},'admin-back'));
     box.append(adminButton('Журнал этого банка',()=>adminShowTargetAudit('bank',d.id),'secondary admin-history-shortcut'));
@@ -592,7 +598,7 @@ window.VeloraOwnerConsole = Object.freeze({create(context) {
     adminSearch(tools,ticketQuery,'Тема, имя пользователя или ID',q=>{ticketQuery=q;ticketPage=0;load('admin')});box.append(tools);
     box.append(node('p','Найдено: '+countValue(d.total),'muted'));const list=node('div',null,'admin-list');
     for(const t of d.items||[])list.append(adminActionRow(t.subject,'@'+t.owner+' · '+(t.status==='open'?(t.agent?'Исполнитель: @'+t.agent:'Без исполнителя'):'Закрыто')+' · '+countValue(t.messages)+' сообщ.',()=>{selectedTicket=t.id;load('admin')}));
-    if(!d.items?.length)list.append(node('p','Нет обращений.','admin-note'));box.append(list);adminPager(box,ticketPage,d.total||0,d.size||20,p=>{ticketPage=p;load('admin')});
+    if(!d.items?.length)list.append(adminEmpty('Нет обращений.',ticketQuery||ticketStatus!=='all'?'Обращений по заданным условиям нет.':'Новые обращения появятся здесь.',ticketQuery||ticketStatus!=='all'?()=>{ticketQuery='';ticketStatus='all';ticketPage=0;load('admin');}:null));box.append(list);adminPager(box,ticketPage,d.total||0,d.size||20,p=>{ticketPage=p;load('admin')});
    }else{
     box.append(adminButton('‹ Все обращения',()=>{selectedTicket=null;load('admin')},'admin-back'));
     adminCopyList(box,[['ID обращения',d.id]]);
@@ -620,7 +626,7 @@ window.VeloraOwnerConsole = Object.freeze({create(context) {
     const jobNames={payments:'Проверка срока платежей',savings:'Завершение вкладов',jobs:'Проверка срока заданий',protection:'Проверка срока защиты',cleanup:'Очистка служебных данных'};const list=node('div',null,'admin-list');for(const job of d.items||[]){const name=jobNames[job.name]||job.name;list.append(row(name,'Следующий запуск: '+date(job.next_run_at)+(job.last_success_at?' · Последний успех: '+date(job.last_success_at):''),job.failures?countValue(job.failures)+' ошибок подряд':'Без ошибок'));}if(!d.items?.length)list.append(node('p','Нет задач.','admin-note'));box.append(list);
     adminMetricList(box,'Состояние обработки',[['Необработанные ошибки за 24 часа',d.dead_letters_24h,'События, которые не удалось обработать после повторов'],['Сохранённые события',d.stored_outbox_events]]);
     box.append(node('h2','Обслуживание системы','admin-section-title'));
-    const actions=node('div',null,'admin-list');for(const [id,label,description] of [['maintenance','Запустить фоновые задачи','Обработать до пяти ожидающих задач сейчас'],['cleanup','Очистить истёкшие сессии','Удалить просроченные сессии и служебные записи'],['purge','Завершить удаление аккаунтов','Обезличить только аккаунты с истёкшим сроком удаления']])actions.append(adminActionRow(label,description,()=>adminAction(id),id==='purge'));box.append(actions);
+    const actions=node('div',null,'admin-access-actions');for(const [id,label,description] of [['maintenance','Запустить фоновые задачи','Обработать до пяти ожидающих задач сейчас'],['cleanup','Очистить истёкшие сессии','Удалить просроченные сессии и служебные записи'],['purge','Завершить удаление аккаунтов','Обезличить только аккаунты с истёкшим сроком удаления']])actions.append(adminActionRow(label,description,()=>adminAction(id),id==='purge'));box.append(actions);
    }else adminMetricList(box,'Обновления базы данных',[['Версия структуры',d.version],['Применено обновлений',d.applied],['Неуспешные обновления',d.failed]]);
   }else if(adminSection==='audit'){
    auditPage=d.page??auditPage;
@@ -631,7 +637,7 @@ window.VeloraOwnerConsole = Object.freeze({create(context) {
    if(auditKind!=='all'||auditQuery)controls.append(adminButton('Сбросить фильтры',()=>{auditKind='all';auditQuery='';auditPage=0;load('admin')},'secondary'));
    box.append(controls);const list=node('div',null,'admin-list admin-audit-list');
    for(const e of d.items||[])list.append(adminAuditRow(e));
-   if(!d.items?.length)list.append(node('p','По этим условиям записей нет.','admin-note'));box.append(list);adminPager(box,auditPage,d.total||0,d.size||20,p=>{auditPage=p;load('admin')});
+   if(!d.items?.length)list.append(adminEmpty('По этим условиям записей нет.','Журнал не изменён. Можно сбросить фильтры и посмотреть все записи.'));box.append(list);adminPager(box,auditPage,d.total||0,d.size||20,p=>{auditPage=p;load('admin')});
    if(d.items?.length)adminAuditSnapshot(box,d.items);
   }
   $('freshness').textContent=d.as_of?'Обновлено: '+date(d.as_of):'';
@@ -682,6 +688,9 @@ window.VeloraOwnerConsole = Object.freeze({create(context) {
   }
  }
  function renderError(notice){
+  notice.classList.add('admin-load-error');
+  notice.setAttribute('role','alert');
+  notice.prepend(node('strong','Данные не загрузились'));
   createWorkspace($('content'),false).append(notice);
  }
  function reset(){

@@ -48,7 +48,7 @@ body.admin-mode .admin-refresh{width:44px;height:44px;display:grid;place-items:c
 .admin-kpi{padding:12px;border:1px solid var(--line);background:var(--surface);border-radius:10px;display:grid;gap:6px;min-width:0}
 .admin-kpi small{font-size:12px;color:var(--muted);line-height:1.32}
 .admin-kpi strong{font-size:22px;letter-spacing:-.03em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.admin-dashboard-columns,.admin-user-groups,.admin-tariff-list{display:grid;gap:12px;min-width:0}
+.admin-dashboard-columns,.admin-user-groups,.admin-tariff-list{display:grid;gap:12px;min-width:0;align-items:start}
 .admin-dashboard-panel,.admin-user-group,.admin-recovery-card{min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px}
 .admin-dashboard-panel .admin-section-title,.admin-user-group h3,.admin-recovery-card h3{margin:0 0 8px;color:var(--text);font-size:16px;font-weight:700}
 .admin-dashboard-panel .admin-list,.admin-user-group .admin-list,.admin-user-group .admin-copy-list{border:0;background:transparent;padding:0}
@@ -89,6 +89,11 @@ body.admin-mode :is(.admin-filter-chip[aria-pressed=true],.admin-detail-tab[aria
 .admin-currency small{color:var(--muted)}
 .admin-currency strong{font-variant-numeric:tabular-nums}
 .admin-note{padding:10px 0;color:var(--muted);font-size:13px}
+.admin-empty,.admin-load-error{padding:15px 11px;display:grid;gap:5px;justify-items:start;min-width:0;color:var(--muted);overflow-wrap:anywhere}
+.admin-empty p,.admin-load-error p{margin:0;font-size:13px;line-height:1.4}
+.admin-empty strong,.admin-load-error strong{color:var(--text);font-size:14px}
+.admin-load-error{background:var(--surface);border:1px solid var(--line);border-radius:11px;padding:15px}
+.admin-empty button,.admin-load-error button{margin-top:5px;border-radius:8px}
 .admin-copy-list{margin:0;min-width:0;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
 .admin-copy-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:5px;align-items:center;padding:4px 0;min-width:0}
 .admin-copy-row+.admin-copy-row{border-top:1px solid var(--line)}
@@ -145,6 +150,13 @@ body.admin-mode #message:not(:empty){z-index:2;position:sticky;top:3px;padding:9
 body.admin-mode #signed>.information{background:none;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;padding:11px 0 0}
 body.admin-mode #signed>.information h2{font-size:14px}
 body.admin-mode #signed>.information p{font-size:12px;margin:5px 0}
+@media(max-width:659px){
+ .admin-tabs{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding-block-end:8px;border-bottom:1px solid var(--line)}
+ .admin-nav-group{display:contents}
+ .admin-nav-label{display:none}
+ body.admin-mode .admin-tab{flex-direction:column;justify-content:center;text-align:center;gap:4px;min-height:48px;padding:4px 1px;font-size:11px}
+ .admin-tab svg{width:15px;height:15px}
+}
 @media(min-width:660px){
  body.admin-mode #content{grid-template-columns:170px minmax(0,1fr);gap:24px}
  .admin-side{position:sticky;top:0;padding-inline-end:12px;border-inline-end:1px solid var(--line)}
@@ -162,4 +174,23 @@ body.admin-mode #signed>.information p{font-size:12px;margin:5px 0}
 }
 @media(hover:hover){
  body.admin-mode :is(.admin-tab,.admin-copy-button,.admin-operation,.admin-user-row,.admin-quick-link,.admin-refresh):hover:not(:disabled){background:var(--owner-hover);color:var(--accent)}
+}
+
+/* Restricted actions are individually bounded; destructive choices never use
+   the same emphasis as the read-only rows surrounding them. */
+.admin-access-actions{display:grid;min-width:0;gap:6px}
+body.admin-mode .admin-access-actions .admin-operation{
+  min-height:48px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;
+  background:var(--bg);
+}
+body.admin-mode .admin-access-actions .admin-operation.admin-danger{
+  color:var(--negative);border-color:color-mix(in srgb,var(--negative) 46%,var(--line));
+  background:color-mix(in srgb,var(--negative) 5%,var(--bg));
+}
+body.admin-mode .admin-access-actions .admin-danger :is(.admin-identity strong,.admin-chevron){color:inherit}
+@media(hover:hover) {
+  body.admin-mode .admin-access-actions .admin-operation:hover:not(:disabled){background:var(--owner-selected);border-color:var(--accent)}
+  body.admin-mode .admin-access-actions .admin-operation.admin-danger:hover:not(:disabled){
+    background:color-mix(in srgb,var(--negative) 13%,var(--bg));border-color:var(--negative)
+  }
 }
