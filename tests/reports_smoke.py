@@ -37,11 +37,11 @@ def main():
         assert response.headers['Content-Type'].startswith('text/csv');lines=list(csv.DictReader(io.StringIO(response.read().decode())))
     assert len(lines)==3 and all(x['simulation']=='NOT REAL MONEY' and x['account_id']==aa['id'] for x in lines)
     fixture.ledger()
-    # Session cap: age only the test bucket between calls to avoid legitimate login throttling.
-    for _ in range(10):
-        fixture.age_login(ca['username'])
+    # Sign-ins do not evict active sessions. Age the disposable login bucket to avoid throttle.
+    for i in range(10):
+        if i: fixture.age_login(ca['username'])
         current=ok('/auth/login',ca)['token']
-    assert len(ok('/security/sessions',token=current)['items'])==10
-    assert req('/me',token=a)[0]==401
-    print('PASS: pagination, filters, cross-user denial, exact totals, CSV,  session cap')
+    assert len(ok('/security/sessions',token=current)['items'])==11
+    assert req('/me',token=a)[0]==200
+    print('PASS: pagination, filters, cross-user denial, exact totals, CSV,  active sessions retained')
 if __name__=='__main__':main()

@@ -1769,6 +1769,84 @@
         }
       }
     },
+    "/security/login-history": {
+      "get": {
+        "summary": "Read five successful sign-ins in newest-first order",
+        "description": "Only the current user’s journal. Keeps the latest 100 successful sign-ins, within the existing 30-day window. Session lifetime is independent.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "An opaque next_cursor from the previous response."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching journal page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "maxItems": 5,
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "session_id": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "const": "login"
+                          },
+                          "created_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "session_id",
+                          "kind",
+                          "created_at"
+                        ]
+                      }
+                    },
+                    "next_cursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Pass as before for the next older page, or null at the end."
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "next_cursor"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor"
+          },
+          "401": {
+            "description": "Session required"
+          }
+        }
+      }
+    },
     "/security/sessions/revoke-others": {
       "post": {
         "summary": "Revoke other active sessions",

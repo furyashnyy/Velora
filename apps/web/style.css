@@ -2669,3 +2669,34 @@ body.bank #dashboard .vtransfer-footer .vpay-primary:not(:disabled):hover{backgr
 .issuer-authorization #manage-issuer-minutes{width:min(100%,180px)}
 .issuer-authorization #manage-issuer-window-hint{margin:0}
 .issuer-authorization #manage-issuer-save,.issuer-authorization #manage-issuer-reload{justify-self:start}
+
+/* Pagers for account security, independent of device/form UI. */
+.access-pager:not([hidden]){display:flex;align-items:center;justify-content:center;gap:.75rem;margin:1rem 0}
+.access-pager button{width:2.75rem;min-height:2.75rem;padding:0;font-size:1.35rem}
+.access-pager button[disabled]{opacity:.45;cursor:default}
+.access-pager output{min-width:7ch;text-align:center;font-size:.875rem;font-variant-numeric:tabular-nums}
+
+/* Security: the email proof is a compact, one-input flow in both bank shells. */
+#mfa-panel .security-step,#mfa-panel #mfa-begin,#mfa-panel #mfa-change,#password-change-panel form{
+  width:min(100%,430px);
+}
+#mfa-panel .security-step{margin-block-start:16px}
+#mfa-panel #mfa-email-form{width:100%;margin-top:9px;gap:8px}
+#mfa-email-form>p{margin:0;font-size:13px}
+#mfa-panel #mfa-email-send{min-height:44px;margin:0;white-space:normal}
+#mfa-panel #mfa-email-send.security-resend{margin-top:10px}
+#mfa-email-status:not(:empty){margin-block:8px 0}
+#mfa-email-error:not(:empty),#password-change-message:not(:empty){animation:none;margin-top:2px}
+.security-code{position:relative;width:min(100%,330px);isolation:isolate}
+.security-code-slots{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:clamp(4px,1.6vw,9px);pointer-events:none}
+.security-code-slots span{display:grid;place-items:center;min-height:48px;border-radius:10px;border:1px solid var(--line);background:var(--field);color:var(--text);font-weight:700;font-size:18px;font-variant-numeric:tabular-nums}
+#mfa-panel .security-code input{position:absolute;inset:0;z-index:1;height:100%;margin:0;padding:0;border:0;background:transparent;color:transparent;caret-color:transparent;-webkit-text-fill-color:transparent;border-radius:10px;letter-spacing:0;font-size:16px}
+#mfa-panel .security-code input::selection{color:transparent;background:transparent}
+#mfa-panel .security-code input:focus{outline:2px solid color-mix(in srgb,var(--text) 58%,transparent);outline-offset:3px;box-shadow:none}
+.security-code:focus-within .security-code-slots [data-next]{border-color:var(--text)}
+.security-code:has(input[aria-invalid="true"]) .security-code-slots span{border-color:var(--danger,#d94955)}
+.security-countdown{font-variant-numeric:tabular-nums}
+#mfa-enrollment-expiry{margin-block:6px}
+@media(min-width:700px){
+  #mfa-panel #mfa-email-next,#mfa-panel #mfa-begin>.primary,#mfa-panel #mfa-confirm>.primary,#mfa-panel #mfa-change>.primary,#password-change-panel #password-change-submit{width:auto;justify-self:start}
+}

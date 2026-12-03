@@ -7,5 +7,49 @@ async function loadAtmView(view){const s=++atmSeq,e=epoch;if(view!=='atm'||!toke
 function downloadText(name,data,type){const url=URL.createObjectURL(new Blob([data],{type})),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);}
 $('atm-refresh').onclick=()=>loadAtmView('atm');$('atm-machine').onchange=atmMachineInfo;$('atm-direction').onchange=atmMachineInfo;
 $('atm-form').onsubmit=async ev=>{ev.preventDefault();const n=minor($('atm-amount').value),direction=$('atm-direction').value,machine=$('atm-machine').value;if(!n||BigInt(n)%100n!==0n||BigInt(n)>100000000n||!machine){msg('atm-message',errors.invalid_atm_amount,true);return;}if(!confirm((direction==='withdraw'?'Снять в виртуальный кошелёк ':'Вернуть на счёт ')+money(n)+' VLR?'))return;const e=epoch;if(await mutate('/atm/movements',{machine,direction,amount_minor:n},$('atm-submit'),'atm-message')&&e===epoch){$('atm-amount').value='';await refresh();await loadAtmView('atm');}};
-$('password-change-form').onsubmit=async ev=>{ev.preventDefault();if(busy)return;const current=$('password-current').value,next=$('password-new').value;if(next!==$('password-confirm').value||current===next){msg('password-change-message','Проверьте новый пароль и его подтверждение.',true);return;}if(!confirm('Сменить пароль и отозвать все сессии и API-ключи?'))return;const e=epoch,b=$('password-change-submit');busy=true;b.disabled=true;try{await api('/security/password','POST',{current_password:current,new_password:next,...($('password-mfa').value.trim()?{code:$('password-mfa').value.trim()}:{})});if(e===epoch){reset();if(registering)$('auth-switch').click();msg('auth-error','Пароль изменён. Войдите с новым паролем.');}}catch(error){if(e===epoch){$('password-change-form').reset();msg('password-change-message',err(error)+(error.message==='network_error'?' Если запрос был выполнен, войдите с новым паролем.':''),true);}}finally{if(e===epoch)busy=false;b.disabled=false;}};
+const passwordFields=['password-current','password-new','password-confirm','password-mfa'];
+function clearPasswordChange(){
+  $('password-change-form').reset();
+  for(const id of passwordFields)$(id).removeAttribute('aria-invalid');
+  msg('password-change-message');
+}
+function passwordChangeError(id,text){
+  msg('password-change-message',text,true);
+  if(id){$(id).setAttribute('aria-invalid','true');$(id).focus();}
+}
+for(const id of passwordFields)$(id).addEventListener('input',()=>{
+  $(id).removeAttribute('aria-invalid');
+  if(!busy)msg('password-change-message');
+});
+$('password-change-form').onsubmit=async ev=>{
+  ev.preventDefault();
+  if(busy||passwordless||!token)return;
+  const current=$('password-current').value,next=$('password-new').value,code=$('password-mfa').value.trim();
+  const bytes=new TextEncoder(),nextLength=bytes.encode(next).length;
+  if(!current)return passwordChangeError('password-current','Введите текущий пароль.');
+  if(bytes.encode(current).length>128)return passwordChangeError('password-current','Текущий пароль слишком длинный.');
+  if(nextLength<12||nextLength>128)return passwordChangeError('password-new',errors.invalid_password_change);
+  if(current===next)return passwordChangeError('password-new','Новый пароль должен отличаться от текущего.');
+  if(next!==$('password-confirm').value)return passwordChangeError('password-confirm','Пароли не совпадают. Проверьте повтор нового пароля.');
+  if(!confirm('Сменить пароль и отозвать все сессии и API-ключи?'))return;
+  const e=epoch,b=$('password-change-submit'),form=$('password-change-form');
+  busy=true;b.disabled=true;form.setAttribute('aria-busy','true');msg('password-change-message','Меняем пароль…');
+  try{
+    await api('/security/password','POST',{current_password:current,new_password:next,...(code?{code}:{})});
+    if(e!==epoch)return;
+    reset();
+    const success='Пароль изменён. Войдите с новым паролем.';
+    if(MINI_BANK)miniGate(success+' Вернитесь в Velora для входа.');
+    else{authOpen('login');msg('auth-error',success);}
+  }catch(error){
+    if(e!==epoch||form.closest('[data-panel]').hidden)return;
+    form.reset();
+    const field=error.message==='password_incorrect'?'password-current':error.message.startsWith('mfa_')&&error.message!=='mfa_unavailable'?'password-mfa':null;
+    const text=error.message==='password_incorrect'?'Текущий пароль неверен.':error.message==='mfa_required'?'Введите код приложения или резервный код.':error.message==='mfa_invalid'?'Код 2FA не подошёл. Попробуйте новый код из приложения.':error.message==='invalid_action'?errors.invalid_password_change:err(error);
+    passwordChangeError(field,text+(['network_error','request_timeout'].includes(error.message)?' Если изменение прошло, войдите с новым паролем.':''));
+  }finally{
+    if(e===epoch)busy=false;
+    b.disabled=false;form.removeAttribute('aria-busy');
+  }
+};
 $('statement-export').onclick=async()=>{if(!token)return;const e=epoch,b=$('statement-export');b.disabled=true;try{const r=await fetch('/api/v1/history/export',{headers:{Authorization:'Bearer '+token},cache:'no-store'});if(!r.ok||!r.headers.get('content-type')?.startsWith('text/csv'))throw Error('database_error');const data=await r.text();if(e===epoch){downloadText('velora-simulation-statement.csv',data,'text/csv;charset=utf-8');msg('statement-message','Выписка подготовлена.');}}catch(error){if(e===epoch)msg('statement-message','Не удалось получить выписку.',true);}finally{b.disabled=false;}};

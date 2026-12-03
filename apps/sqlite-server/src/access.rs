@@ -11,6 +11,18 @@ pub(crate) struct PasswordChange { current_password:String, new_password:String,
 pub(crate) async fn sessions(State(app): State<App>, h: HeaderMap) -> Api<Json<Value>> {
 Ok(Json(core::security::sessions(&app.db,&session_hash(&h)?).await?))
 }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct LoginHistory { before:Option<String> }
+
+pub(crate) async fn login_history(State(app):State<App>,h:HeaderMap,axum::extract::Query(q):axum::extract::Query<LoginHistory>)->Api<Json<Value>> {
+    let cursor=q.before.as_deref().map(|raw| -> Api<(i64,i64)> {
+        let (time,seq)=raw.split_once(':').ok_or_else(||bad("invalid_cursor"))?;
+        let read=|s:&str|s.parse::<i64>().ok().filter(|n|*n>0).ok_or_else(||bad("invalid_cursor"));
+        Ok((read(time)?,read(seq)?))
+    }).transpose()?;
+    Ok(Json(core::security::login_history(&app.db,&session_hash(&h)?,cursor).await?))
+}
 pub(crate) async fn keys(State(app): State<App>, h: HeaderMap) -> Api<Json<Value>> {
 Ok(Json(core::auth::developer_snapshot(&app.db,&session_hash(&h)?).await?))
 }
