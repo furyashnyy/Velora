@@ -8,6 +8,9 @@ services:
         VELORA_BUILD_JOBS: ${VELORA_BUILD_JOBS:-2}
         VELORA_BUILD_LTO: ${VELORA_BUILD_LTO:-false}
     image: ${VELORA_IMAGE:-velora-finance:0.22.0-sqlite-candidate}
+    # Optional runtime-only alias; the default leaves the SMTP hostname untouched.
+    extra_hosts:
+      - "${VELORA_SMTP_EXTRA_HOST:-velora-smtp-override.invalid=127.0.0.1}"
     environment:
       APP_ENV: ${APP_ENV:?development required until live QA}
       SQLITE_PATH: ${SQLITE_PATH:-/var/lib/velora/velora.sqlite3}

@@ -8,8 +8,8 @@
     },
     {
       "path": ".env.example",
-      "bytes": 19961,
-      "sha256": "024e12544fc1e83fb16e78e5e34d7da247a7e56e154f5297fba573fefe20bb2d"
+      "bytes": 20443,
+      "sha256": "c9a56ad47382faa9690b8c17becc5354a3e68b9ace4a20461b6f62a079061434"
     },
     {
       "path": ".gitattributes",
@@ -738,8 +738,8 @@
     },
     {
       "path": "compose.yaml",
-      "bytes": 2597,
-      "sha256": "20a57e62f7c2837f2de9f5d85cfc463bc6d22a4eb1198f4f85b01367777fc3d9"
+      "bytes": 2773,
+      "sha256": "9157050d79c1adc68a28f6abedcc1ffb9895a4ead15d8bafc7e0020a3224f4fb"
     },
     {
       "path": "crates/money/Cargo.toml",
@@ -778,8 +778,8 @@
     },
     {
       "path": "docs/COOLIFY.md",
-      "bytes": 13249,
-      "sha256": "65c6a54a912d9552089ea03339e84756a6ddbd25c2d8e3930919ac2f1d7ee656"
+      "bytes": 14626,
+      "sha256": "7e14caafca39d608ebb46061161c90c5804a3942b679d85f30746882bf615e8b"
     },
     {
       "path": "docs/CURRENCY-REGISTRY.md",

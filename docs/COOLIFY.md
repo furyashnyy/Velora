@@ -89,6 +89,12 @@ curl -fsS -o /dev/null -w 'База: %{http_code}\n' https://itsisntbank.arnos.d
 
 [Домены Coolify](https://coolify.io/docs/core/networking/domains) · [Compose в Coolify](https://coolify.io/docs/applications/builds/docker-compose) · [Постоянное хранилище Coolify](https://coolify.io/docs/applications/configuration/persistent-storage) · [Домены Velora](SERVICE-HOSTS.md) · [Velora Pay](PAY-CHECKOUT.md)
 
+### SMTP по приватной сети (например, Tailscale)
+
+Если из контейнера Velora доступен приватный адрес почтового сервера, но публичный адрес недоступен, задайте в переменных приложения Coolify `VELORA_SMTP_EXTRA_HOST` в формате `имя=IP`, например `mail.example.org=100.64.0.10`. Используйте фактический адрес вашего SMTP-сервера; его не нужно хранить в Git или менять в публичной DNS-записи.
+
+Имя должно совпадать с `SMTP_HOST` и сертификатом почтового сервера. Для порта 465 оставьте `SMTP_PORT=465` и `SMTP_TLS=true`. Пересоздайте только контейнер Velora. В новом контейнере `getent ahostsv4 "$SMTP_HOST"` должен показать приватный адрес. Сделайте одну тестовую отправку и проверьте событие `smtp_accepted`: оно подтверждает приём сервером, а не попадание во входящие. Чтобы вернуться к публичному DNS, удалите переменную и пересоздайте контейнер.
+
 ### Резервный вход при отказе SMTP
 
 Если у владельца уже подтверждена почта и к этому же аккаунту привязан Telegram, временно добавьте в **Environment Variables** `VELORA_OWNER_RECOVERY=1` и пересоздайте контейнер. Используется `TELEGRAM_OWNER_IDS`, не список делегированных администраторов. Отдельный домен не нужен.
