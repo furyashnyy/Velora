@@ -1520,6 +1520,19 @@ body.dark .vx-home-revolut #recent .row-symbol[data-direction="in"]{color:#8ce4b
 .vc-dot{display:grid;place-items:center;width:24px;height:32px;background:transparent;padding:0}
 .vc-dot::after{content:"";width:6px;height:6px;border-radius:9px;background:var(--muted);opacity:.45}
 .vc-dot[aria-pressed="true"]::after{width:16px;opacity:1;background:var(--text)}
+.vc-screen #card-list:focus-visible{outline:2px solid var(--blue);outline-offset:3px;border-radius:16px}
+.vc-pager-arrow{display:grid;place-items:center;min-width:44px;min-height:44px;padding:0;background:transparent;color:var(--muted);font-size:26px;line-height:1;border-radius:50%}
+.vc-pager-arrow[aria-disabled=true]{opacity:.4;cursor:default}
+.vc-pager-arrow:not([aria-disabled=true]):hover{background:var(--field);color:var(--text)}
+.vc-pager-arrow:dir(rtl){transform:scaleX(-1)}
+.vc-drag-hint{display:none;color:var(--muted);font-size:12px;text-align:center}
+.vc-screen #card-list.is-card-dragging{scroll-snap-type:none;scroll-behavior:auto;cursor:grabbing;user-select:none}
+.vc-screen #card-list.is-card-dragging .card-tile{cursor:grabbing}
+@media(hover:hover) and (pointer:fine){
+ .vc-screen #card-list.has-multiple-cards .card-tile{cursor:grab;user-select:none}
+ .vc-screen #card-list.has-multiple-cards.is-card-dragging .card-tile{cursor:grabbing}
+ #card-pager:not([hidden])+.vc-drag-hint{display:block}
+}
 .vc-add{width:100%;display:flex;justify-content:center;align-items:center;gap:8px;min-height:52px;padding:12px 16px;border:0;border-radius:99px;background:var(--text);color:var(--surface);font-size:15px;font-weight:650}
 .vc-screen .message:empty{display:none}
 .vc-card-section>.vc-add{margin-top:14px}

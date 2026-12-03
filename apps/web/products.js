@@ -147,26 +147,99 @@ function openCard(id){
   activeCardId=id;
   show('card-detail');
 }
+const cardList=$('card-list');
+const cardMotion=matchMedia('(prefers-reduced-motion: reduce)');
+let cardGesture=null,cardDragClick=false;
+function cardTiles(){return [...cardList.querySelectorAll('.card-tile')];}
+function cardOffset(tile){
+  const rail=cardList.getBoundingClientRect(),card=tile.getBoundingClientRect();
+  return getComputedStyle(cardList).direction==='rtl'?card.right-rail.right:card.left-rail.left;
+}
+function nearestCard(tiles){
+  return tiles.reduce((nearest,tile,index)=>Math.abs(cardOffset(tile))<Math.abs(cardOffset(tiles[nearest]))?index:nearest,0);
+}
+function scrollToCard(tile){
+  if(tile)cardList.scrollTo({left:cardList.scrollLeft+cardOffset(tile),behavior:cardMotion.matches?'instant':'smooth'});
+}
 function updateCardPager(){
-  const list=$('card-list'),pager=$('card-pager'),tiles=[...list.querySelectorAll('.card-tile')];
-  if(!tiles.length){$('card-count').textContent='';return;}
-  const left=list.getBoundingClientRect().left;
-  let index=0;
-  tiles.forEach((tile,i)=>{if(Math.abs(tile.getBoundingClientRect().left-left)<Math.abs(tiles[index].getBoundingClientRect().left-left))index=i;});
-  $('card-count').textContent=(index+1)+' / '+tiles.length;
-  [...pager.children].forEach((b,i)=>b.setAttribute('aria-pressed',String(i===index)));
+  const pager=$('card-pager'),tiles=cardTiles(),count=$('card-count'),index=nearestCard(tiles);
+  const label=tiles.length?(index+1)+' / '+tiles.length:'';
+  if(count.textContent!==label)count.textContent=label;
+  for(const [i,b] of [...pager.querySelectorAll('.vc-dot')].entries())b.setAttribute('aria-pressed',String(i===index));
+  const prev=pager.querySelector('.vc-pager-prev'),next=pager.querySelector('.vc-pager-next');
+  if(prev)prev.setAttribute('aria-disabled',String(index===0));
+  if(next)next.setAttribute('aria-disabled',String(index>=tiles.length-1));
 }
 function renderCardPager(){
-  const list=$('card-list'),pager=$('card-pager'),tiles=[...list.querySelectorAll('.card-tile')];
+  const pager=$('card-pager'),tiles=cardTiles();
+  cardList.classList.toggle('has-multiple-cards',tiles.length>1);
   pager.replaceChildren();pager.hidden=tiles.length<2;
+  if(tiles.length<2){updateCardPager();return;}
+  function arrow(label,step,icon,cls){
+    const b=element('button',icon,'vc-pager-arrow '+cls);b.type='button';b.setAttribute('aria-label',label);
+    b.onclick=()=>scrollToCard(tiles[nearestCard(tiles)+step]);
+    return b;
+  }
+  pager.append(arrow('Предыдущая карта',-1,'‹','vc-pager-prev'));
   for(const [i,tile] of tiles.entries()){
     const b=element('button',undefined,'vc-dot');b.type='button';b.setAttribute('aria-label','Карта '+(i+1));b.setAttribute('aria-pressed','false');
-    b.onclick=()=>list.scrollTo({left:tile.offsetLeft-tiles[0].offsetLeft,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+    b.onclick=()=>scrollToCard(tile);
     pager.append(b);
   }
+  pager.append(arrow('Следующая карта',1,'›','vc-pager-next'));
   updateCardPager();
 }
-$('card-list').addEventListener('scroll',updateCardPager,{passive:true});
+cardList.addEventListener('scroll',updateCardPager,{passive:true});
+cardList.addEventListener('keydown',e=>{
+  if(e.target!==cardList&&!e.target.closest('.card-tile')||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey)return;
+  if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+  const tiles=cardTiles();if(tiles.length<2)return;
+  const step=(e.key==='ArrowRight'?1:-1)*(getComputedStyle(cardList).direction==='rtl'?-1:1);
+  const i=e.key==='Home'?0:e.key==='End'?tiles.length-1:nearestCard(tiles)+step;
+  const tile=tiles[Math.max(0,Math.min(tiles.length-1,i))];
+  e.preventDefault();
+  if(e.target!==cardList)tile.focus({preventScroll:true});
+  scrollToCard(tile);
+});
+cardList.addEventListener('pointerdown',e=>{
+  cardDragClick=false;
+  if(e.pointerType!=='mouse'||!e.isPrimary||e.button!==0||e.ctrlKey||!e.target.closest('.card-tile')||cardList.scrollWidth<=cardList.clientWidth)return;
+  cardGesture={id:e.pointerId,x:e.clientX,y:e.clientY,left:cardList.scrollLeft,dragging:false};
+});
+window.addEventListener('pointermove',e=>{
+  const drag=cardGesture;if(!drag||e.pointerId!==drag.id)return;
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+  if(!drag.dragging){
+    if(Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)){cardGesture=null;return;}
+    if(Math.abs(dx)<7||Math.abs(dx)<Math.abs(dy))return;
+    drag.dragging=true;
+    cardDragClick=true;
+    cardList.classList.add('is-card-dragging');
+    cardList.setPointerCapture(e.pointerId);
+  }
+  cardList.scrollLeft=drag.left-dx;
+  e.preventDefault();
+});
+function finishCardGesture(e){
+  const drag=cardGesture;if(!drag||(e?.pointerId!==undefined&&e.pointerId!==drag.id))return;
+  cardGesture=null;
+  if(!drag.dragging)return;
+  const tiles=cardTiles();
+  const destination=tiles[nearestCard(tiles)];
+  cardList.classList.remove('is-card-dragging');
+  if(cardList.hasPointerCapture(drag.id))cardList.releasePointerCapture(drag.id);
+  scrollToCard(destination);
+}
+window.addEventListener('pointerup',finishCardGesture);
+window.addEventListener('pointercancel',finishCardGesture);
+window.addEventListener('blur',finishCardGesture);
+cardList.addEventListener('lostpointercapture',finishCardGesture);
+cardList.addEventListener('dragstart',e=>{if(cardGesture)e.preventDefault();});
+cardList.addEventListener('click',e=>{
+  if(!cardDragClick||e.detail===0)return;
+  cardDragClick=false;
+  e.preventDefault();e.stopImmediatePropagation();
+},true);
 async function loadCards(){
   const e=epoch,s=++productSeq,list=$('card-list');
   list.setAttribute('aria-busy','true');

@@ -508,8 +508,8 @@
     },
     {
       "path": "apps/web/bank.html",
-      "bytes": 130623,
-      "sha256": "b15c0bd49b62567bbe486f078ddb71bb9e6454c133a949de72337358cfe1dd81"
+      "bytes": 130752,
+      "sha256": "4f293bab5d0170b4206456ff383bf701581c92c0fb79d289a6092b22cd67ac06"
     },
     {
       "path": "apps/web/bank.js",
@@ -658,8 +658,8 @@
     },
     {
       "path": "apps/web/products.js",
-      "bytes": 26414,
-      "sha256": "c658c4d1a91984fe516146c4df551d3199e5195ea29bb24ac46f6e1cfe365fb0"
+      "bytes": 29868,
+      "sha256": "5dcd45a62ef70a1693ea86bd0745f2443a30c88f7bc55130402401300fe1a6d6"
     },
     {
       "path": "apps/web/regulation.js",
@@ -673,8 +673,8 @@
     },
     {
       "path": "apps/web/style.css",
-      "bytes": 194304,
-      "sha256": "054352a7ff85d0bb520846a84c229c05248123e03c62b81a509e2035a2aaa87c"
+      "bytes": 195320,
+      "sha256": "54a935b91f39baaf1457c9d199e48d7a803b7c8770da2a2eea188e95eb4cc755"
     },
     {
       "path": "apps/web/support.js",
@@ -945,6 +945,11 @@
       "path": "docs/SQLITE_PORT.md",
       "bytes": 30595,
       "sha256": "03b2f226336cae39a4d34abaa77fc9c261b76ca277dadeb4c0a8773cf5241b6d"
+    },
+    {
+      "path": "docs/UX-ACCEPTANCE.md",
+      "bytes": 2054,
+      "sha256": "8d84d6c622e3b673c7dec00935e24b541bd7f47a562a37b32288667d41f1d174"
     },
     {
       "path": "docs/VALIDATION.md",
@@ -2310,6 +2315,11 @@
       "path": "tests/baseline_020.sha256",
       "bytes": 2699,
       "sha256": "0d3c45f9c94ab6ed77929787792fa45b64648aae6e03543dd452ece8355e1c22"
+    },
+    {
+      "path": "tests/card_carousel_pointer_ui.py",
+      "bytes": 6297,
+      "sha256": "6916346cfbd9c7b7bb998195a51b3e088a6098fb4e2c7461ffc4622c1880278e"
     },
     {
       "path": "tests/card_transfers_smoke.py",
