@@ -2646,3 +2646,7 @@ body.bank #dashboard .vtransfer-footer .vpay-primary:not(:disabled):hover{backgr
   grid-column:1;grid-row:3;min-height:26px;justify-self:start;max-width:none;text-align:start
 }
 .vc-screen .card-reverse-code .card-copy-btn{grid-column:2;grid-row:1/4;align-self:center}
+
+
+.checkout-review-hold{display:grid;gap:4px;margin:12px 0;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--field);font-size:13px;line-height:1.45}
+.checkout-review-hold p{color:var(--muted)}

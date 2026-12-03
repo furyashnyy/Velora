@@ -48,6 +48,38 @@
       "MoneyMinor": {
         "type": "string",
         "pattern": "^-?[0-9]+$"
+      },
+      "SimulatedPaymentHold": {
+        "type": "object",
+        "properties": {
+          "authorization_hold_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 60,
+            "maximum": 3600,
+            "default": null,
+            "description": "Optional simulated hold duration from successful authorization. Omit for the original invoice deadline."
+          },
+          "verification_only": {
+            "type": "boolean",
+            "default": false,
+            "description": "Reserve only to check available simulated funds. Requires an explicit hold duration and can never be captured."
+          },
+          "hold_expires_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Unix epoch seconds. Null before authorization; after authorization, the original deadline applies when no duration was set."
+          }
+        },
+        "required": [
+          "authorization_hold_seconds",
+          "verification_only",
+          "hold_expires_at"
+        ]
       }
     }
   },
@@ -157,7 +189,6 @@
                   "challenge_id": {
                     "type": "string",
                     "format": "uuid"
-
                   }
                 }
               }
@@ -1242,7 +1273,25 @@
         ],
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Terminal payment rows",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SimulatedPaymentHold"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "Invalid request"
@@ -1270,7 +1319,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Success: id, status, replayed and checkout_path (/pay/{id}). Operator-configured return URLs and webhook targets are per terminal."
+            "description": "Success: id, status, replayed and checkout_path (/pay/{id}). Operator-configured return URLs and webhook targets are per terminal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulatedPaymentHold"
+                }
+              }
+            }
           },
           "400": {
             "description": "Invalid request"
@@ -1308,6 +1364,21 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 120
+                  },
+                  "authorization_hold_seconds": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 60,
+                    "maximum": 3600,
+                    "default": null,
+                    "description": "Optional simulated hold duration from successful authorization. Omit for the original invoice deadline."
+                  },
+                  "verification_only": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Reserve only to check available simulated funds. Requires an explicit hold duration and can never be captured."
                   }
                 }
               }
@@ -1348,7 +1419,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Terminal payment details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulatedPaymentHold"
+                }
+              }
+            }
           },
           "400": {
             "description": "Invalid request"
@@ -1401,7 +1479,7 @@
             "description": "Not found or outside scope"
           },
           "409": {
-            "description": "State or idempotency conflict"
+            "description": "Capture unavailable, including verification-only or expired authorization"
           },
           "429": {
             "description": "Rate limited"
@@ -4154,6 +4232,223 @@
           },
           "429": {
             "description": "Rate limited"
+          }
+        }
+      }
+    },
+    "/network/payments": {
+      "post": {
+        "summary": "Create a simulated invoice",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "terminal_id",
+                  "amount_minor",
+                  "description"
+                ],
+                "properties": {
+                  "terminal_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "amount_minor": {
+                    "type": "string",
+                    "pattern": "^[0-9]{1,13}$"
+                  },
+                  "description": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "authorization_hold_seconds": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 60,
+                    "maximum": 3600,
+                    "default": null,
+                    "description": "Optional simulated hold duration from successful authorization. Omit for the original invoice deadline."
+                  },
+                  "verification_only": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Reserve only to check available simulated funds. Requires an explicit hold duration and can never be captured."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Invoice: id, status, replayed and hold fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulatedPaymentHold"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid amount, duration or verification mode"
+          },
+          "409": {
+            "description": "Idempotency key already used with different parameters"
+          }
+        }
+      },
+      "get": {
+        "summary": "List payments in the authenticated bank view",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Buyer and merchant payment rows",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SimulatedPaymentHold"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/network/payments/{id}": {
+      "get": {
+        "summary": "Get an invoice in the authenticated bank view",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Simulated invoice details and hold fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulatedPaymentHold"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Payment unavailable"
+          }
+        }
+      }
+    },
+    "/network/merchant-payments": {
+      "get": {
+        "summary": "List merchant invoices",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated owned merchant rows and hold fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SimulatedPaymentHold"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pay/checkout/{id}": {
+      "get": {
+        "summary": "Get public checkout state",
+        "security": [],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Public invoice and hold details. Configured holds remain authorized until expiration and release commit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulatedPaymentHold"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Payment unavailable"
           }
         }
       }

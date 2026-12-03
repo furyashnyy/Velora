@@ -13,6 +13,50 @@
     cancelled:'Если вы ещё хотите оплатить заказ, попросите продавца выставить новый счёт.',
     refunded:'Возврат относится к этому счёту.'
   };
+  function holdInfo(p) {
+    const verification = p.verification_only === true;
+    const seconds = p.authorization_hold_seconds;
+    const timed = Number.isInteger(seconds) && seconds >= 60 && seconds <= 3600;
+    const duration = timed ? Math.floor(seconds / 60) + ' мин' + (seconds % 60 ? ' ' + seconds % 60 + ' с' : '') : '';
+    const expiry = Number.isSafeInteger(p.hold_expires_at) && p.hold_expires_at > 0
+      ? new Date(p.hold_expires_at * 1000) : null;
+    const cutoff = expiry && !Number.isNaN(expiry.getTime()) ? expiry : null;
+    return {verification, active: verification || timed, duration, cutoff};
+  }
+  function holdDisclosure(p, hold) {
+    const box = byId('checkout-hold'), title = byId('checkout-hold-title'), note = byId('checkout-hold-note');
+    const shown = hold.active && ['pending','authorized'].includes(p.status);
+    box.hidden = !shown;
+    title.textContent = '';
+    note.textContent = '';
+    if (!shown) return;
+    title.textContent = p.status === 'authorized' && hold.cutoff
+      ? 'Резерв до ' + hold.cutoff.toLocaleString('ru-RU', {dateStyle:'medium',timeStyle:'short'})
+      : hold.duration ? 'Временный резерв: ' + hold.duration : 'Временный резерв';
+    note.textContent = hold.verification
+      ? 'Это проверка карты, не оплата. Продавец не может списать средства. Резерв снимется автоматически.'
+      : 'Продавец может списать средства, пока действует резерв. Если списания не будет, резерв снимется автоматически.';
+  }
+  function holdStatus(p, hold) {
+    if (!hold.active) return [labels[p.status],guidance[p.status]];
+    if (p.status === 'pending')
+      return hold.verification ? ['Ожидает подтверждения карты',''] : [labels.pending,''];
+    if (p.status === 'authorized') {
+      const elapsed = hold.cutoff && hold.cutoff.getTime() <= Date.now();
+      return [
+        hold.verification ? 'Карта подтверждена · средства в резерве' : 'Средства в резерве',
+        elapsed ? 'Срок резерва подошёл к концу. Обновите статус, чтобы проверить освобождение средств.'
+          : 'Повторно подтверждать не нужно.'
+      ];
+    }
+    if (['expired','cancelled'].includes(p.status) && hold.cutoff)
+      return ['Резерв снят',hold.verification ? 'Средства разблокированы. Оплаты не было.' : 'Средства разблокированы. Продавец их не списал.'];
+    if (hold.verification && ['expired','cancelled'].includes(p.status))
+      return [p.status === 'expired' ? 'Срок проверки истёк' : 'Проверка отменена','Проверка карты не завершена.'];
+    if (hold.verification && ['captured','refunded'].includes(p.status))
+      return ['Статус проверки недоступен','Обновите статус счёта.'];
+    return [labels[p.status],guidance[p.status]];
+  }
   function help(text) {
     byId('checkout-help').textContent = text || '';
     byId('checkout-help').hidden = !text;
@@ -37,6 +81,8 @@
         byId('methods').hidden = true;
         byId('amount').hidden = true;
         byId('expires').hidden = true;
+        byId('checkout-hold').hidden = true;
+        byId('checkout-kind').textContent = 'Счёт к оплате';
         byId('refresh').hidden = true;
         byId('description').textContent = '';
         byId('merchant').textContent = 'Счёт не найден';
@@ -55,11 +101,13 @@
       byId('description').textContent = p.description;
       byId('amount').textContent = (n / 100n).toLocaleString('ru-RU') + ',' + String(n % 100n).padStart(2, '0') + '\u00a0VLR';
       byId('amount').hidden = false;
-      if (byId('state').dataset.status !== p.status) {
-        byId('state').dataset.status = p.status;
-        byId('state').textContent = labels[p.status];
-      }
-      help(guidance[p.status]);
+      const hold = holdInfo(p), [status, guidanceText] = holdStatus(p, hold);
+      byId('checkout-kind').textContent = hold.verification ? 'Проверка карты' : 'Счёт к оплате';
+      byId('methods-heading').textContent = hold.verification ? 'Способ подтверждения' : 'Способ оплаты';
+      if (byId('state').dataset.status !== p.status) byId('state').dataset.status = p.status;
+      if (byId('state').textContent !== status) byId('state').textContent = status;
+      help(guidanceText);
+      holdDisclosure(p, hold);
       const expires = new Date(p.expires_at);
       byId('expires').hidden = p.status !== 'pending' || Number.isNaN(expires.getTime());
       if (!byId('expires').hidden) byId('expires').textContent = 'Действует до ' + expires.toLocaleString('ru-RU', {dateStyle:'medium', timeStyle:'short'});
@@ -67,7 +115,7 @@
       byId('methods').hidden = p.status !== 'pending';
       byId('fast-pay').hidden = !p.fast_pay;
       pending = ['pending','authorized'].includes(p.status);
-      byId('refresh').hidden = !pending;
+      byId('refresh').hidden = !pending && !(hold.verification && ['captured','refunded'].includes(p.status));
     } catch {
       const lastStatus = byId('state').dataset.status;
       if (!lastStatus) byId('state').textContent = 'Не удалось получить состояние счёта.';

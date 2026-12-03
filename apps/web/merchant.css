@@ -163,3 +163,15 @@ dialog::backdrop{background:#0009}
 @media(min-width:1040px){
  .filters{grid-template-columns:minmax(125px,1.4fr) minmax(125px,.95fr) minmax(125px,1fr) 181px;grid-template-areas:"search status register actions"}
 }
+
+/* Special card modes stay inside the invoice dialog; the rest of the portal
+   keeps the same actions and visual hierarchy as a standard payment. */
+.invoice-options{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:8px 10px;padding-block-start:12px;border-top:1px solid var(--line);min-width:0}
+.invoice-options>label{min-width:0}
+.invoice-options:has(>label[hidden])>label:first-child,.invoice-options>p{grid-column:1/-1}
+.invoice-options select{padding-inline:9px;min-width:0;text-overflow:ellipsis}
+.invoice-options>p{font-size:.84rem;margin:0}
+.payment-hold{display:grid;gap:4px;padding:10px 12px;border-inline-start:2px solid #899cca;background:#262632;border-radius:4px 8px 8px 4px;overflow-wrap:anywhere}
+.payment-hold>p{margin:0}
+.record-text .record-hold{color:#c3d1ff}
+@media(max-width:430px){.invoice-options{grid-template-columns:minmax(0,1fr)}}

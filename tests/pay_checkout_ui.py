@@ -3,6 +3,7 @@
 from html.parser import HTMLParser
 from pathlib import Path
 import os
+import time
 
 from playwright.sync_api import sync_playwright
 
@@ -123,6 +124,47 @@ with sync_playwright() as pw:
     p.wait_for_function("document.getElementById('state').dataset.status==='captured'")
     assert p.locator('#refresh').is_hidden()
     p.screenshot(path=str(out / 'velora-pay-captured-mobile.png'), full_page=True)
+    pinfo.update(status='pending', authorization_hold_seconds=91, verification_only=True, hold_expires_at=None)
+    p.reload()
+    p.locator('#methods').wait_for()
+    assert p.locator('#checkout-kind').text_content() == 'Проверка карты'
+    assert '1 мин 31 с' in p.locator('#checkout-hold-title').inner_text()
+    assert 'не может списать' in p.locator('#checkout-hold-note').inner_text()
+    assert 'автоматически' in p.locator('#checkout-hold-note').inner_text()
+    assert p.locator('#fast-pay').is_visible()
+    layout(p)
+    p.screenshot(path=str(out / 'velora-pay-verification-review-mobile.png'), full_page=True)
+    pinfo.update(status='authorized', hold_expires_at=int(time.time()) + 91)
+    p.locator('#refresh').click()
+    p.wait_for_function("document.getElementById('state').dataset.status==='authorized'")
+    cutoff = p.evaluate("(s)=>new Date(s*1000).toLocaleString('ru-RU',{dateStyle:'medium',timeStyle:'short'})",
+                        pinfo['hold_expires_at'])
+    assert p.locator('#checkout-hold-title').inner_text() == 'Резерв до ' + cutoff
+    assert 'Оплачено' not in p.locator('#state').inner_text()
+    assert p.locator('#methods').is_hidden()
+    p.screenshot(path=str(out / 'velora-pay-verification-held-mobile.png'), full_page=True)
+    pinfo.update(hold_expires_at=int(time.time())-5)
+    p.locator('#refresh').click()
+    p.wait_for_function("document.getElementById('checkout-help').textContent.includes('чтобы проверить')")
+    assert 'в резерве' in p.locator('#state').inner_text()
+    pinfo.update(status='expired')
+    p.locator('#refresh').click()
+    p.wait_for_function("document.getElementById('state').textContent==='Резерв снят'")
+    assert 'Оплаты не было' in p.locator('#checkout-help').inner_text()
+    assert p.locator('#checkout-hold').is_hidden()
+    pinfo.update(status='cancelled', hold_expires_at=None)
+    p.reload()
+    p.wait_for_function("document.getElementById('state').textContent==='Проверка отменена'")
+    assert 'не завершена' in p.locator('#checkout-help').inner_text()
+    pinfo.update(status='pending',verification_only=False)
+    p.reload()
+    p.locator('#methods').wait_for()
+    assert 'Продавец может списать' in p.locator('#checkout-hold-note').inner_text()
+    pinfo.update(status='authorized',authorization_hold_seconds=None,hold_expires_at=int(time.time())+600)
+    p.locator('#refresh').click()
+    p.wait_for_function("document.getElementById('state').dataset.status==='authorized'")
+    assert p.locator('#checkout-hold').is_hidden() # legacy also projects a generic deadline
+    assert p.locator('#state').inner_text() == 'Резерв подтверждён · продавец ещё не списал средства'
     for surface, address, document in [('home', '/pay', 'pay-home.html'), ('sandbox', '/pay/test', 'pay-test.html')]:
         url = 'https://pay.velora.test' + address
         p.route(url, lambda route, _request, doc=document: route.fulfill(body=asset(doc), content_type='text/html'))
@@ -152,7 +194,10 @@ with sync_playwright() as pw:
     const uuid=()=>/^[a-f0-9-]{{36}}$/, money=()=> '25,00', dateLabel=()=> 'Сегодня в 16:00';
     const msg=(id,text='')=>$(id).textContent=text, err=error=>error.message;
     const calls=[];let pay={{{','.join(f'{k}:{v!r}' for k,v in pinfo.items() if isinstance(v,str))}}};
-    pay.status='pending'; let userConfirmed=true; window.confirm=()=>userConfirmed;
+    pay.status='pending'; let userConfirmed=true; const confirmationPrompts=[];
+    window.confirm=prompt=>{{confirmationPrompts.push(prompt);return userConfirmed;}};
+    const row=(root,text,status)=>root.append(element('p',text+' '+status));
+    const action=(text,handler)=>Object.assign(element('button',text),{{onclick:handler}});
     window.Telegram={{WebApp:{{isVersionAtLeast:()=>true,showScanQrPopup:(_,cb)=>window.scan=cb}}}};
     async function api(path) {{
       calls.push(['GET',path]);
@@ -162,7 +207,7 @@ with sync_playwright() as pw:
       throw Error('unexpected route '+path);
     }}
     async function mutate(path,body) {{
-      calls.push(['POST',path,body]);pay.status='authorized';return true;
+      calls.push(['POST',path,body]);pay.status='authorized';pay.hold_expires_at=Math.floor(Date.now()/1000)+(pay.authorization_hold_seconds||600);return true;
     }}
     async function refresh(){{}}
     """)
@@ -218,6 +263,70 @@ with sync_playwright() as pw:
     assert p.evaluate("calls.find(x=>x[0]==='POST').slice(1)") == [
         '/network/payments/' + pid + '/authorize', {'card_id': card, 'amount_minor': '2500'}
     ]
+    assert p.locator('#checkout-review-hold').is_hidden()
+    assert p.locator('#payment-feedback-note').inner_text() == 'Продавец ещё должен списать резерв.'
+
+    for index, suffix in enumerate(['authorize-card', 'authorize-fast-pay', 'authorize']):
+        p.evaluate("""([typed,fast])=>{
+          fastPayLaunch=fast;
+          Object.assign(pay,{status:'pending',verification_only:true,authorization_hold_seconds:180,hold_expires_at:null});
+          calls.length=0;confirmationPrompts.length=0;
+          return lookupCheckout(pay.id,{byNumber:typed});
+        }""", [index == 0, index == 1])
+        p.locator('#payment-review').wait_for()
+        assert '3 мин' in p.locator('#checkout-review-hold-note').inner_text()
+        assert 'Продавец не может списать средства' in p.locator('#checkout-review-hold-note').inner_text()
+        assert p.locator('#checkout-screen-title').inner_text() == 'Проверка карты'
+        assert p.locator('#authorize-button').inner_text() == 'Подтвердить проверку карты'
+        assert p.locator('#checkout-review-note').inner_text() == 'Комиссия 0 VLR.'
+        if index == 0:
+            layout(p)
+            p.screenshot(path=str(out / 'velora-bank-verification-review-mobile.png'), full_page=True)
+            p.locator('#payment-number').fill(pan)
+            p.locator('#payment-cvv').fill('073')
+        p.evaluate('userConfirmed=false')
+        p.locator('#authorize-button').click()
+        confirm = p.evaluate('confirmationPrompts.at(-1)')
+        assert '25,00 VLR' in confirm and '3 мин' in confirm and 'Продавец не может списать' in confirm
+        assert not p.evaluate("calls.some(x=>x[0]==='POST')")
+        p.evaluate('userConfirmed=true')
+        p.locator('#authorize-button').click()
+        p.locator('#payment-feedback').wait_for()
+        assert p.evaluate("calls.filter(x=>x[0]==='POST').map(x=>x[1])") == ['/network/payments/' + pid + '/' + suffix]
+        assert p.locator('#payment-feedback-title').inner_text() == 'Карта подтверждена · средства в резерве'
+        assert 'Резерв до Сегодня в 16:00' in p.locator('#payment-feedback-note').inner_text()
+    p.screenshot(path=str(out / 'velora-bank-verification-held-mobile.png'), full_page=True)
+    p.evaluate("pay.status='cancelled';showPaymentFeedback(pay)")
+    assert p.locator('#payment-feedback-title').inner_text() == 'Резерв снят'
+    assert 'Оплаты не было' in p.locator('#payment-feedback-note').inner_text()
+    p.evaluate("pay.hold_expires_at=null;showPaymentFeedback(pay)")
+    assert p.locator('#payment-feedback-title').inner_text() == 'Проверка отменена'
+    assert 'Проверка карты не завершена' in p.locator('#payment-feedback-note').inner_text()
+    p.evaluate("""() => {
+      Object.assign(pay,{status:'pending',verification_only:false,authorization_hold_seconds:285,hold_expires_at:null});
+      return lookupCheckout(pay.id);
+    }""")
+    p.locator('#payment-review').wait_for()
+    assert p.locator('#authorize-button').inner_text() == 'Подтвердить резервирование'
+    assert '4 мин 45 с' in p.locator('#checkout-review-hold-note').inner_text()
+    p.evaluate("userConfirmed=false;confirmationPrompts.length=0;calls.length=0")
+    p.locator('#authorize-button').click()
+    assert 'Продавец может списать средства' in p.evaluate('confirmationPrompts.at(-1)')
+    assert not p.evaluate("calls.some(x=>x[0]==='POST')")
+    p.evaluate("""() => {
+      const fixture=element('div');
+      fixture.id='capture-controls';document.body.append(fixture);
+      globalThis.paintCapture=(extra)=>renderPayments('capture-controls',[{...pay,status:'authorized',...extra}],true);
+    }""")
+    capture = p.locator('#capture-controls').get_by_role('button', name='Списать', exact=True)
+    p.evaluate("paintCapture({verification_only:true,hold_expires_at:Math.floor(Date.now()/1000)+100})")
+    assert capture.count() == 0
+    p.evaluate("paintCapture({hold_expires_at:Math.floor(Date.now()/1000)-10})")
+    assert capture.count() == 0
+    p.evaluate("paintCapture({hold_expires_at:Math.floor(Date.now()/1000)+100})")
+    assert capture.count() == 1
+    p.evaluate("paintCapture({authorization_hold_seconds:null,hold_expires_at:Math.floor(Date.now()/1000)-1})")
+    assert capture.count() == 1
     assert not errors, errors
     browser.close()
-print('PASS: mobile hosted checkout, QR UI, untrusted QR rejection, explicit confirm, typed, standard saved and Fast Pay card paths')
+print('PASS: mobile hosted checkout, QR UI, untrusted QR rejection, explicit confirm, typed, saved and Fast Pay, timed reserve and verification disclosures')

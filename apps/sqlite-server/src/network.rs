@@ -8,7 +8,7 @@ pub(crate) struct Merchant { company_id:Uuid,tariff_version:i64 }
 pub(crate) struct Terminal { merchant_id:Uuid,tariff_version:i64,name:String }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct Intent { terminal_id:Uuid,amount_minor:String,description:String }
+pub(crate) struct Intent { terminal_id:Uuid,amount_minor:String,description:String,authorization_hold_seconds:Option<i64>,#[serde(default)] verification_only:bool }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Authorization { card_id:Uuid,amount_minor:String }
@@ -27,7 +27,7 @@ pub(crate) async fn terminal(State(app):State<App>,h:HeaderMap,Json(b):Json<Term
 limit(&app,&h,"network",30).await?; Ok(Json(core::network::register_terminal(&app.db,&session_hash(&h)?,idem(&h)?,b.merchant_id,b.tariff_version,&b.name).await?))
 }
 pub(crate) async fn create(State(app):State<App>,h:HeaderMap,Json(b):Json<Intent>)->Api<Json<Value>> {
-limit(&app,&h,"payment",60).await?; Ok(Json(core::network::create(&app.db,&session_hash(&h)?,idem(&h)?,b.terminal_id,amount(&b.amount_minor)?,&b.description).await?))
+limit(&app,&h,"payment",60).await?; Ok(Json(core::network::create(&app.db,&session_hash(&h)?,idem(&h)?,b.terminal_id,amount(&b.amount_minor)?,&b.description,core::network::HoldOptions{seconds:b.authorization_hold_seconds,verification_only:b.verification_only}).await?))
 }
 pub(crate) async fn list(State(app):State<App>,h:HeaderMap)->Api<Json<Value>> {
 let mut result=core::network::list(&app.db,&session_hash(&h)?).await?;

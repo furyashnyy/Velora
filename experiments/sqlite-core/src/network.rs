@@ -31,20 +31,34 @@ pub async fn register_terminal(pool:&SqlitePool,t:&[u8],key:Uuid,merchant:Uuid,v
 pub(crate) async fn terminal_owner(tx:&mut Transaction<'_,Sqlite>,terminal:&str,u:&str)->Result<()> {
  let n:i64=sqlx::query_scalar("SELECT count(*) FROM payment_terminals t JOIN merchants m ON m.id=t.merchant_id JOIN companies c ON c.id=m.company_id WHERE t.id=? AND c.founder=?").bind(terminal).bind(u).fetch_one(&mut **tx).await?;if n!=1{return Err(Error::NotFound);}Ok(())
 }
-pub(crate) async fn create_in_tx(tx:&mut Transaction<'_,Sqlite>,u:&str,key:Uuid,terminal:&str,n:i64,description:&str)->Result<Value>{
- let description=description.trim();if !(1..=1_000_000_000_000).contains(&n)||!(1..=120).contains(&description.chars().count())||description.chars().any(char::is_control){return Err(Error::Invalid);}
- terminal_owner(tx,terminal,u).await?;let k=key.to_string();let prior:Option<(String,i64,String,String)>=sqlx::query_as("SELECT id,amount,description,status FROM payment_intents WHERE terminal_id=? AND idem=?").bind(terminal).bind(&k).fetch_optional(&mut **tx).await?;
- if let Some((pid,amount,desc,status))=prior{if amount!=n||desc!=description{return Err(Error::IdempotencyConflict);}return Ok(result(&pid,&status,true));}
- acquiring(tx).await?;let pid=id();sqlx::query("INSERT INTO payment_intents(id,terminal_id,idem,amount,description) VALUES(?,?,?,?,?)").bind(&pid).bind(terminal).bind(k).bind(n).bind(description).execute(&mut **tx).await?;Ok(result(&pid,"pending",false))
+#[derive(Clone, Copy, Default)]
+pub struct HoldOptions {
+ pub seconds: Option<i64>,
+ pub verification_only: bool,
 }
-pub async fn create(pool:&SqlitePool,t:&[u8],key:Uuid,terminal:Uuid,n:i64,description:&str)->Result<Value>{let mut tx=writer(pool).await?;let u=actor(&mut tx,t).await?;let v=create_in_tx(&mut tx,&u,key,&terminal.to_string(),n,description).await?;tx.commit().await?;Ok(v)}
+fn created(pid:&str,status:&str,replayed:bool,hold:HoldOptions,hold_expires_at:Option<i64>)->Value {
+ let mut v=result(pid,status,replayed);
+ v["authorization_hold_seconds"]=json!(hold.seconds);
+ v["verification_only"]=json!(hold.verification_only);
+ v["hold_expires_at"]=json!(hold_expires_at);
+ v
+}
+pub(crate) async fn create_in_tx(tx:&mut Transaction<'_,Sqlite>,u:&str,key:Uuid,terminal:&str,n:i64,description:&str,hold:HoldOptions)->Result<Value>{
+ let description=description.trim();if !(1..=1_000_000_000_000).contains(&n)||!(1..=120).contains(&description.chars().count())||description.chars().any(char::is_control){return Err(Error::Invalid);}
+ if hold.seconds.is_some_and(|s| !(60..=3600).contains(&s))||(hold.verification_only&&hold.seconds.is_none()){return Err(Error::Invalid);}
+ terminal_owner(tx,terminal,u).await?;let k=key.to_string();
+ let prior:Option<(String,i64,String,String,Option<i64>,bool,Option<i64>)>=sqlx::query_as("SELECT id,amount,description,status,authorization_hold_seconds,verification_only,CASE WHEN buyer IS NOT NULL THEN COALESCE(hold_expires_at,expires_at) END FROM payment_intents WHERE terminal_id=? AND idem=?").bind(terminal).bind(&k).fetch_optional(&mut **tx).await?;
+ if let Some((pid,amount,desc,status,seconds,verification_only,expires))=prior{if amount!=n||desc!=description||seconds!=hold.seconds||verification_only!=hold.verification_only{return Err(Error::IdempotencyConflict);}return Ok(created(&pid,&status,true,hold,expires));}
+ acquiring(tx).await?;let pid=id();sqlx::query("INSERT INTO payment_intents(id,terminal_id,idem,amount,description,authorization_hold_seconds,verification_only) VALUES(?,?,?,?,?,?,?)").bind(&pid).bind(terminal).bind(k).bind(n).bind(description).bind(hold.seconds).bind(hold.verification_only).execute(&mut **tx).await?;Ok(created(&pid,"pending",false,hold,None))
+}
+pub async fn create(pool:&SqlitePool,t:&[u8],key:Uuid,terminal:Uuid,n:i64,description:&str,hold:HoldOptions)->Result<Value>{let mut tx=writer(pool).await?;let u=actor(&mut tx,t).await?;let v=create_in_tx(&mut tx,&u,key,&terminal.to_string(),n,description,hold).await?;tx.commit().await?;Ok(v)}
 #[derive(sqlx::FromRow)]
-struct Payment {status:String,amount:i64,expired:i64,buyer:Option<String>,card_id:Option<String>,merchant_owner:String,merchant_account:String}
+struct Payment {status:String,amount:i64,expired:i64,verification_only:bool,buyer:Option<String>,card_id:Option<String>,merchant_owner:String,merchant_account:String}
 pub(crate) async fn step_in_tx(tx:&mut Transaction<'_,Sqlite>,u:Option<&str>,pid:&str,action:&str,card:Option<Uuid>,expected:Option<i64>)->Result<Value>{
  step_with_method(tx,u,pid,action,card,expected,payment_fees::Method::Card).await
 }
 async fn step_with_method(tx:&mut Transaction<'_,Sqlite>,u:Option<&str>,pid:&str,action:&str,card:Option<Uuid>,expected:Option<i64>,method:payment_fees::Method)->Result<Value>{
- let p:Payment=sqlx::query_as("SELECT status,amount,expires_at<=unixepoch() AS expired,buyer,card_id,merchant_owner,merchant_account FROM payment_context WHERE id=?").bind(pid).fetch_optional(&mut **tx).await?.ok_or(Error::NotFound)?;
+ let p:Payment=sqlx::query_as("SELECT status,amount,COALESCE(hold_expires_at,expires_at)<=unixepoch() AS expired,verification_only,buyer,card_id,merchant_owner,merchant_account FROM payment_context WHERE id=?").bind(pid).fetch_optional(&mut **tx).await?.ok_or(Error::NotFound)?;
  let c=card.map(|v|v.to_string());let mut fee_snapshot=None;let next=match action{"authorize"=>"authorized","capture"=>"captured","refund"=>"refunded","cancel"=>"cancelled","expire"=>"expired",_=>return Err(Error::Invalid)};
  if action=="authorize"{
   let u=u.ok_or(Error::Unauthorized)?;let c=c.as_deref().ok_or(Error::Invalid)?;
@@ -57,7 +71,7 @@ async fn step_with_method(tx:&mut Transaction<'_,Sqlite>,u:Option<&str>,pid:&str
  }else{
   if c.is_some()||expected.is_some(){return Err(Error::Invalid);}match action{"expire"=>{if u.is_some()||p.expired==0||!matches!(p.status.as_str(),"pending"|"authorized"){return Err(Error::Final);}},"cancel"=>{if u.is_none()||(u!=Some(p.merchant_owner.as_str())&&u!=p.buyer.as_deref()){return Err(Error::NotFound);}},_=>{if u!=Some(p.merchant_owner.as_str()){return Err(Error::NotFound);}}}
   let prior:i64=sqlx::query_scalar("SELECT count(*) FROM payment_actions WHERE payment_id=? AND action=?").bind(pid).bind(next).fetch_one(&mut **tx).await?;if prior!=0{return Ok(result(pid,&p.status,true));}
-  if (action=="capture"&&(p.status!="authorized"||p.expired!=0))||(action=="refund"&&p.status!="captured")||(action=="cancel"&&!matches!(p.status.as_str(),"pending"|"authorized")){return Err(Error::Final);}
+  if (action=="capture"&&(p.status!="authorized"||p.expired!=0||p.verification_only))||(action=="refund"&&p.status!="captured")||(action=="cancel"&&!matches!(p.status.as_str(),"pending"|"authorized")){return Err(Error::Final);}
   if action=="refund" {
     let fee:i64=sqlx::query_scalar("SELECT COALESCE((SELECT fee_minor FROM payment_actions WHERE payment_id=? AND action='authorized'),0)").bind(pid).fetch_one(&mut **tx).await?;
     if balance(tx,&p.merchant_account).await?<p.amount-fee{return Err(Error::InsufficientFunds);}
@@ -80,7 +94,7 @@ pub async fn authorize_fast_pay(pool:&SqlitePool,token:&[u8],pid:Uuid,card:Uuid,
     Ok(v)
 }
 pub async fn expire(pool:&SqlitePool)->Result<usize>{let mut tx=writer(pool).await?;let r=expire_tx(&mut tx).await?;tx.commit().await?;Ok(r)}
-pub(crate) async fn expire_tx(tx:&mut Transaction<'_,Sqlite>)->Result<usize>{let ids:Vec<String>=sqlx::query_scalar("SELECT id FROM payment_intents WHERE status IN ('pending','authorized') AND expires_at<=unixepoch() ORDER BY expires_at,id LIMIT 100").fetch_all(&mut **tx).await?;for p in &ids{step_in_tx(tx,None,p,"expire",None,None).await?;}Ok(ids.len())}
+pub(crate) async fn expire_tx(tx:&mut Transaction<'_,Sqlite>)->Result<usize>{let ids:Vec<String>=sqlx::query_scalar("SELECT id FROM payment_intents WHERE status IN ('pending','authorized') AND COALESCE(hold_expires_at,expires_at)<=unixepoch() ORDER BY COALESCE(hold_expires_at,expires_at),id LIMIT 100").fetch_all(&mut **tx).await?;for p in &ids{step_in_tx(tx,None,p,"expire",None,None).await?;}Ok(ids.len())}
 pub async fn list(pool:&SqlitePool,t:&[u8])->Result<Value>{let mut tx=pool.begin().await?;let u=actor(&mut tx,t).await?;let v=value(&mut tx,include_str!("../queries/payment_list.sql"),&u).await?;tx.commit().await?;Ok(v)}
 pub async fn detail(pool:&SqlitePool,t:&[u8],pid:Uuid)->Result<Value>{let mut tx=pool.begin().await?;let u=actor(&mut tx,t).await?;let raw:Option<String>=sqlx::query_scalar(include_str!("../queries/payment_detail.sql")).bind(u).bind(pid.to_string()).fetch_optional(&mut *tx).await?;tx.commit().await?;serde_json::from_str(&raw.ok_or(Error::NotFound)?).map_err(|_|Error::Invalid)}
 

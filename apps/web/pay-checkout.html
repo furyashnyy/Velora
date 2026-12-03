@@ -9,13 +9,17 @@
 <main class="pay-shell">
   <div class="checkout">
   <section class="summary" aria-labelledby="merchant">
-    <p class="eyebrow">Счёт к оплате</p>
+    <p class="eyebrow" id="checkout-kind">Счёт к оплате</p>
     <h1 id="merchant">Загружаем счёт</h1>
     <p id="description" class="description"></p>
     <div class="total-line">
       <p id="amount" class="amount" hidden></p>
       <p id="state" class="state" role="status">Проверяем ссылку…</p>
       <p id="expires" class="metadata" hidden></p>
+      <aside class="hold-disclosure" id="checkout-hold" aria-labelledby="checkout-hold-title" hidden>
+        <strong id="checkout-hold-title"></strong>
+        <p id="checkout-hold-note"></p>
+      </aside>
       <p id="checkout-help" class="metadata" role="status" hidden></p>
     </div>
     <button class="refresh" type="button" id="refresh" hidden>Обновить статус</button>

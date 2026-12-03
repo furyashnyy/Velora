@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
 from smoke import BASE, make, ok, req
-from sqlite_fixture import connect
+from sqlite_fixture import connect, schedule_payments, wait_for
 
 
 def key():
@@ -133,7 +133,63 @@ def main():
     expired_auth = '/network/payments/' + expired + '/authorize-card'
     assert req(expired_auth, body, buyer)[0] == 409
     assert int(ok('/me', token=buyer)['accounts'][0]['balance_minor']) == start - 2500
-    print('PASS: hosted checkout, public status, configured QR, ownership, simulated CVV/masking, no reserve on rejection, amount, lifecycle, atomic payment replay')
+    # These use the existing typed-card and saved-card paths, not a bypass.
+    settings = {'authorization_hold_seconds': 60, 'verification_only': True}
+    test_invoice = {**invoice, **settings, 'amount_minor': '175', 'description': 'Temporary verification'}
+    for invalid in ({**test_invoice, 'authorization_hold_seconds': 59},
+                    {**test_invoice, 'authorization_hold_seconds': 3601},
+                    {**test_invoice, 'authorization_hold_seconds': None}):
+        assert req('/network/payments', invalid, owner, key())[0] == 400
+    invoice_key = key()
+    created = ok('/network/payments', test_invoice, owner, invoice_key)
+    vid = created['id']
+    vdetail = '/network/payments/' + vid
+    vpublic = '/pay/checkout/' + vid
+    assert created['verification_only'] is True and created['authorization_hold_seconds'] == 60 and created['hold_expires_at'] is None
+    assert req('/network/payments', {**test_invoice, 'authorization_hold_seconds': 61}, owner, invoice_key)[0] == 409
+    assert req('/network/payments', {**test_invoice, 'verification_only': False}, owner, invoice_key)[0] == 409
+    assert ok('/network/payments', test_invoice, owner, invoice_key)['replayed'] is True
+    assert ok(vpublic)['hold_expires_at'] is None and ok(vpublic)['verification_only'] is True
+    assert ok(vdetail, token=buyer)['verification_only'] is True
+    assert ok(vdetail + '/authorize-card', {**body, 'amount_minor': '175'}, buyer)['status'] == 'authorized'
+    armed = ok(vpublic)
+    with connect() as db:
+        changed, original = db.execute('SELECT changed_at,expires_at FROM payment_intents WHERE id=?', (vid,)).fetchone()
+    assert armed['hold_expires_at'] == changed + 60 < original
+    assert ok(vdetail, token=owner)['hold_expires_at'] == armed['hold_expires_at']
+    listed = ok('/network/merchant-payments', token=owner)['items']
+    assert next(item for item in listed if item['id'] == vid)['verification_only'] is True
+    assert req(vdetail + '/capture', token=owner, method='POST')[0] == 409
+    assert int(ok('/me', token=buyer)['accounts'][0]['balance_minor']) == start - 2500 - 175
+    device = ok('/network/terminals/' + tid + '/credential', {}, owner)['device_key']
+    assert ok('/device/payments/' + vid, token=device)['verification_only'] is True
+    assert req('/device/payments/' + vid + '/capture', token=device, method='POST')[0] == 409
+    active = ok('/device/payments', {'amount_minor': '200', 'description': 'Fresh hold', 'authorization_hold_seconds': 3600}, device, key())
+    new_id = active['id']
+    active_path = '/network/payments/' + new_id
+    ok(active_path + '/authorize', {'card_id': card, 'amount_minor': '200'}, buyer)
+    assert ok('/device/payments/' + new_id, token=device)['hold_expires_at'] > armed['hold_expires_at']
+    # Advance only the disposable record's deadline, with both guards restored
+    # inside the same writer transaction (production paths never modify it).
+    with connect(write=True) as db:
+        db.execute("UPDATE maintenance_schedules SET next_run_at=unixepoch()+3600")
+        triggers = ('payment_update_guard', 'payment_state_monotonic')
+        guards = [db.execute("SELECT sql FROM sqlite_schema WHERE name=?", (name,)).fetchone()[0] for name in triggers]
+        for name in triggers:
+            db.execute('DROP TRIGGER ' + name)
+        db.execute('UPDATE payment_intents SET hold_expires_at=unixepoch()-1 WHERE id=?', (vid,))
+        for sql in guards:
+            db.execute(sql)
+    assert ok(vpublic)['status'] == 'authorized'
+    schedule_payments()
+    wait_for(lambda: ok(vpublic)['status'] == 'expired')
+    assert ok('/pay/checkout/' + new_id)['status'] == 'authorized'
+    assert int(ok('/me', token=buyer)['accounts'][0]['balance_minor']) == start - 2500 - 200
+    assert ok(active_path + '/cancel', token=owner, method='POST')['status'] == 'cancelled'
+    assert int(ok('/me', token=buyer)['accounts'][0]['balance_minor']) == start - 2500
+    with connect() as db:
+        assert db.execute("SELECT count(*) FROM journal WHERE correlation=? AND event_type='payment_release'", (vid,)).fetchone()[0] == 1
+    print('PASS: hosted checkout, public status, configured QR, ownership, simulated CVV/masking, no reserve on rejection, amount, lifecycle, atomic payment replay, temporary verification and expiry release')
 
 
 if __name__ == '__main__':

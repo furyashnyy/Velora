@@ -250,3 +250,8 @@ button:disabled { opacity: .65; cursor: wait; }
 .summary .refresh:hover {background:#e3ebfc;}
 .summary .state[data-status=captured] {color:#196443;}
 .summary .state[data-status=authorized] {color:#255698;}
+
+
+.hold-disclosure{display:grid;gap:4px;margin-top:12px;padding:12px 14px;border:1px solid var(--rule);border-radius:12px;font-size:13px;line-height:1.45}
+.hold-disclosure[hidden]{display:none}
+.hold-disclosure p{margin:0}
