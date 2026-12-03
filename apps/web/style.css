@@ -526,6 +526,16 @@ a{color:var(--blue)}
   -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
   border-bottom:1px solid var(--line);
 }
+/* Only the signed-in desktop surface expands; the controls keep the original gutters.
+   /mini/bank uses the same markup and styles as /bank. */
+body.bank > .top{padding-left:0;padding-right:0}
+.bank-top-inner{
+  display:flex;align-items:center;gap:inherit;
+  width:min(calc(100% - 56px),1224px);min-width:0;margin:0 auto;
+}
+@media(min-width:701px){
+  body.bank:has(#dashboard:not([hidden])) > .top{max-width:none}
+}
 .brand{font-size:20px;font-weight:750;letter-spacing:-.045em;gap:8px}
 .brand .icon{width:22px;height:22px;color:var(--blue)}
 .sim-label{
@@ -1256,7 +1266,8 @@ body.mini-bank>#mfa-recovery-screen:not([hidden]){display:grid;max-width:440px;m
   body.bank .workspace,
   body.bank .workspace>section[data-panel]{width:100%;min-width:0;max-width:100%}
   body.bank #dashboard{padding-inline:max(14px,env(safe-area-inset-left)) max(14px,env(safe-area-inset-right));padding-bottom:calc(108px + env(safe-area-inset-bottom))}
-  body.bank .top{width:100%;min-width:0;gap:8px;padding-inline:max(14px,env(safe-area-inset-left)) max(14px,env(safe-area-inset-right))}
+  body.bank .top{width:100%;min-width:0;gap:8px}
+  body.bank .bank-top-inner{width:100%;padding-inline:max(14px,env(safe-area-inset-left)) max(14px,env(safe-area-inset-right))}
   body.bank .top .brand{margin-right:auto;min-width:0}
   body.bank .top .icon-btn{flex:0 0 44px;width:44px;height:44px}
   body.bank .subnav{width:auto;min-width:0;max-width:calc(100% + 28px);overscroll-behavior-x:contain;mask-image:none;-webkit-mask-image:none}
