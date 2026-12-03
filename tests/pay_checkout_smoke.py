@@ -189,7 +189,54 @@ def main():
     assert int(ok('/me', token=buyer)['accounts'][0]['balance_minor']) == start - 2500
     with connect() as db:
         assert db.execute("SELECT count(*) FROM journal WHERE correlation=? AND event_type='payment_release'", (vid,)).fetchone()[0] == 1
-    print('PASS: hosted checkout, public status, configured QR, ownership, simulated CVV/masking, no reserve on rejection, amount, lifecycle, atomic payment replay, temporary verification and expiry release')
+    # New card authorization: immutable ceiling, single lower settlement, exact refund.
+    with connect(write=True) as db:
+        db.execute("INSERT INTO pay_webhook_targets(terminal_id,version) VALUES(?,?) ON CONFLICT(terminal_id) DO UPDATE SET version=excluded.version", (tid, 'local_fixture'))
+    preauth_invoice = {'amount_minor':'1000','description':'Card preauthorization','card_authorization':True}
+    created = ok('/device/payments', preauth_invoice, device, key())
+    hold_id = created['id']
+    hold = '/network/payments/' + hold_id
+    dp = '/device/payments/' + hold_id
+    pub = '/pay/checkout/' + hold_id
+    assert created['card_authorization'] is True and created['captured_amount_minor'] is None
+    assert req('/device/payments', {**preauth_invoice, 'authorization_hold_seconds':60}, device, key())[0] == 400
+    assert ok(pub)['amount_minor'] == '1000' and ok(pub)['card_authorization'] is True
+    assert ok(hold + '/authorize-card', {**body, 'amount_minor':'1000'}, buyer)['status'] == 'authorized'
+    prepared = ok(pub)
+    with connect() as db:
+        assert prepared['hold_expires_at'] == db.execute('SELECT changed_at+900 FROM payment_intents WHERE id=?',(hold_id,)).fetchone()[0]
+    assert int(ok('/me', token=buyer)['accounts'][0]['balance_minor']) == start - 2500 - 1000
+    assert req(dp + '/capture', {'amount_minor':'1001'}, device)[0] == 400
+    assert req(hold + '/capture', {'amount_minor':'500'}, buyer)[0] == 404
+    assert req(dp + '/capture', {'amount_minor':'0'}, device)[0] == 400
+    with ThreadPoolExecutor(2) as workers:
+        captures = list(workers.map(lambda _: ok(dp + '/capture', {'amount_minor':'425'}, device), range(2)))
+    assert sorted(x['replayed'] for x in captures) == [False, True]
+    assert all(x['captured_amount_minor'] == '425' for x in captures)
+    assert req(dp + '/capture', {'amount_minor':'426'}, device)[0] == 409
+    assert ok(dp + '/capture', token=device, method='POST')['captured_amount_minor'] == '425'
+    assert req(hold + '/cancel', token=owner, method='POST')[0] == 409
+    assert int(ok('/me', token=buyer)['accounts'][0]['balance_minor']) == start - 2500 - 425
+    for route, token in ((pub,None), (hold,buyer), (dp,device)):
+        detail = ok(route, token=token)
+        assert detail['captured_amount_minor'] == '425' and detail['amount_minor'] == '1000'
+    md = ok('/network/merchant-payments?summary=true&search=' + hold_id, token=owner)
+    detail = next(x for x in md['items'] if x['id'] == hold_id)
+    assert detail['captured_amount_minor'] == '425' and detail['merchant_net_minor'] == '416' and detail['fee_minor'] == '9'
+    assert int(md['summary']['captured_minor']) == 2925
+    with connect() as db:
+        entries = db.execute("SELECT event_type FROM journal WHERE correlation=?",(hold_id,)).fetchall()
+        assert sorted(x[0] for x in entries) == ['payment_capture','payment_fee','payment_hold','payment_release']
+        leg = db.execute("SELECT json_extract(s.pairs,'$[2].amount') FROM settlement_batches s JOIN payment_actions a ON a.id=s.id WHERE a.payment_id=? AND a.action='captured'",(hold_id,)).fetchone()
+        assert leg == (575,)
+    assert ok(hold + '/refund', token=owner, method='POST')['captured_amount_minor'] == '425'
+    assert ok(hold + '/refund', token=owner, method='POST')['replayed'] is True
+    assert int(ok('/me', token=buyer)['accounts'][0]['balance_minor']) == start - 2500
+    with connect() as db:
+        for action in ('captured','refunded'):
+            payload = db.execute("SELECT e.payload FROM pay_webhook_events e JOIN payment_actions a ON a.id=e.id WHERE a.payment_id=? AND a.action=?",(hold_id,action)).fetchone()[0]
+            assert json.loads(payload)['data'] == {'id':hold_id,'terminal_id':tid,'amount_minor':'425','currency':'SIM:VLR','status':action,'card_authorization':True,'authorized_ceiling_minor':'1000'}
+    print('PASS: hosted checkout, public status, configured QR, ownership, simulated CVV/masking, no reserve on rejection, amount, lifecycle, atomic payment replay, temporary verification, expiry release and one-time partial capture/refund')
 
 
 if __name__ == '__main__':

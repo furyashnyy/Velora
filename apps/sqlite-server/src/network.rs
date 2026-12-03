@@ -8,7 +8,7 @@ pub(crate) struct Merchant { company_id:Uuid,tariff_version:i64 }
 pub(crate) struct Terminal { merchant_id:Uuid,tariff_version:i64,name:String }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct Intent { terminal_id:Uuid,amount_minor:String,description:String,authorization_hold_seconds:Option<i64>,#[serde(default)] verification_only:bool }
+pub(crate) struct Intent { terminal_id:Uuid,amount_minor:String,description:String,authorization_hold_seconds:Option<i64>,#[serde(default)] verification_only:bool,#[serde(default)] card_authorization:bool }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Authorization { card_id:Uuid,amount_minor:String }
@@ -27,7 +27,7 @@ pub(crate) async fn terminal(State(app):State<App>,h:HeaderMap,Json(b):Json<Term
 limit(&app,&h,"network",30).await?; Ok(Json(core::network::register_terminal(&app.db,&session_hash(&h)?,idem(&h)?,b.merchant_id,b.tariff_version,&b.name).await?))
 }
 pub(crate) async fn create(State(app):State<App>,h:HeaderMap,Json(b):Json<Intent>)->Api<Json<Value>> {
-limit(&app,&h,"payment",60).await?; Ok(Json(core::network::create(&app.db,&session_hash(&h)?,idem(&h)?,b.terminal_id,amount(&b.amount_minor)?,&b.description,core::network::HoldOptions{seconds:b.authorization_hold_seconds,verification_only:b.verification_only}).await?))
+limit(&app,&h,"payment",60).await?; Ok(Json(core::network::create(&app.db,&session_hash(&h)?,idem(&h)?,b.terminal_id,amount(&b.amount_minor)?,&b.description,core::network::HoldOptions{seconds:b.authorization_hold_seconds,verification_only:b.verification_only,card_authorization:b.card_authorization}).await?))
 }
 pub(crate) async fn list(State(app):State<App>,h:HeaderMap)->Api<Json<Value>> {
 let mut result=core::network::list(&app.db,&session_hash(&h)?).await?;
@@ -50,8 +50,23 @@ Ok(Json(result))
 pub(crate) async fn authorize(State(app):State<App>,Path(id):Path<Uuid>,h:HeaderMap,Json(b):Json<Authorization>)->Api<Json<Value>> {
 limit(&app,&h,"payment",60).await?; Ok(Json(core::network::step(&app.db,&session_hash(&h)?,id,"authorize",Some(b.card_id),Some(amount(&b.amount_minor)?)).await?))
 }
-pub(crate) async fn transition(State(app):State<App>,Path((id,action)):Path<(Uuid,String)>,h:HeaderMap)->Api<Json<Value>> {
-if !matches!(action.as_str(),"capture"|"cancel"|"refund"){return Err(bad("invalid_action"));} limit(&app,&h,"payment",60).await?; Ok(Json(core::network::step(&app.db,&session_hash(&h)?,id,&action,None,None).await?))
+pub(crate) async fn transition(State(app):State<App>,Path((id,action)):Path<(Uuid,String)>,h:HeaderMap,body:axum::body::Bytes)->Api<Json<Value>> {
+if !matches!(action.as_str(),"capture"|"cancel"|"refund"){return Err(bad("invalid_action"));} limit(&app,&h,"payment",60).await?; let final_amount=capture_amount(&h,&action,&body)?;Ok(Json(core::network::step(&app.db,&session_hash(&h)?,id,&action,None,final_amount).await?))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Capture { amount_minor:Option<String> }
+
+pub(crate) fn capture_amount(headers:&HeaderMap,action:&str,body:&[u8])->Api<Option<i64>> {
+    // All historical bodyless requests remain valid, including clients which
+    // unconditionally supply an application/json header.
+    if action!="capture"||body.is_empty(){return Ok(None);}
+    if !headers.get(header::CONTENT_TYPE).and_then(|v|v.to_str().ok()).and_then(|v|v.split(';').next()).is_some_and(|v|v.trim().eq_ignore_ascii_case("application/json")) {
+        return Err(bad("invalid_capture_body"));
+    }
+    let b:Capture=serde_json::from_slice(body).map_err(|_|bad("invalid_capture_body"))?;
+    b.amount_minor.as_deref().map(amount).transpose()
 }
 
 #[derive(Deserialize)]

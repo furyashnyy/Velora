@@ -209,3 +209,9 @@ textarea{resize:vertical}
  #payment-card .pos-actions button{min-width:0;max-width:100%;padding-inline:9px}
 }
 @media print{.pos-card-scene{display:none!important}}
+
+
+.pos-invoice-mode{display:flex;flex-wrap:wrap;gap:8px}
+.pos-invoice-mode button[aria-pressed=true]{background:var(--primary);color:var(--on-primary)}
+.pos-capture-amount{display:grid;gap:5px;margin:12px 0}
+.pos-capture-amount .muted{margin:0}

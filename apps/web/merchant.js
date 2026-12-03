@@ -17,12 +17,19 @@ const statuses = {
 };
 const holdPresets = [[60,'1 минута'],[300,'5 минут'],[900,'15 минут'],[1800,'30 минут'],[3600,'1 час']];
 const invoiceModes = [
-  ['standard','Обычный платёж'],
-  ['hold','Резерв со сроком'],
-  ['verify','Проверка карты без списания'],
+  ['standard','Обычный счёт'],
+  ['authorize','Авторизация карты'],
 ];
-const invoiceModeLabel = p => p.verification_only === true ? invoiceModes[2][1]
-  : Number.isSafeInteger(p.authorization_hold_seconds) && p.authorization_hold_seconds > 0 ? invoiceModes[1][1] : '';
+const minorString = value => typeof value === 'string' && /^\d{1,13}$/.test(value);
+const amountInputText = minor => {
+  const value = BigInt(minor);
+  return String(value / 100n) + ',' + String(value % 100n).padStart(2, '0');
+};
+const shownPaymentAmount = p => minorString(p.captured_amount_minor) && ['captured','refunded'].includes(p.status)
+  ? p.captured_amount_minor : p.amount_minor;
+const invoiceModeLabel = p => p.card_authorization === true ? invoiceModes[1][1]
+  : p.verification_only === true ? 'Проверка карты без списания'
+  : Number.isSafeInteger(p.authorization_hold_seconds) && p.authorization_hold_seconds > 0 ? 'Резерв со сроком' : '';
 const holdDeadline = p => Number.isSafeInteger(p.hold_expires_at) &&
   p.hold_expires_at > 0 && p.hold_expires_at <= 8_640_000_000_000
   ? p.hold_expires_at * 1000 : null;
@@ -131,6 +138,7 @@ const checkoutLink = payment => {
 };
 const merchantCompanies = () => state.companies.filter(company => !state.merchants.some(shop => shop.company_id === company.id));
 const terminals = () => state.merchants.flatMap(shop => shop.terminals.map(t => [t.id, shop.name + ' · ' + t.name]));
+const terminalById = id => state.merchants.flatMap(shop => shop.terminals).find(t => t.id === id);
 
 function setOptions(node, options, placeholder) {
   const prev = node.value;
@@ -155,8 +163,12 @@ function renderPayments(id, items) {
     text.append(el('strong',payment.description),el('small',payment.terminal + ' · ' + date(payment.created_at)));
     const mode = invoiceModeLabel(payment);
     const deadline = holdDeadline(payment);
-    if (mode) text.append(el('small',mode + (payment.status === 'authorized' && deadline !== null ? ' · до ' + deadlineText(deadline) : ''),'record-hold'));
-    node.append(text,statusLabel(payment.status),el('span',money(payment.amount_minor),'record-amount'));
+    if (mode) {
+      const ceiling = payment.card_authorization === true ? ' · Лимит: ' + money(payment.amount_minor) : '';
+      const until = payment.status === 'authorized' && deadline !== null ? ' · до ' + deadlineText(deadline) : '';
+      text.append(el('small',mode + ceiling + until,'record-hold'));
+    }
+    node.append(text,statusLabel(payment.status),el('span',money(shownPaymentAmount(payment)),'record-amount'));
     container.append(node);
   }
 }
@@ -180,7 +192,11 @@ function renderMerchants() {
       const row = el('div',undefined,'terminal');
       const name = el('p',terminal.name);
       name.append(el('small',terminal.id));
-      row.append(name,btn('Доступ кассы', () => credential(terminal)));
+      if (minorString(terminal.authorization_amount_minor)) name.append(el('small','Сумма авторизации: ' + money(terminal.authorization_amount_minor)));
+      const controls = el('div',undefined,'terminal-settings-actions');
+      controls.append(btn('Сумма авторизации',() => terminalAuthorization(terminal),'terminal-setting-button secondary'),
+        btn('Доступ кассы', () => credential(terminal),'terminal-setting-button secondary'));
+      row.append(name,controls);
       block.append(row);
     }
     list.append(block);
@@ -293,34 +309,35 @@ function select(options) {
   setOptions(input,options);
   return input;
 }
-function invoiceOptions() {
+function invoiceOptions(terminal,sum,sumField) {
   const block = el('div',undefined,'invoice-options');
   const mode = select(invoiceModes);
-  const preset = select(holdPresets.map(([seconds,label]) => [String(seconds),label]));
-  const durationField = field('Срок резерва',preset);
   const help = el('p',undefined,'muted');
   help.id = 'invoice-options-help';
   mode.setAttribute('aria-describedby',help.id);
-  preset.setAttribute('aria-describedby',help.id);
-  block.append(field('Режим счёта',mode),durationField,help);
-  const update = () => {
-    const standard = mode.value === 'standard';
-    const verify = mode.value === 'verify';
-    durationField.hidden = standard;
-    preset.disabled = standard;
-    preset.value = verify ? '60' : '300';
-    help.textContent = standard ? 'Ссылка действует 15 минут. Покупатель увидит описание и сумму.'
-      : verify ? 'Только виртуальная карта. Сумма временно резервируется после подтверждения. Списать её нельзя: резерв снимется по истечении срока.'
-      : 'Только виртуальная карта. Срок начнётся с подтверждения покупателем. До его окончания резерв можно списать вручную.';
-  };
-  mode.addEventListener('change',update);
-  update();
-  return {block, fields:() => {
-    if (mode.value === 'standard') return {};
-    const seconds = Number(preset.value);
-    if (!holdPresets.some(([value]) => value === seconds)) throw {code:'invalid_action'};
-    return {...(mode.value === 'verify' ? {verification_only:true} : {}),authorization_hold_seconds:seconds};
-  }};
+  let autoValue = '';
+  let edited = false;
+  function refreshDefaults() {
+    const authorize = mode.value === 'authorize';
+    const nominal = terminalById(terminal.value)?.authorization_amount_minor;
+    const label = authorize ? 'Лимит авторизации, VLR' : 'Сумма, VLR';
+    sumField.firstChild.nodeValue = label;
+    if (!edited || sum.value === autoValue) {
+      autoValue = authorize && minorString(nominal) ? amountInputText(nominal) : '';
+      sum.value = autoValue;
+      edited = false;
+    }
+    help.textContent = authorize
+      ? 'Лимит ставится в резерв на виртуальной карте. Например, из 2,00 VLR можно списать 1,50 VLR: остальные 0,50 VLR сразу освободятся.'
+      : 'Ссылка действует 15 минут. Покупатель увидит описание и сумму.';
+    sum.setCustomValidity('');
+  }
+  mode.addEventListener('change',refreshDefaults);
+  terminal.addEventListener('change',refreshDefaults);
+  sum.addEventListener('input',() => { edited = sum.value !== ''; });
+  refreshDefaults();
+  block.append(field('Вид счёта',mode),help);
+  return {block, fields:() => mode.value === 'authorize' ? {card_authorization:true} : {}};
 }
 function textInput(maximum, placeholder) {
   const input = el('input');
@@ -385,8 +402,9 @@ function openForm(kind) {
     const sum = textInput(14,'0,00');
     sum.inputMode = 'decimal';
     sum.addEventListener('input',() => sum.setCustomValidity(''));
-    const options = invoiceOptions();
-    submitForm('Новый счёт',[field('Касса',terminal),field('Назначение',description),field('Сумма, VLR',sum),options.block],
+    const sumField = field('Сумма, VLR',sum);
+    const options = invoiceOptions(terminal,sum,sumField);
+    submitForm('Новый счёт',[field('Касса',terminal),field('Назначение',description),options.block,sumField],
       'Создать ссылку',() => {
         const n = amount(sum.value);
         if (!n) { sum.setCustomValidity('Введите положительную сумму с двумя знаками после запятой.'); sum.reportValidity(); throw {code:'invalid_action'}; }
@@ -429,6 +447,10 @@ function paymentFees(detail,p){
     detail.append(el('p','Без списания и без комиссии продавца.','muted'));
     return;
   }
+  if(p.card_authorization === true && ['pending','authorized'].includes(p.status)) {
+    detail.append(el('p','Комиссия определяется при окончательном списании.','muted'));
+    return;
+  }
   if(p.status==='pending'){detail.append(el('p','Комиссия продавца определяется после выбора способа оплаты. Сумма покупателя не меняется.','muted'));return;}
   if(typeof p.fee_minor==='string'&&/^\d{1,13}$/.test(p.fee_minor)){
     const fee=['cancelled','expired'].includes(p.status)?'Комиссия не списана':
@@ -451,7 +473,7 @@ async function openPayment(paymentId) {
     const deadline = mode ? holdDeadline(p) : null;
     if ((p.status === 'pending' || !mode && p.status === 'authorized') && new Date(p.expires_at).getTime() <= Date.now()) p.status = 'expired';
     const detail = el('div',undefined,'detail');
-    detail.append(statusLabel(p.status),el('p',money(p.amount_minor),'amount'),el('h3',p.description),
+    detail.append(statusLabel(p.status),el('p',money(shownPaymentAmount(p)),'amount'),el('h3',p.description),
       el('p',p.merchant + ' · ' + p.terminal),el('p','Создан: ' + date(p.created_at),'muted'));
     if (!mode || p.status === 'pending') detail.append(el('p',(mode ? 'Ссылка действует до: ' : 'Действует до: ') + date(p.expires_at),'muted'));
     detail.append(el('code',p.id));
@@ -459,6 +481,13 @@ async function openPayment(paymentId) {
       const term = holdPresets.find(([seconds]) => seconds === p.authorization_hold_seconds)?.[1];
       const hold = el('section',undefined,'payment-hold');
       hold.append(el('strong',mode));
+      if (p.card_authorization === true) {
+        hold.append(el('p','Лимит авторизации: ' + money(p.amount_minor),'muted'));
+        if (minorString(p.captured_amount_minor) && ['captured','refunded'].includes(p.status)) {
+          const remainder = BigInt(p.amount_minor) - BigInt(p.captured_amount_minor);
+          if (remainder >= 0n) hold.append(el('p','Освобождено из резерва: ' + money(remainder),'muted'));
+        }
+      }
       if (deadline !== null) {
         const label = p.verification_only === true ? 'Снятие резерва: ' : 'Списание возможно до: ';
         const timeline = el('p',p.status === 'authorized' ? label : 'Срок резерва: ','muted');
@@ -493,8 +522,9 @@ async function openPayment(paymentId) {
       }
       for (const [action,label] of transitions[p.status] || []) {
         if (p.verification_only === true && (action === 'capture' || action === 'refund')) continue;
-        const text = action === 'cancel' && mode && p.status === 'authorized' ? 'Снять резерв' : label;
-        actions.append(btn(text,() => confirmAction(p,action,text),action==='capture'?'primary':'secondary'));
+        const partial = action === 'capture' && p.card_authorization === true;
+        const text = partial ? 'Списать' : action === 'cancel' && mode && p.status === 'authorized' ? 'Снять резерв' : label;
+        actions.append(btn(text,() => partial ? captureAuthorization(p) : confirmAction(p,action,text),action==='capture'?'primary':'secondary'));
       }
       if (p.status === 'authorized' && deadline !== null) {
         holdActionTimer = setTimeout(renderActions,Math.min(3_600_000,Math.max(1,deadline-Date.now())));
@@ -509,7 +539,7 @@ async function openPayment(paymentId) {
 }
 function confirmAction(payment, action, label) {
   const details = el('div',undefined,'detail'), controls = el('div',undefined,'dialog-actions');
-  details.append(el('p',payment.description),el('p',money(payment.amount_minor),'amount'));
+  details.append(el('p',payment.description),el('p',money(shownPaymentAmount(payment)),'amount'));
   paymentFees(details,payment);
   const button = btn('Подтвердить', async () => {
     if (dialogBusy) return;
@@ -530,6 +560,112 @@ function confirmAction(payment, action, label) {
   controls.append(btn('Назад',()=>openPayment(payment.id)),button);
   details.append(controls);
   dialog(label + '?',details);
+}
+
+function captureAuthorization(payment) {
+  if (dialogBusy || payment.card_authorization !== true || payment.status !== 'authorized') return;
+  const ceiling = BigInt(payment.amount_minor);
+  const details = el('div',undefined,'detail');
+  const form = el('form');
+  const amountField = textInput(14,'0,00');
+  amountField.inputMode = 'decimal';
+  amountField.value = amountInputText(ceiling);
+  const hint = el('p',undefined,'capture-remainder muted');
+  hint.id = 'capture-remainder';
+  hint.setAttribute('role','status');
+  amountField.setAttribute('aria-describedby',hint.id);
+  const actions = el('div',undefined,'dialog-actions');
+  const submit = el('button','Подтвердить списание','primary');
+  submit.type = 'submit';
+  actions.append(submit,btn('Назад',()=>openPayment(payment.id)));
+  form.append(field('Сумма списания, VLR',amountField),hint,actions);
+  details.append(el('p',payment.description),el('p','Лимит авторизации: ' + money(ceiling),'muted'),form);
+  dialog('Списание по авторизации',details);
+  const finalAmount = () => {
+    const parsed = amount(amountField.value);
+    return parsed !== null && BigInt(parsed) <= ceiling ? parsed : null;
+  };
+  const update = () => {
+    const final = finalAmount();
+    submit.disabled = final === null || dialogBusy;
+    hint.textContent = final === null ? 'Введите сумму от 0,01 до ' + money(ceiling) + '.'
+      : 'Освободится из резерва: ' + money(ceiling - BigInt(final));
+  };
+  amountField.addEventListener('input',update);
+  update();
+  form.addEventListener('submit',async e => {
+    e.preventDefault();
+    const final = finalAmount();
+    if (dialogBusy || final === null) return;
+    const deadline = holdDeadline(payment);
+    if (deadline !== null && deadline <= Date.now()) {
+      await openPayment(payment.id);
+      return;
+    }
+    setDialogBusy(true);
+    submit.disabled = true;
+    try {
+      await api('/network/payments/' + encodeURIComponent(payment.id) + '/capture',{method:'POST',data:{amount_minor:final}});
+      note('global-message','Статус платежа обновлён.');
+      $dialog.close();
+      await sync();
+    } catch (e) { note('dialog-message',explain(e),true); }
+    finally { setDialogBusy(false); update(); }
+  });
+}
+
+async function terminalAuthorization(terminal) {
+  if (dialogBusy) return;
+  const title = 'Сумма авторизации';
+  const version = dialog(title,el('p','Загрузка…','muted'));
+  const path = '/network/terminals/' + encodeURIComponent(terminal.id) + '/authorization';
+  try {
+    const {amount_minor:current} = await api(path);
+    if (version !== state.dialog || !$dialog.open) return;
+    const form = el('form');
+    const input = textInput(14,'Например, 2,00');
+    input.inputMode = 'decimal';
+    input.required = false;
+    input.value = minorString(current) ? amountInputText(current) : '';
+    input.addEventListener('input',() => input.setCustomValidity(''));
+    const controls = el('div',undefined,'dialog-actions');
+    const save = el('button','Сохранить','primary');
+    save.type = 'submit';
+    const update = async value => {
+      if (dialogBusy) return;
+      setDialogBusy(true);
+      save.disabled = clear.disabled = true;
+      try {
+        const {amount_minor:stored} = await api(path,{method:'POST',data:{amount_minor:value}});
+        terminal.authorization_amount_minor = stored;
+        $dialog.close();
+        note('global-message',stored === null ? 'Сумма авторизации сброшена.' : 'Сумма авторизации сохранена.');
+        await sync();
+      } catch (e) { note('dialog-message',explain(e),true); }
+      finally { setDialogBusy(false); save.disabled = clear.disabled = false; }
+    };
+    const clear = btn('Сбросить сумму',()=>update(null));
+    controls.append(save,clear);
+    form.append(el('h3',terminal.name),el('p','Подставляется при выставлении счёта с авторизацией карты. В самом счёте сумму можно изменить.','muted'),
+      field('Сумма авторизации, VLR',input),controls);
+    form.addEventListener('submit',e => {
+      e.preventDefault();
+      if (!input.value.trim()) { void update(null); return; }
+      const value = amount(input.value);
+      if (value === null) {
+        input.setCustomValidity('Введите положительную сумму, например 2,00.');
+        input.reportValidity();
+        return;
+      }
+      void update(value);
+    });
+    dialog(title,form);
+  } catch (e) {
+    if (version === state.dialog && $dialog.open) {
+      note('dialog-message',explain(e),true);
+      byId('dialog-content').replaceChildren();
+    }
+  }
 }
 
 async function credential(terminal) {

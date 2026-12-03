@@ -153,6 +153,7 @@ fn merchant_api(method: &Method, path: &str) -> bool {
         "/api/v1/network/merchants" => read || write,
         "/api/v1/network/terminals" | "/api/v1/network/payments" => write,
         _ => terminal_credential(path) || match network_parts(path) {
+            Some(("terminals", _, Some("authorization"))) => read || write,
             Some(("payments", _, None)) => read,
             Some(("payments", _, Some("capture" | "cancel" | "refund"))) => write,
             _ => false,
@@ -276,6 +277,11 @@ mod tests {
         assert_eq!(route("terminal.example.test", Method::GET, "/api/v1/network/merchants"), Route::Serve);
         assert_eq!(route("terminal.example.test", Method::POST, "/api/v1/network/merchants"), Route::Deny);
         assert_eq!(route("terminal.example.test", Method::POST, "/api/v1/network/terminals/771762cb-5f8c-4365-9866-e9865436e2eb/credential/revoke"), Route::Serve);
+        let setting = "/api/v1/network/terminals/771762cb-5f8c-4365-9866-e9865436e2eb/authorization";
+        assert_eq!(route("merchant.example.test", Method::GET, setting), Route::Serve);
+        assert_eq!(route("merchant.example.test", Method::POST, setting), Route::Serve);
+        assert_eq!(route("terminal.example.test", Method::POST, setting), Route::Deny);
+        assert_eq!(route("pay.example.test", Method::GET, setting), Route::Deny);
         assert_eq!(route("dev.example.test", Method::GET, "/api/v1/me"), Route::Deny);
     }
     #[test] fn valid_hosts_have_no_url_syntax() {

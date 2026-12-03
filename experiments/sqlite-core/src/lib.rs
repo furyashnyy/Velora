@@ -22,6 +22,7 @@ pub mod network;
 pub mod payment_fees;
 pub mod atm;
 pub mod devices;
+pub mod terminal_authorization;
 pub mod economy;
 pub mod institutions;
 pub mod shares;

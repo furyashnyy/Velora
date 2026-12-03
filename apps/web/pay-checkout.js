@@ -14,14 +14,22 @@
     refunded:'Возврат относится к этому счёту.'
   };
   function holdInfo(p) {
-    const verification = p.verification_only === true;
+    const verification = p.verification_only === true, authorization = p.card_authorization === true;
     const seconds = p.authorization_hold_seconds;
     const timed = Number.isInteger(seconds) && seconds >= 60 && seconds <= 3600;
     const duration = timed ? Math.floor(seconds / 60) + ' мин' + (seconds % 60 ? ' ' + seconds % 60 + ' с' : '') : '';
     const expiry = Number.isSafeInteger(p.hold_expires_at) && p.hold_expires_at > 0
       ? new Date(p.hold_expires_at * 1000) : null;
     const cutoff = expiry && !Number.isNaN(expiry.getTime()) ? expiry : null;
-    return {verification, active: verification || timed, duration, cutoff};
+    return {verification, authorization, active: verification || authorization || timed, duration, cutoff};
+  }
+  function publicAmount(value) {
+    const n = BigInt(value);
+    return (n / 100n).toLocaleString('ru-RU') + ',' + String(n % 100n).padStart(2, '0') + '\u00a0VLR';
+  }
+  function settledAmount(p) {
+    const n = p.captured_amount_minor;
+    return typeof n === 'string' && /^[0-9]{1,13}$/.test(n) && BigInt(n) > 0n && BigInt(n) <= BigInt(p.amount_minor) ? n : null;
   }
   function holdDisclosure(p, hold) {
     const box = byId('checkout-hold'), title = byId('checkout-hold-title'), note = byId('checkout-hold-note');
@@ -35,12 +43,13 @@
       : hold.duration ? 'Временный резерв: ' + hold.duration : 'Временный резерв';
     note.textContent = hold.verification
       ? 'Это проверка карты, не оплата. Продавец не может списать средства. Резерв снимется автоматически.'
-      : 'Продавец может списать средства, пока действует резерв. Если списания не будет, резерв снимется автоматически.';
+      : hold.authorization ? 'Списания пока не было. Продавец сможет списать не больше указанного максимума. Неиспользованная сумма станет доступна после списания или снятия резерва.'
+        : 'Продавец может списать средства, пока действует резерв. Если списания не будет, резерв снимется автоматически.';
   }
   function holdStatus(p, hold) {
     if (!hold.active) return [labels[p.status],guidance[p.status]];
     if (p.status === 'pending')
-      return hold.verification ? ['Ожидает подтверждения карты',''] : [labels.pending,''];
+      return hold.verification || hold.authorization ? ['Ожидает подтверждения карты',''] : [labels.pending,''];
     if (p.status === 'authorized') {
       const elapsed = hold.cutoff && hold.cutoff.getTime() <= Date.now();
       return [
@@ -48,6 +57,13 @@
         elapsed ? 'Срок резерва подошёл к концу. Обновите статус, чтобы проверить освобождение средств.'
           : 'Повторно подтверждать не нужно.'
       ];
+    }
+    if (hold.authorization && ['captured','refunded'].includes(p.status)) {
+      if (!settledAmount(p)) return ['Сумма списания недоступна','Обновите статус счёта.'];
+      const partial = BigInt(settledAmount(p)) < BigInt(p.amount_minor);
+      return p.status === 'captured'
+        ? ['Списано',partial ? 'Неиспользованная часть резерва освобождена.' : 'Списана вся сумма резерва.']
+        : ['Средства возвращены','Возвращена фактически списанная сумма.'];
     }
     if (['expired','cancelled'].includes(p.status) && hold.cutoff)
       return ['Резерв снят',hold.verification ? 'Средства разблокированы. Оплаты не было.' : 'Средства разблокированы. Продавец их не списал.'];
@@ -94,16 +110,18 @@
       if (!r.ok) throw Error('unavailable');
       const p = await r.json();
       if (p.id !== paymentId || !Object.hasOwn(labels, p.status) || p.currency !== 'SIM:VLR' || !/^\d{1,13}$/.test(p.amount_minor)) throw Error('invalid');
-      const n = BigInt(p.amount_minor);
       const bank = new URL(p.bank_url, location.origin);
       if ((bank.origin !== location.origin && bank.protocol !== 'https:') || bank.username || bank.password || bank.hash || bank.pathname !== '/bank' || bank.search !== '?checkout=' + paymentId) throw Error('invalid');
       byId('merchant').textContent = p.merchant;
       byId('description').textContent = p.description;
-      byId('amount').textContent = (n / 100n).toLocaleString('ru-RU') + ',' + String(n % 100n).padStart(2, '0') + '\u00a0VLR';
-      byId('amount').hidden = false;
       const hold = holdInfo(p), [status, guidanceText] = holdStatus(p, hold);
-      byId('checkout-kind').textContent = hold.verification ? 'Проверка карты' : 'Счёт к оплате';
-      byId('methods-heading').textContent = hold.verification ? 'Способ подтверждения' : 'Способ оплаты';
+      const settled = hold.authorization && ['captured','refunded'].includes(p.status);
+      const displayedAmount = settled ? settledAmount(p) : p.amount_minor;
+      byId('amount').textContent = displayedAmount
+        ? (hold.authorization && !settled ? 'До ' : '') + publicAmount(displayedAmount) : '';
+      byId('amount').hidden = !displayedAmount;
+      byId('checkout-kind').textContent = hold.verification ? 'Проверка карты' : hold.authorization ? 'Авторизация карты' : 'Счёт к оплате';
+      byId('methods-heading').textContent = hold.verification || hold.authorization ? 'Способ подтверждения' : 'Способ оплаты';
       if (byId('state').dataset.status !== p.status) byId('state').dataset.status = p.status;
       if (byId('state').textContent !== status) byId('state').textContent = status;
       help(guidanceText);
@@ -115,7 +133,7 @@
       byId('methods').hidden = p.status !== 'pending';
       byId('fast-pay').hidden = !p.fast_pay;
       pending = ['pending','authorized'].includes(p.status);
-      byId('refresh').hidden = !pending && !(hold.verification && ['captured','refunded'].includes(p.status));
+      byId('refresh').hidden = !pending && !(hold.verification && ['captured','refunded'].includes(p.status)) && !(settled && !displayedAmount);
     } catch {
       const lastStatus = byId('state').dataset.status;
       if (!lastStatus) byId('state').textContent = 'Не удалось получить состояние счёта.';

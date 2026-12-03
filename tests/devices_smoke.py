@@ -21,6 +21,23 @@ def main():
     assert 'device_key' not in ok(path,token=owner)['credential'] and 'token_hash' not in ok(path,token=owner)['credential']
     assert ok('/device/info',token=ka)['terminal_id']==tids[0]
     assert ok('/device/info',token=kb)['terminal_id']==tids[1]
+    setting='/network/terminals/'+tids[0]+'/authorization'
+    assert req(setting)[0]==401
+    assert req(setting,token=buyer)[0]==404
+    assert req(setting,{'amount_minor':'200'},buyer)[0]==404
+    assert req(setting,{'amount_minor':'200'},ka)[0]==401
+    assert ok(setting,token=owner)=={'amount_minor':None}
+    assert req(setting,{},owner)[0]==422
+    assert req(setting,{'amount_minor':200},owner)[0]==422
+    assert req(setting,{'amount_minor':'0'},owner)[0]==400
+    assert ok(setting,{'amount_minor':'200'},owner)=={'amount_minor':'200'}
+    assert ok(setting,token=owner)=={'amount_minor':'200'}
+    assert ok('/device/info',token=ka)['authorization_amount_minor']=='200'
+    assert ok('/device/info',token=kb)['authorization_amount_minor'] is None
+    terminals=ok('/network/merchants',token=owner)['items'][0]['terminals']
+    assert next(t for t in terminals if t['id']==tids[0])['authorization_amount_minor']=='200'
+    assert ok(setting,{'amount_minor':None},owner)=={'amount_minor':None}
+    assert ok('/device/info',token=ka)['authorization_amount_minor'] is None
     inv={'amount_minor':'450','description':'Simulation coffee'};key=k()
     assert req('/device/payments',{**inv,'terminal_id':tids[1]},ka,key)[0]==422
     with ThreadPoolExecutor(2) as pool:

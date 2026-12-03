@@ -23,6 +23,7 @@ KEY = '44444444-4444-4444-8444-444444444444'
 P = '55555555-5555-4555-8555-555555555555'
 H = '66666666-6666-4666-8666-666666666666'
 V = '63636363-6363-4363-8363-636363636363'
+A = '64646464-6464-4464-8464-646464646464'
 TOKEN = 'a' * 64
 DEVICE = 'vpos_' + 'b' * 64
 
@@ -45,6 +46,8 @@ companies = [{'id': C, 'name': 'Студия Форма', 'balance_minor': '8900
 class Server:
     signed = False
     credential = None
+    captures = []
+    terminal_defaults = []
 
     def serve(self, route):
         req = route.request
@@ -96,19 +99,12 @@ class Server:
             result = {'items':items,'next_cursor':None,'summary':{'captured_minor':'124900','authorized_minor':'250000'}}
         elif path == '/network/payments' and method == 'POST':
             assert len(req.headers['idempotency-key']) == 36
-            assert body['terminal_id'] == T and body['amount_minor'] == '18050'
-            if body['description'] == 'Длинный резерв':
-                assert body == {'terminal_id':T,'description':'Длинный резерв','amount_minor':'18050',
-                                'authorization_hold_seconds':900}
-                payment = {**item(H,body['description'],body['amount_minor'],'authorized'),
-                           'expires_at':NOW,'hold_expires_at':int(clock_now())+900,
-                           'authorization_hold_seconds':900,'verification_only':False,'payment_method':'card'}
-            elif body['description'] == 'Проверка карты':
-                assert body == {'terminal_id':T,'description':'Проверка карты','amount_minor':'18050',
-                                'authorization_hold_seconds':60,'verification_only':True}
-                payment = {**item(V,body['description'],body['amount_minor'],'authorized'),
-                           'hold_expires_at':int(clock_now())+60,'authorization_hold_seconds':60,
-                           'verification_only':True,'payment_method':'card','fee_minor':'1234','merchant_net_minor':'16816'}
+            if body.get('card_authorization'):
+                assert body == {'terminal_id':T,'description':'Авторизация заказа','amount_minor':'200',
+                                'card_authorization':True}
+                payment = {**item(A,body['description'],body['amount_minor'],'authorized'),
+                           'hold_expires_at':int(clock_now())+600,'card_authorization':True,'payment_method':'card',
+                           'captured_amount_minor':None,'fee_minor':'5','merchant_net_minor':'195'}
             else:
                 assert body == {'terminal_id':T,'description':'Заказ № 723','amount_minor':'18050'}
                 payment = item(P,body['description'],body['amount_minor'],'pending')
@@ -118,9 +114,23 @@ class Server:
             bits = path.split('/')
             p = next(p for p in payments if p['id'] == bits[3])
             if method == 'POST':
-                assert bits[-1] != 'capture' or not p.get('verification_only')
-                p['status'] = {'refund':'refunded','cancel':'cancelled','capture':'captured'}[bits[-1]]
+                action = bits[-1]
+                if action == 'capture' and p.get('card_authorization'):
+                    assert body == {'amount_minor':'150'}
+                    p['captured_amount_minor'] = body['amount_minor']
+                    self.captures.append(body)
+                else:
+                    assert action != 'capture' or not p.get('verification_only')
+                    assert not req.post_data
+                p['status'] = {'refund':'refunded','cancel':'cancelled','capture':'captured'}[action]
             result = p
+        elif path == f'/network/terminals/{T}/authorization':
+            terminal = merchants[0]['terminals'][0]
+            if method == 'POST':
+                assert body in [{'amount_minor':'200'}, {'amount_minor':None}]
+                self.terminal_defaults.append(body['amount_minor'])
+                terminal['authorization_amount_minor'] = body['amount_minor']
+            result = {'amount_minor':terminal.get('authorization_amount_minor')}
         elif path == f'/network/terminals/{T}/credential':
             if method == 'POST':
                 assert body == {'expected_id': None}
@@ -142,7 +152,8 @@ with sync_playwright() as pw:
     observe_csp = """window.policyErrors = []; document.addEventListener('securitypolicyviolation',
       e => policyErrors.push([e.violatedDirective, e.blockedURI, e.sourceFile]));"""
     p.add_init_script(observe_csp)
-    p.route('http://localhost:8765/**',Server().serve)
+    server = Server()
+    p.route('http://localhost:8765/**',server.serve)
     p.goto(URL)
     expect(p.locator('#gate')).to_be_visible()
     stage = p.locator('.gate-art')
@@ -233,8 +244,10 @@ with sync_playwright() as pw:
     p.set_viewport_size({'width':390,'height':844})
     p.screenshot(path=str(out/'merchant-overview-mobile.png'),full_page=True)
     p.locator('#overview-create').click()
-    expect(p.get_by_label('Режим счёта')).to_have_value('standard')
-    expect(p.get_by_label('Срок резерва')).to_be_hidden()
+    invoice_type = p.get_by_label('Вид счёта')
+    expect(invoice_type).to_have_value('standard')
+    expect(invoice_type.locator('option')).to_have_text(['Обычный счёт','Авторизация карты'])
+    expect(p.get_by_label('Срок резерва')).to_have_count(0)
     p.get_by_label('Назначение').fill('Заказ № 723')
     p.get_by_label('Сумма, VLR').fill('180,50')
     p.screenshot(path=str(out/'merchant-invoice-mobile.png'),full_page=True)
@@ -277,53 +290,91 @@ with sync_playwright() as pw:
     p.get_by_role('button',name='Вернуть оплату').click()
     p.get_by_role('button',name='Подтвердить').click()
     expect(p.locator('#all-payments .record')).to_have_count(1)
+    payments[:0] = [
+        {**item(H,'Длинный резерв','18050','authorized'),'expires_at':NOW,'hold_expires_at':int(clock_now())+900,
+         'authorization_hold_seconds':900,'verification_only':False,'payment_method':'card'},
+        {**item(V,'Проверка карты','18050','authorized'),'hold_expires_at':int(clock_now())+60,
+         'authorization_hold_seconds':60,'verification_only':True,'payment_method':'card',
+         'fee_minor':'1234','merchant_net_minor':'16816'},
+    ]
     p.locator('#filter-reset').click()
     expect(p.locator('#filter-result')).to_be_hidden()
-    p.locator('#view-payments [data-open="invoice"]').click()
-    p.get_by_label('Назначение').fill('Длинный резерв')
-    p.get_by_label('Сумма, VLR').fill('180,50')
-    p.get_by_label('Режим счёта').select_option('hold')
-    duration = p.get_by_label('Срок резерва')
-    expect(duration).to_have_value('300')
-    assert duration.locator('option').evaluate_all('options => options.map(o => o.value)') == ['60','300','900','1800','3600']
-    duration.select_option('900')
-    p.get_by_role('button',name='Создать ссылку').click()
-    p.get_by_role('button',name='Открыть счёт').click()
+    hold = next(payment for payment in payments if payment['id'] == H)
+    row = p.locator('#all-payments .record').filter(has_text='Длинный резерв')
+    row.click()
     expect(p.get_by_role('button',name='Списать резерв')).to_be_visible()
     expect(p.locator('.payment-hold strong')).to_have_text('Резерв со сроком')
     expect(p.locator('.payment-hold')).to_contain_text('Списание возможно до:')
-    assert p.locator('.payment-hold time').get_attribute('datetime')
-    p.set_viewport_size({'width':1366,'height':844})
-    p.screenshot(path=str(out/'merchant-hold-details-desktop.png'),full_page=True,animations='disabled')
-    p.set_viewport_size({'width':390,'height':844})
     p.locator('#dialog-close').click()
-    expect(p.locator('#all-payments')).to_contain_text('Резерв со сроком')
-    hold = next(payment for payment in payments if payment['id'] == H)
     hold['hold_expires_at'] = int(clock_now()) - 1
-    p.locator('#all-payments .record').filter(has_text='Длинный резерв').click()
+    row.click()
     expect(p.get_by_role('button',name='Обновить статус')).to_be_visible()
     expect(p.get_by_role('button',name='Списать резерв')).to_have_count(0)
-    expect(p.get_by_text('Срок резерва истёк. Для актуального состояния обновите статус.')).to_be_visible()
+    p.locator('#dialog-close').click()
+    p.locator('#all-payments .record').filter(has_text='Проверка карты').click()
+    expect(p.locator('.payment-hold strong')).to_have_text('Проверка карты без списания')
+    expect(p.get_by_role('button',name='Списать резерв')).to_have_count(0)
+    expect(p.get_by_text('К зачислению',exact=False)).to_have_count(0)
     p.locator('#dialog-close').click()
 
+    p.locator('[data-view="terminals"]').click()
+    expect(p.locator('#view-terminals')).to_be_visible()
+    settings = p.get_by_role('button',name='Сумма авторизации',exact=True)
+    settings.click()
+    pref = p.get_by_label('Сумма авторизации, VLR')
+    expect(pref).to_have_value('')
+    pref.fill('2,00')
+    p.get_by_role('button',name='Сохранить',exact=True).click()
+    expect(p.get_by_text('Сумма авторизации: 2,00 VLR')).to_be_visible()
+    assert server.terminal_defaults == ['200']
+    settings.click()
+    expect(pref).to_have_value('2,00')
+    p.screenshot(path=str(out/'merchant-authorization-terminal-mobile.png'),full_page=True,animations='disabled')
+    p.locator('#dialog-close').click()
+
+    p.locator('[data-view="payments"]').click()
     p.locator('#view-payments [data-open="invoice"]').click()
-    p.get_by_label('Режим счёта').select_option('verify')
-    expect(p.get_by_label('Срок резерва')).to_have_value('60')
-    expect(p.get_by_text('Списать её нельзя',exact=False)).to_be_visible()
-    p.get_by_label('Назначение').fill('Проверка карты')
-    p.get_by_label('Сумма, VLR').fill('180,50')
-    p.screenshot(path=str(out/'merchant-verify-create-mobile.png'),full_page=True,animations='disabled')
+    p.get_by_label('Вид счёта').select_option('authorize')
+    cap = p.get_by_label('Лимит авторизации, VLR')
+    expect(cap).to_have_value('2,00')
+    cap.fill('2,50')
+    expect(cap).to_have_value('2,50')
+    cap.fill('2,00')
+    expect(p.get_by_label('Срок резерва')).to_have_count(0)
+    p.get_by_label('Назначение').fill('Авторизация заказа')
+    p.screenshot(path=str(out/'merchant-authorization-create-mobile.png'),full_page=True,animations='disabled')
     p.get_by_role('button',name='Создать ссылку').click()
     p.get_by_role('button',name='Открыть счёт').click()
-    expect(p.locator('.payment-hold strong')).to_have_text('Проверка карты без списания')
-    expect(p.locator('.payment-hold')).to_contain_text('Снятие резерва:')
-    expect(p.get_by_role('button',name='Списать резерв')).to_have_count(0)
-    expect(p.get_by_role('button',name='Снять резерв')).to_be_visible()
-    expect(p.get_by_text('Без списания и без комиссии продавца.')).to_be_visible()
+    expect(p.get_by_text('Лимит авторизации: 2,00 VLR')).to_be_visible()
     expect(p.get_by_text('К зачислению',exact=False)).to_have_count(0)
-    p.screenshot(path=str(out/'merchant-verify-details-mobile.png'),full_page=True,animations='disabled')
+    p.get_by_role('button',name='Списать',exact=True).click()
+    final = p.get_by_label('Сумма списания, VLR')
+    confirm_capture = p.get_by_role('button',name='Подтвердить списание')
+    expect(final).to_have_value('2,00')
+    final.fill('2,01')
+    expect(confirm_capture).to_be_disabled()
+    p.get_by_role('button',name='Назад',exact=True).click()
+    expect(p.get_by_role('button',name='Снять резерв',exact=True)).to_be_visible()
+    assert server.captures == []
+    p.get_by_role('button',name='Списать',exact=True).click()
+    final.fill('1,50')
+    expect(p.get_by_text('Освободится из резерва: 0,50 VLR')).to_be_visible()
+    p.screenshot(path=str(out/'merchant-authorization-capture-mobile.png'),full_page=True,animations='disabled')
+    confirm_capture.click()
+    auth_row = p.locator('#all-payments .record').filter(has_text='Авторизация заказа')
+    expect(auth_row.locator('.record-amount')).to_have_text('1,50 VLR')
+    expect(auth_row).to_contain_text('Лимит: 2,00 VLR')
+    assert server.captures == [{'amount_minor':'150'}]
+    auth_row.click()
+    expect(p.locator('#dialog-content .amount')).to_have_text('1,50 VLR')
+    expect(p.get_by_text('Лимит авторизации: 2,00 VLR')).to_be_visible()
+    expect(p.get_by_text('Освобождено из резерва: 0,50 VLR')).to_be_visible()
     p.locator('#dialog-close').click()
-    expect(p.locator('#all-payments')).to_contain_text('Проверка карты без списания')
+    p.locator('[data-view="terminals"]').click()
+    settings.click()
+    p.get_by_role('button',name='Сбросить сумму').click()
+    expect(p.get_by_text('Сумма авторизации сброшена.')).to_be_visible()
+    assert server.terminal_defaults == ['200',None]
     p.locator('[data-view="terminals"]').click()
     expect(p.locator('#view-terminals')).to_be_visible()
     p.screenshot(path=str(out/'merchant-terminals-mobile.png'),full_page=True)
@@ -339,4 +390,4 @@ with sync_playwright() as pw:
     assert not faults, faults
     assert p.evaluate('window.policyErrors') == []
     browser.close()
-print('PASS: merchant login/MFA, issuer link, all three invoice modes, hold expiry and verification UI, payment filters/capture/refund, terminals, credential, logout, mobile widths')
+print('PASS: merchant login/MFA, issuer link, ordinary/authorization invoice modes, custom terminal amount, partial capture, legacy hold/verification UI, payment filters/capture/refund, terminals, credential, logout, mobile widths')

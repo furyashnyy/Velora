@@ -71,7 +71,11 @@
             <button type="button" class="text-btn" id="pos-reconnect" hidden>Проверить связь</button>
             <div class="pos-divider"></div>
             <form id="invoice-form">
-              <label class="pos-amount-label">Введите сумму
+              <div id="invoice-mode" class="pos-invoice-mode" role="group" aria-label="Режим кассы" hidden>
+                <button id="invoice-mode-sale" class="soft" type="button" aria-pressed="true">Оплата</button>
+                <button id="invoice-mode-auth" class="soft" type="button" aria-pressed="false">Авторизация карты</button>
+              </div>
+              <label class="pos-amount-label"><span id="invoice-amount-label">Введите сумму</span>
                 <span class="pos-amount-field">
                   <input id="invoice-amount" inputmode="decimal" required placeholder="0,00" maxlength="16" class="pos-amount">
                   <span id="invoice-currency" class="pos-unit">—</span>
@@ -84,7 +88,8 @@
                 <button type="button" data-digit="7">7</button><button type="button" data-digit="8">8</button><button type="button" data-digit="9">9</button>
                 <button type="button" data-digit="," aria-label="Запятая">,</button><button type="button" data-digit="0">0</button><button type="button" data-digit="back" aria-label="Удалить последнюю цифру">⌫</button>
               </div>
-              <button id="invoice-submit" type="submit" class="primary">К оплате <span aria-hidden="true">→</span></button>
+              <p id="invoice-mode-note" class="muted" hidden>Покупатель подтверждает максимальную сумму. Итоговое списание не может её превышать.</p>
+              <button id="invoice-submit" type="submit" class="primary"><span id="invoice-submit-label">К оплате</span> <span aria-hidden="true">→</span></button>
             </form>
             <button id="invoice-retry" hidden class="soft" type="button">Повторить тот же запрос</button>
             <p class="muted" id="invoice-key" hidden></p>
@@ -94,12 +99,17 @@
             <p id="payment-status" class="pos-state" role="status"></p>
             <p id="payment-amount" class="pos-total"></p>
             <p id="payment-desc" class="muted"></p>
+            <p id="payment-authorization-note" class="muted" hidden></p>
             <div class="pos-divider"></div>
             <p class="muted">Отправьте покупателю ссылку. Он также может ввести ID счёта в веб-банке.</p>
             <code id="payment-id" class="pos-code"></code>
             <div class="pos-actions">
               <button id="copy-checkout-link" class="soft" type="button">Копировать ссылку</button>
               <button id="copy-payment" class="soft" type="button">Копировать ID</button>
+            </div>
+            <div id="capture-amount-box" class="pos-capture-amount" hidden>
+              <label>Итоговая сумма списания<input id="capture-amount" inputmode="decimal" autocomplete="off" maxlength="16" placeholder="0,00" aria-describedby="capture-amount-note"></label>
+              <p id="capture-amount-note" class="muted"></p>
             </div>
             <div class="pos-actions">
               <button id="capture" class="primary" type="button" disabled>Списать резерв</button>

@@ -26,7 +26,7 @@ async fn payment_pos_and_cash_lifecycle(){
  assert!(matches!(network::detail(&p,&[3;32],payment).await,Err(Error::NotFound)));devices::command(&p,secret,"capture",None,Some(payment),None,None,Default::default()).await.unwrap();assert_eq!(devices::command(&p,secret,"capture",None,Some(payment),None,None,Default::default()).await.unwrap()["replayed"],true);
  network::step(&p,&[1;32],payment,"refund",None,None).await.unwrap();assert_eq!(reads::accounts(&p,&[2;32]).await.unwrap()["accounts"][0]["balance_minor"],"50000");devices::manage(&p,&[1;32],t,Some(cid),false).await.unwrap();assert!(matches!(devices::command(&p,secret,"info",None,None,None,None,Default::default()).await,Err(Error::Unauthorized)));
  // The Fast Pay tariff cannot be selected with an ordinary browser session.
- let fast=id(&network::create(&p,&[1;32],Uuid::new_v4(),t2,100,"QR",network::HoldOptions{seconds:Some(3600),verification_only:false}).await.unwrap());
+ let fast=id(&network::create(&p,&[1;32],Uuid::new_v4(),t2,100,"QR",network::HoldOptions{seconds:Some(3600),verification_only:false,..Default::default()}).await.unwrap());
  assert!(matches!(network::authorize_fast_pay(&p,&[2;32],fast,card,100).await,Err(Error::ScopeDenied)));
  let uid:String=sqlx::query_scalar("SELECT user_id FROM sessions WHERE token_hash=?").bind(&[2_u8;32][..]).fetch_one(&p).await.unwrap();
  sqlx::query("UPDATE users SET email='fixture@example.test', email_verified=1 WHERE id=?").bind(&uid).execute(&p).await.unwrap();
@@ -44,7 +44,7 @@ async fn payment_pos_and_cash_lifecycle(){
  assert!(deadlines.0>deadlines.1);
  assert_eq!(network::expire(&p).await.unwrap(),0);
  network::step(&p,&[1;32],fast,"cancel",None,None).await.unwrap();
- let verify=network::HoldOptions{seconds:Some(60),verification_only:true};
+ let verify=network::HoldOptions{seconds:Some(60),verification_only:true,..Default::default()};
  let create_key=Uuid::new_v4();
  let verification=id(&network::create(&p,&[1;32],create_key,t2,125,"Verification",verify).await.unwrap());
  assert!(matches!(network::create(&p,&[1;32],create_key,t2,125,"Verification",network::HoldOptions{seconds:Some(61),..verify}).await,Err(Error::IdempotencyConflict)));
@@ -69,7 +69,7 @@ async fn payment_pos_and_cash_lifecycle(){
    for sql in ddl {sqlx::query(&sql).execute(&mut *tx).await.unwrap();}
    tx.commit().await.unwrap();
  }
- let late=id(&network::create(&p,&[1;32],Uuid::new_v4(),t2,200,"Late capture",network::HoldOptions{seconds:Some(60),verification_only:false}).await.unwrap());
+ let late=id(&network::create(&p,&[1;32],Uuid::new_v4(),t2,200,"Late capture",network::HoldOptions{seconds:Some(60),verification_only:false,..Default::default()}).await.unwrap());
  network::step(&p,&[2;32],late,"authorize",Some(card),Some(200)).await.unwrap();
  elapse(&p,verification).await;
  elapse(&p,late).await;
@@ -81,6 +81,22 @@ async fn payment_pos_and_cash_lifecycle(){
  assert_eq!(network::expire(&p).await.unwrap(),0);
  assert_eq!(network::detail(&p,&[2;32],verification).await.unwrap()["status"],"expired");
  assert_eq!(reads::accounts(&p,&[2;32]).await.unwrap()["accounts"][0]["reserved_minor"],"0");
+ assert_eq!(reads::accounts(&p,&[2;32]).await.unwrap()["accounts"][0]["balance_minor"],"50000");
+ let configurable=network::HoldOptions{card_authorization:true,..Default::default()};
+ let partial=id(&network::create(&p,&[1;32],Uuid::new_v4(),t2,1000,"Card preauthorization",configurable).await.unwrap());
+ network::authorize_fast_pay(&p,&[2;32],partial,card,1000).await.unwrap();
+ let status=network::detail(&p,&[2;32],partial).await.unwrap();
+ assert_eq!(status["card_authorization"],true);
+ assert!(status["captured_amount_minor"].is_null());
+ assert!(matches!(network::step(&p,&[1;32],partial,"capture",None,Some(1001)).await,Err(Error::Invalid)));
+ let captured=network::step(&p,&[1;32],partial,"capture",None,Some(425)).await.unwrap();
+ assert_eq!(captured["captured_amount_minor"],"425");
+ assert_eq!(network::step(&p,&[1;32],partial,"capture",None,Some(425)).await.unwrap()["replayed"],true);
+ assert!(matches!(network::step(&p,&[1;32],partial,"capture",None,Some(426)).await,Err(Error::IdempotencyConflict)));
+ let totals=reads::accounts(&p,&[2;32]).await.unwrap();
+ assert_eq!(totals["accounts"][0]["reserved_minor"],"0");
+ assert_eq!(totals["accounts"][0]["balance_minor"],"49575");
+ assert_eq!(network::step(&p,&[1;32],partial,"refund",None,None).await.unwrap()["captured_amount_minor"],"425");
  assert_eq!(reads::accounts(&p,&[2;32]).await.unwrap()["accounts"][0]["balance_minor"],"50000");
  let k=Uuid::new_v4();atm::movement(&p,&[2;32],k,"velora-demo","withdraw",10000).await.unwrap();assert_eq!(atm::movement(&p,&[2;32],k,"velora-demo","withdraw",10000).await.unwrap()["replayed"],true);atm::movement(&p,&[2;32],Uuid::new_v4(),"velora-demo","deposit",1000).await.unwrap();assert_eq!(atm::snapshot(&p,&[2;32]).await.unwrap()["wallet_minor"],"9000");
  p.close().await;std::fs::remove_dir_all(path).unwrap();

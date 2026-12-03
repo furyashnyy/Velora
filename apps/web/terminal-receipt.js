@@ -106,10 +106,15 @@
     if (merchant.children.length) paper.append(merchant);
 
     const list = node('dl', 'vpr-details');
-    const serverAmount = payment?.amount_minor;
+    const authorization = payment?.card_authorization === true;
+    const settled = authorization && ['captured','refunded'].includes(payment.status) && !uncertain;
+    const captured = settled ? scalar(payment.captured_amount_minor) : null;
+    const validCapture = captured && scalar(payment.amount_minor) && BigInt(captured)>0n && BigInt(captured)<=BigInt(payment.amount_minor);
+    const serverAmount = settled ? validCapture ? captured : null : payment?.amount_minor;
+    const amountLabel = uncertain || !payment ? 'Запрошено' : settled ? 'Списано'
+      : authorization ? 'Максимальная сумма' : 'Сумма';
     row(list, 'Статус', label);
-    row(list, uncertain || !payment ? 'Запрошено' : 'Сумма',
-      formatted(serverAmount ?? context.amount_minor, payment, context), 'vpr-total');
+    row(list, amountLabel, formatted(settled ? serverAmount : serverAmount ?? context.amount_minor, payment, context), 'vpr-total');
     row(list, 'Комиссия', formatted(!uncertain ? payment?.fee_minor : undefined, payment, context));
     row(list, 'ID платежа', typeof payment?.id === 'string' ? payment.id : '');
     if (payment?.description) row(list, 'Назначение', payment.description);
