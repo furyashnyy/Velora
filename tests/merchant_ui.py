@@ -2,6 +2,7 @@
 """Real merchant assets with a mocked HTTP contract, not live API or physical device QA."""
 import json
 import os
+import re
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -122,11 +123,50 @@ with sync_playwright() as pw:
     p.route('http://localhost:8765/**',Server().serve)
     p.goto(URL)
     expect(p.locator('#gate')).to_be_visible()
-    assert p.locator(".gate-card").evaluate("el => getComputedStyle(el).animationName") == "merchant-turn"
-    p.emulate_media(reduced_motion="reduce")
-    assert p.locator(".gate-card").evaluate("el => getComputedStyle(el).animationName") == "none"
-    p.emulate_media(reduced_motion="no-preference")
-    p.screenshot(path=str(out/'merchant-login-mobile.png'),full_page=True)
+    stage = p.locator('.gate-art')
+    control = p.get_by_role('button', name='Сменить ракурс золотых карт Velora')
+    expect(stage).to_have_attribute('data-in-view','')
+    expect(stage.locator('.gate-card')).to_have_count(4)
+    delays = stage.locator('.gate-card-face').evaluate_all(
+        'faces => faces.map(face => getComputedStyle(face).animationDelay)')
+    assert len(set(delays)) == 4, delays
+    p.emulate_media(reduced_motion='reduce')
+    assert set(stage.locator('.gate-card-face').evaluate_all(
+        'faces => faces.map(face => getComputedStyle(face).animationName)')) == {'none'}
+    control.tap()
+    expect(stage.locator('.gate-card').nth(0)).to_have_attribute('data-front','')
+    control.tap()
+    expect(stage.locator('.gate-card').nth(1)).to_have_attribute('data-front','')
+    p.emulate_media(reduced_motion='no-preference')
+    p.screenshot(path=str(out/'merchant-login-mobile.png'),full_page=True,animations='disabled')
+
+    desktop = browser.new_page(viewport={'width':1366,'height':844})
+    desktop.route('http://localhost:8765/**', Server().serve)
+    desktop.goto(URL)
+    art = desktop.locator('.gate-art')
+    expect(art).to_have_attribute('data-in-view','')
+    for time in [90, 280, 680]:
+        art.evaluate('''(node, moment) => {
+            for (const animation of node.getAnimations({subtree:true})) {
+                if (animation.animationName !== 'merchant-card-in') continue;
+                animation.pause();
+                animation.currentTime = moment;
+            }
+        }''', time)
+        art.screenshot(path=out / f'merchant-card-motion-{time:03}.png')
+    desktop.screenshot(path=out/'merchant-login-desktop.png',full_page=True,animations='disabled')
+    bounds = desktop.locator('.gate-card-control').bounding_box()
+    desktop.mouse.move(bounds['x'] + bounds['width'] * .83, bounds['y'] + bounds['height'] * .71)
+    expect(art.locator('.gate-card').first).to_have_attribute('style',re.compile('--move-x'))
+    movements = art.locator('.gate-card').evaluate_all(
+        'cards => cards.map(card => card.style.getPropertyValue("--move-x"))')
+    assert len(set(movements)) == 4 and all(movements), movements
+    desktop.mouse.move(1,1)
+    assert not art.locator('.gate-card').first.evaluate('card => card.style.getPropertyValue("--move-x")')
+    desktop.get_by_role('button', name='Сменить ракурс золотых карт Velora').focus()
+    desktop.keyboard.press('Enter')
+    expect(art.locator('.gate-card').nth(0)).to_have_attribute('data-front','')
+    desktop.close()
     p.locator('#login-email').fill('demo@example.test')
     p.locator('#login-password').fill('fixture_password_123')
     p.locator('#login-submit').click()
@@ -150,6 +190,17 @@ with sync_playwright() as pw:
     p.locator('[data-view="payments"]').click()
     expect(p.locator('#all-payments')).to_contain_text('Заказ № 723')
     p.screenshot(path=str(out/'merchant-payments-mobile.png'),full_page=True)
+    for w in [320,390,768,1024,1366]:
+        p.set_viewport_size({'width':w,'height':844})
+        assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'), w
+        status_box = p.locator('#filter-status').bounding_box()
+        register_box = p.locator('#filter-terminal').bounding_box()
+        assert abs(status_box['y'] - register_box['y']) < 1, (w,status_box,register_box)
+        if w <= 720:
+            assert abs(status_box['width'] - register_box['width']) < 1
+        assert p.locator('#filters button[type=submit]').bounding_box()['width'] < 130
+    p.screenshot(path=out/'merchant-payments-desktop.png',full_page=True,animations='disabled')
+    p.set_viewport_size({'width':390,'height':844})
     p.locator('#filter-search').fill('нет такого счёта')
     p.locator('#filters button[type=submit]').click()
     expect(p.locator('#filter-result')).to_have_text('Показано по фильтрам: 0')

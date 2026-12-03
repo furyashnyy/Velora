@@ -563,18 +563,18 @@
     },
     {
       "path": "apps/web/merchant.css",
-      "bytes": 15018,
-      "sha256": "5ac32f22aaef95e01d3233746a933cad684cfb5d7a98f5e93fd12ec711236684"
+      "bytes": 19465,
+      "sha256": "7702d76fe9dc0df39ca454797c496e4b944325004279c968a486fde0b788b4bd"
     },
     {
       "path": "apps/web/merchant.html",
-      "bytes": 7682,
-      "sha256": "3148d897214cf06f7634b535a6fb7bf089c9fea116743b80173754d3f829c269"
+      "bytes": 8682,
+      "sha256": "984fcf4ef5772aa3928a92522a24a71310c799934a03fa4eaf98174392176b66"
     },
     {
       "path": "apps/web/merchant.js",
-      "bytes": 26604,
-      "sha256": "7cbfeba69c2660f974002bd3232cd404c2c1ff9da27ba65d184ffdab26137950"
+      "bytes": 28872,
+      "sha256": "35e6c71839219b55d460ab37bb4f5b0dc36227f8f5171a26e3fd6d5fc9af7f2b"
     },
     {
       "path": "apps/web/mfa.js",
@@ -703,8 +703,8 @@
     },
     {
       "path": "apps/web/terminal.css",
-      "bytes": 13972,
-      "sha256": "240a82714463d6a499d2a79e155d34f02d89548ab1287a78a6923d4f6fc1c116"
+      "bytes": 14125,
+      "sha256": "00449d3ca6beae320b9d347d61274e2a80e5b1d6a621d3edbd104e2681743b38"
     },
     {
       "path": "apps/web/terminal.html",
@@ -2538,8 +2538,8 @@
     },
     {
       "path": "tests/merchant_ui.py",
-      "bytes": 10213,
-      "sha256": "16a1f15224c5ac4262f080b96971304107087604094ed48637402cc79c963f30"
+      "bytes": 13147,
+      "sha256": "d6d0c3d21f42a94254cd5d96a41708a0452f9a3f34dd73f686ef4b775538dcc6"
     },
     {
       "path": "tests/mfa_permissions.sql",

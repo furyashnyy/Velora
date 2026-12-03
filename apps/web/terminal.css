@@ -157,6 +157,8 @@ textarea{resize:vertical}
 }
 
 /* Product art belongs to the entry/idle clear space, never to the form or receipt. */
+.pos-amount-field{padding-inline:7px;margin-inline:-7px;border-radius:6px}
+.pos-amount-field:focus-within{outline:2px solid #c1c4cb;outline-offset:-1px}
 .pos-entry{align-items:stretch}
 .pos-entry-form{display:grid;align-content:center;justify-items:stretch;min-block-size:290px;padding:clamp(18px,4vw,36px);border:1px solid var(--rule)}
 .pos-entry-form .pos-kicker{margin-bottom:8px}

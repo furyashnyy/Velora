@@ -14,11 +14,22 @@
   <section id="gate" class="gate">
     <div class="gate-story">
       <a class="brand" data-service="bank" href="/bank"><span class="mark">V</span><strong>Velora <span>Pay</span></strong></a>
-      <div class="gate-art" aria-hidden="true"><div class="gate-card"><strong>velora.</strong><i></i><small>PAY</small></div></div>
-      <small>Финансовая симуляция. Только виртуальные VLR.</small>
+      <div class="gate-art">
+        <button class="gate-card-control" type="button" aria-label="Сменить ракурс золотых карт Velora" title="Сменить ракурс">
+          <span class="gate-card-array" aria-hidden="true">
+          <span class="gate-card"><span class="gate-card-face"><b>velora.</b><i></i><span>PAY</span></span></span>
+          <span class="gate-card"><span class="gate-card-face"><b>velora.</b><i></i><span>PAY</span></span></span>
+          <span class="gate-card"><span class="gate-card-face"><b>velora.</b><i></i><span>PAY</span></span></span>
+          <span class="gate-card"><span class="gate-card-face"><b>velora.</b><i></i><span>PAY</span></span></span>
+          </span>
+          <span class="gate-card-hint" aria-hidden="true">↻</span>
+        </button>
+      </div>
+      <p class="gate-legend"><span>Кабинет продавца</span><small>Финансовая симуляция · Только виртуальные VLR</small></p>
     </div>
     <div class="gate-form">
       <form id="login">
+        <p class="eyebrow gate-signin-kicker">ДОСТУП К ПЛАТЕЖАМ</p>
         <h1>Кабинет продавца</h1>
         <p class="muted">Используйте почту и пароль аккаунта Velora.</p>
         <label>Почта<input id="login-email" type="email" autocomplete="username" maxlength="254" required></label>
@@ -66,10 +77,10 @@
       <section id="view-payments" class="view" hidden>
         <div class="section-title"><div><h1>Платежи</h1><p class="muted">Создавайте счета, проверяйте оплату и оформляйте возвраты.</p></div><button class="primary" type="button" data-open="invoice">Создать счёт</button></div>
         <section class="panel">
-          <form id="filters" class="filters">
-            <label>Найти<input id="filter-search" type="search" maxlength="120" placeholder="Назначение или ID счёта"></label>
-            <label>Статус<select id="filter-status"><option value="">Все статусы</option><option value="pending">Ожидает оплаты</option><option value="authorized">В резерве</option><option value="captured">Оплачено</option><option value="refunded">Возврат</option><option value="cancelled">Отменён</option><option value="expired">Срок истёк</option></select></label>
-            <label>Касса<select id="filter-terminal"></select></label>
+          <form id="filters" class="filters" role="search" aria-label="Фильтры платежей">
+            <label class="filter-search-field">Поиск<input id="filter-search" type="search" maxlength="120" placeholder="Назначение или ID счёта"></label>
+            <label class="filter-status-field">Статус<select id="filter-status"><option value="">Все статусы</option><option value="pending">Ожидает оплаты</option><option value="authorized">В резерве</option><option value="captured">Оплачено</option><option value="refunded">Возврат</option><option value="cancelled">Отменён</option><option value="expired">Срок истёк</option></select></label>
+            <label class="filter-terminal-field">Касса<select id="filter-terminal"></select></label>
             <div class="filter-actions"><button type="submit" class="secondary">Найти</button><button id="filter-reset" type="button" class="filter-reset" hidden>Сбросить</button></div>
           </form>
           <p id="filter-result" class="filter-result" role="status" hidden></p>
