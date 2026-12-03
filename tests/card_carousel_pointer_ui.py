@@ -17,8 +17,8 @@ def capture(page, label):
         page.screenshot(path=path / (label + '.png'))
 
 
-def fixture(browser, mobile=False, rtl=False, reduced=False):
-    page = browser.new_page(viewport={'width': 390 if mobile else 1280, 'height': 850},
+def fixture(browser, mobile=False, rtl=False, reduced=False, width=None):
+    page = browser.new_page(viewport={'width': width or (390 if mobile else 1280), 'height': 850},
                             has_touch=mobile, is_mobile=mobile, device_scale_factor=1,
                             reduced_motion='reduce' if reduced else 'no-preference')
     errors = []
@@ -32,8 +32,10 @@ def fixture(browser, mobile=False, rtl=False, reduced=False):
     page.add_style_tag(path=WEB / 'style.css')
     page.add_script_tag(content="""const $=id=>document.getElementById(id);
       const errors={},epoch=1;
-      const msg=()=>{},currentAccountUsername='anna.preview';
+      const msg=()=>{};let currentAccountUsername='anna.preview';
+      const transferAccounts=[{id:'account-2',bank:'orbit',bank_name:'Орбита Банк',currency:'SIM:VLR'}];
       const cards=['azure','midnight','lilac'].map((design,i)=>({design,id:'card-'+(i+1),
+        account_id:'account-'+(i+1),bank:['velora','orbit','unknown'][i],bank_name:i===0?'Velora Bank':'',
         last_four:'120'+(i+1),status:'active',network:'velora',currency:'SIM:VLR',
         expires_at:'2029-12-01'}));
       let fixtureCount=3;
@@ -128,10 +130,59 @@ def alternate_inputs(browser):
     mobile.close()
 
 
+def artwork(browser):
+    for width in (320, 390, 1280):
+        page, errors = fixture(browser, mobile=width < 700, reduced=True, width=width)
+        faces = page.locator('#card-list .velcard-face')
+        expect(faces.locator('.card-issuer')).to_have_text(['Velora Bank', 'Орбита Банк', 'Эмитент не указан'])
+        expect(faces.locator('.card-network-mark strong')).to_have_text(['Velora Pay'] * 3)
+        expect(faces.locator('.card-holder')).to_have_text(['anna.preview'] * 3)
+        expect(faces.locator('.card-simulation-mark')).to_have_text(['SIMULATION ONLY'] * 3)
+        reference = faces.first.bounding_box()
+        for i in range(3):
+            page.evaluate('(index)=>{scrollToCard(cardTiles()[index]);return new Promise(r=>requestAnimationFrame(r));}', i)
+            face = faces.nth(i)
+            dims = face.bounding_box()
+            assert abs(dims['width'] / dims['height'] - 1.586) < .02, (width, dims)
+            assert abs(dims['width'] - reference['width']) < 1 and abs(dims['height'] - reference['height']) < 1, (width, i, reference, dims)
+            holder = face.locator('.card-holder').bounding_box()
+            expiry = face.locator('.card-expiry').bounding_box()
+            network = face.locator('.card-network-mark').bounding_box()
+            assert holder['x'] + holder['width'] <= expiry['x'] < network['x'], (width, holder, expiry, network)
+            assert network['x'] + network['width'] <= dims['x'] + dims['width']
+            if width != 390 or i == 0:
+                capture(page, f'velcard-{width}px-finish-{i+1}')
+        page.evaluate("""() => {
+          const sample=element('section',undefined,'vc-screen');
+          const detail=element('div',undefined,'vc-detail-visual');
+          const stage=element('div',undefined,'vx-card-stage');stage.id='card-detail-card';
+          stage.append(flipCard(cards[0]));detail.append(stage);sample.append(detail);
+          document.querySelector('#card-list').closest('section').hidden=true;
+          document.body.append(sample);
+        }""")
+        dims = page.locator('#card-detail-card .velcard-face').bounding_box()
+        assert abs(dims['width'] - reference['width']) <= 1 and abs(dims['height'] - reference['height']) <= 1, (width, reference, dims)
+        if width == 320:
+            page.evaluate("""() => {
+              const sample=document.querySelector('#card-list').closest('section');
+              sample.hidden=false;currentAccountUsername='a.very.long.preview.cardholder';
+              cards[0]={...cards[0],bank_name:'Длинное официальное название финансовой организации'};
+              return loadCards();
+            }""")
+            expect(faces.first.locator('.card-issuer')).to_have_attribute('title','Длинное официальное название финансовой организации')
+            expect(faces.first.locator('.card-holder')).to_have_attribute('title','a.very.long.preview.cardholder')
+            expect(page.locator('.card-tile').first).to_have_attribute('aria-label',
+                'Открыть карту ···· 1201 · Длинное официальное название финансовой организации · VLR')
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        assert not errors, errors
+        page.close()
+
+
 if __name__ == '__main__':
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH'), args=['--no-sandbox'])
         desktop(browser)
         alternate_inputs(browser)
+        artwork(browser)
         browser.close()
     print('PASS: desktop carousel drag, click threshold, keyboard, RTL, reduced motion and native mobile swipe')

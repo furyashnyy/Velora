@@ -2348,3 +2348,204 @@ body.bank:not(.mini-bank) [data-panel=history] .history-list .row+.row{border-to
   body.bank:not(.mini-bank) [data-panel=history] .vh-screen .history-total{border-radius:12px}
   body.bank:not(.mini-bank) [data-panel=history] .history-filters{max-width:440px}
 }
+
+/* VelCard artwork. The rail does not set the physical card geometry: the same
+   width/aspect is used for the face, issue preview and front/back in details. */
+.vc-screen{--velcard-width:420px;--velcard-ratio:1.586}
+.vc-screen #card-list .card-tile>.velcard-face,
+.vc-screen #card-preview.velcard-face,
+body.bank .vc-screen #card-detail-card{width:min(100%,var(--velcard-width));max-width:none;margin-inline:auto}
+.vc-screen #card-list .card-tile>.velcard-face,.vc-screen #card-preview.velcard-face{
+  height:auto;aspect-ratio:var(--velcard-ratio)
+}
+.vc-detail-visual .vx-card-stage .card-flip-wrap{max-width:none}
+.vc-detail-visual .vx-card-stage .card-flip-inner,
+.vc-detail-visual .vx-card-stage .card-flip-wrap.is-flipped .card-flip-inner{
+  width:100%;height:auto!important;min-height:0;aspect-ratio:var(--velcard-ratio)
+}
+.vc-screen :is(.velcard-face,.card-realistic-back).azure{
+  --velcard-paper:#224579;--velcard-edge:#172f58;--card-ink:#f6f9ff;
+  --velcard-print:#d1e4ff;--velcard-rule:#e3efff3b;--velcard-etch:#e5f0ff28;--chip-metal:#c8d3e2
+}
+.vc-screen :is(.velcard-face,.card-realistic-back).midnight{
+  --velcard-paper:#333a46;--velcard-edge:#202630;--card-ink:#f7f8fb;
+  --velcard-print:#d6dbe5;--velcard-rule:#f7f8ff38;--velcard-etch:#f0f3ff23;--chip-metal:#bcc4ce
+}
+.vc-screen :is(.velcard-face,.card-realistic-back).lilac{
+  --velcard-paper:#e7d2a9;--velcard-edge:#b49a69;--card-ink:#211d15;
+  --velcard-print:#352c1c;--velcard-rule:#31281b55;--velcard-etch:#4d3d2633;--chip-metal:#e1c999
+}
+.vc-screen :is(.velcard-face,.card-realistic-back):is(.azure,.midnight,.lilac){
+  color:var(--card-ink);background:linear-gradient(112deg,var(--velcard-paper) 27%,var(--velcard-edge));
+  box-shadow:inset 0 0 0 1px var(--velcard-rule)
+}
+.vc-screen .velcard-face{
+  isolation:isolate;grid-template-rows:auto minmax(0,1fr) auto;gap:6px;
+  padding:clamp(12px,4vw,19px)!important;
+}
+.vc-screen .velcard-face::before{
+  inset:0 0 0 23%;opacity:1;
+  background:repeating-radial-gradient(ellipse at 112% -26%,transparent 0 10px,var(--velcard-etch) 11px 12px,transparent 13px 15px);
+  mask-image:linear-gradient(90deg,transparent 4%,#000 85%)
+}
+.vc-screen .velcard-face::after{display:none}
+.vc-screen .velcard-face :is(.card-issuer,.card-status-pill,.card-pan,.card-holder,.card-expiry strong,.card-network-mark strong){color:var(--card-ink)}
+.vc-screen .velcard-face :is(.card-simulation-mark,.card-expiry small,.card-currency-label){color:var(--velcard-print);opacity:1}
+.vc-screen .velcard-face .card-front-top{min-width:0;gap:7px;align-items:flex-start}
+.vc-screen .velcard-face .card-issuer{
+  display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;
+  font-size:clamp(17px,5vw,25px);line-height:1.12;font-weight:720;letter-spacing:-.04em
+}
+.vc-screen .velcard-face .card-status-pill{
+  flex:none;font-size:clamp(10px,2.7vw,11px);font-weight:620;letter-spacing:0;padding:4px 8px;
+  border:1px solid var(--velcard-rule);background:color-mix(in srgb,var(--velcard-edge) 56%,transparent)
+}
+.vc-screen .velcard-face .card-readout{display:grid;align-content:center;justify-items:start;gap:clamp(6px,2vw,13px)}
+.vc-screen .velcard-face .card-hardware{gap:7px}
+.vc-screen .velcard-face .card-currency-label{
+  margin-inline-start:3px;font-size:11px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:.07em
+}
+.vc-screen .velcard-face .card-pan{font-size:clamp(15px,4.7vw,20px);color:var(--card-ink);letter-spacing:.055em}
+.vc-screen .velcard-face .card-front-bottom{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px}
+.vc-screen .velcard-face .card-front-id{gap:4px}
+.vc-screen .velcard-face .card-holder{font-size:clamp(12px,3.8vw,16px);font-weight:690;letter-spacing:0;line-height:1.2}
+.vc-screen .velcard-face .card-simulation-mark{font-size:clamp(8px,2.5vw,10px);line-height:1.15;letter-spacing:.07em;white-space:nowrap}
+.vc-screen .velcard-face .card-front-end{display:flex;align-items:flex-end;justify-content:flex-end;gap:clamp(8px,2.7vw,16px);color:var(--card-ink)}
+.vc-screen .velcard-face .card-expiry{gap:3px;white-space:nowrap}
+.vc-screen .velcard-face .card-expiry small{font-size:clamp(7px,2.15vw,9px);letter-spacing:.04em}
+.vc-screen .velcard-face .card-expiry strong{font-size:clamp(12px,3.8vw,16px);letter-spacing:0}
+.vc-screen .velcard-face .card-network-mark{display:flex;align-items:center;gap:4px;color:var(--card-ink);white-space:nowrap}
+.vc-screen .velcard-face .card-network-mark svg{width:clamp(15px,5vw,26px);height:auto;flex:none}
+.vc-screen .velcard-face .card-network-mark strong{font-size:clamp(11px,3.3vw,16px);line-height:1.1;letter-spacing:-.04em}
+.vc-screen .card-realistic-back :is(.card-copy-row code,.card-copy-btn,.card-back-head small){color:var(--card-ink)}
+@media(max-width:360px){
+  .vc-screen .velcard-face{padding:10px!important;gap:5px}
+  .vc-screen .velcard-face .card-network-mark{gap:3px}
+  .vc-screen .velcard-face .card-holder{font-size:12px}
+  .vc-screen .velcard-face .card-front-end{gap:6px}
+}
+body.bank .vc-screen :is(#card-list,.card-tile,.card-flip-inner,.vc-pager-arrow,.vc-dot):focus-visible{
+  outline:2px solid color-mix(in srgb,var(--text) 88%,var(--surface));outline-offset:3px;box-shadow:none
+}
+
+/* Banking input feedback: neutral authored rings, no platform-blue paint.
+   Auth and payment errors keep their separate danger treatment. */
+body.bank{
+  --bank-focus:color-mix(in srgb,var(--text) 86%,var(--surface));
+  --bank-focus-soft:color-mix(in srgb,var(--text) 35%,transparent)
+}
+body.bank :is(#dashboard,#auth) :is(button,a,input,select,textarea):focus-visible{
+  outline:2px solid var(--bank-focus);outline-offset:3px
+}
+body.bank :is(#dashboard,#auth) :is(input,select,textarea):focus{
+  border-color:var(--bank-focus-soft);box-shadow:none
+}
+body.bank :is(#dashboard,#auth) :is(input,select,textarea):focus:not(:focus-visible){outline:none}
+body.bank #auth .rev-field input:focus{border-color:#ffffff72}
+body.bank #auth .rev-field input:focus-visible{outline:2px solid #e0e5ee;outline-offset:2px}
+body.bank :is(#dashboard,#auth) :is(input,select,textarea)[aria-invalid=true]{
+  border-color:#d15c60;outline-color:#d15c60
+}
+body.bank :is(#auth,.mini-bank-gate) .vo-wrap{--vo-focus:#e0e5ee}
+body.bank #dashboard .vtransfer-money input:focus-visible,
+body.bank #dashboard .vtransfer-field :is(input,select):focus-visible{
+  outline-offset:2px
+}
+body.bank #dashboard #payment-confirm-heading:focus{outline:none}
+body.bank #dashboard #payment-confirm-heading:focus-visible{
+  outline:2px solid var(--bank-focus);outline-offset:3px;border-radius:4px
+}
+
+/* Transfer path: amount and currency read together, essentials separated from
+   secondary tools. Only moving from details to review animates the workspace. */
+body.bank .vpay-screen .vpay-transfer{
+  --vtransfer-fill:#e9edf4;--vtransfer-ink:#151e30;--vtransfer-sub:#465369;
+  padding:clamp(15px,3vw,26px);border:1px solid var(--line);border-radius:20px
+}
+body.bank.dark .vpay-screen .vpay-transfer{
+  --vtransfer-fill:#24334c;--vtransfer-ink:#f7faff;--vtransfer-sub:#c1cdde
+}
+body.bank .vpay-screen .vpay-transfer :is(#transfer-form,#confirm-box){gap:16px}
+.vtransfer-header{display:grid;gap:8px;min-width:0}
+.vtransfer-header h3{font-size:clamp(20px,4.6vw,27px);letter-spacing:-.03em;line-height:1.13}
+.vtransfer-steps{display:flex;flex-wrap:wrap;gap:4px 12px;padding:0;margin:0;align-items:center;list-style:none}
+.vtransfer-steps li{padding:3px 0;font-size:12px;line-height:1.2;color:var(--muted);font-weight:550}
+.vtransfer-steps li[aria-current=step]{color:var(--text);font-weight:700}
+.vtransfer-steps li+li::before{content:"";display:inline-block;width:4px;height:4px;border-radius:50%;background:var(--muted);margin-inline-end:12px;vertical-align:middle}
+.vtransfer-amount{
+  display:grid;gap:4px;min-width:0;padding:clamp(13px,3vw,20px);background:var(--vtransfer-fill);color:var(--vtransfer-ink);border-radius:14px;
+  min-height:114px;align-content:center
+}
+.vpay-transfer .vtransfer-amount :is(label,small){color:var(--vtransfer-sub);font-weight:600;font-size:13px}
+.vtransfer-money{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;min-width:0;align-items:center}
+body.bank #dashboard .vtransfer-money #sum{
+  margin:0;padding:1px 5px 1px 0;background:none;color:var(--vtransfer-ink);border:1px solid transparent;
+  border-radius:5px;width:100%;min-width:0;min-height:44px;font-size:clamp(34px,8vw,56px);
+  letter-spacing:-.05em;line-height:1.06;font-variant-numeric:tabular-nums;font-weight:720
+}
+body.bank #dashboard .vtransfer-money #sum::placeholder{color:var(--vtransfer-sub);opacity:.84}
+body.bank #dashboard .vtransfer-money #sum:focus-visible{outline-color:var(--vtransfer-ink)}
+body.bank #dashboard .vtransfer-money #sum[aria-invalid=true]{border-color:#d15c60;outline-color:#d15c60}
+.vtransfer-money>span{
+  display:inline-grid;place-items:center;min-height:27px;padding:2px 6px;border-radius:6px;
+  border:1px solid color-mix(in srgb,var(--vtransfer-ink) 24%,transparent);font-size:13px;font-weight:700;letter-spacing:.045em
+}
+.vtransfer-balance{display:flex;flex-wrap:wrap;gap:3px 8px;align-items:center;color:var(--vtransfer-sub);font-size:12px}
+.vtransfer-balance strong{color:var(--vtransfer-ink);font-weight:680;font-variant-numeric:tabular-nums}
+.vtransfer-fields{display:grid;gap:11px;min-width:0}
+.vpay-transfer .vtransfer-field{display:grid;gap:4px;min-width:0;color:var(--text);font-size:14px;font-weight:680}
+.vtransfer-field>small{font-size:12px;font-weight:500;line-height:1.4;color:var(--muted)}
+.vpay-transfer .vtransfer-field :is(input,select){
+  display:block;margin-top:3px;min-width:0;width:100%;min-height:44px;padding:9px 10px;
+  border:1px solid var(--line);border-radius:9px;background:var(--field);color:var(--text);font-size:14px;font-weight:550
+}
+.vtransfer-field input::placeholder{color:var(--muted);opacity:.88}
+.vtransfer-footer{display:grid;gap:8px;margin-top:2px;min-width:0}
+.vpay-screen .vtransfer-footer :is(.vpay-primary,.vpay-cancel){border-radius:10px}
+.vtransfer-footer .vpay-primary svg{width:18px;height:18px;flex:none}
+.vtransfer-footer .vpay-primary:disabled{opacity:.5}
+#transfer-form[aria-busy=true] #review{cursor:progress}
+.vtransfer-review-amount{min-height:106px}
+.vtransfer-review-amount strong{
+  color:var(--vtransfer-ink);font-size:clamp(30px,7vw,50px);font-variant-numeric:tabular-nums;
+  letter-spacing:-.04em;line-height:1.14;overflow-wrap:anywhere
+}
+.vtransfer-review{margin:0;padding:0;display:grid;min-width:0}
+.vtransfer-review>div{
+  min-width:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:8px;
+  padding:9px 0;border-bottom:1px solid var(--line);font-size:13px
+}
+.vtransfer-review dt{color:var(--muted)}
+.vtransfer-review dd{margin:0;font-weight:650;text-align:end;overflow-wrap:anywhere}
+.vtransfer-review-actions{display:grid;grid-template-columns:minmax(62px,.7fr) minmax(0,1.3fr);gap:8px}
+.vtransfer-side{
+  min-width:0;align-self:start;display:grid;gap:15px;padding:clamp(13px,2.4vw,18px);
+  border:1px solid var(--line);border-radius:18px;background:var(--surface)
+}
+body.bank:not(.mini-bank) .vtransfer-side>:is(.vpay-contacts,.vpay-services){grid-area:auto}
+body.bank .vpay-screen .vtransfer-side .vpay-contacts{
+  padding:0 0 12px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent
+}
+body.bank .vpay-screen .vtransfer-side .vpay-contacts .text-btn{min-height:44px;padding-inline:0}
+body.bank .vpay-screen .vtransfer-side :is(.vpay-search,.vpay-service-list){border:0;border-radius:9px;padding-inline:8px}
+body.bank .vpay-screen .vtransfer-side .vpay-search{background:var(--field)}
+body.bank .vpay-screen .vtransfer-side .vpay-service-list{padding-inline:0}
+body.bank .vpay-screen .vtransfer-side .vpay-service{min-height:58px}
+body.bank .vpay-screen .vtransfer-side .vpay-service-icon{width:35px;height:35px;border-radius:9px}
+body.bank .vpay-screen .vtransfer-side .vpay-service-icon svg{width:19px;height:19px}
+body.bank .vpay-screen .vtransfer-side .vpay-search-empty{min-height:52px;padding-block:10px;margin-top:0}
+body.bank #dashboard .vtransfer-footer .vpay-primary:not(:disabled):hover{background:color-mix(in srgb,var(--text) 89%,var(--blue))}
+@media(min-width:1050px){
+  body.bank:not(.mini-bank) #dashboard [data-panel=payments] .vpay-screen{
+    grid-template-columns:minmax(0,1.38fr) minmax(0,1fr);
+    grid-template-areas:'heading heading' 'transfer sidebar'
+  }
+  body.bank:not(.mini-bank) .vtransfer-side{grid-area:sidebar}
+}
+@media(min-width:1220px){
+  body.bank:not(.mini-bank) .vtransfer-fields{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+}
+@media(prefers-reduced-motion:no-preference){
+  .vpay-transfer #confirm-box:not([hidden]){animation:vtransfer-review-in 190ms cubic-bezier(.22,1,.36,1) both}
+  @keyframes vtransfer-review-in{from{opacity:.48;translate:6px 0}to{opacity:1;translate:0 0}}
+}

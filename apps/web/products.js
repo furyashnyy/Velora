@@ -59,18 +59,44 @@ function cardHardware(){
   row.innerHTML='<svg class="card-chip" viewBox="0 0 42 32" fill="none"><rect x=".5" y=".5" width="41" height="31" rx="6" fill="currentColor" stroke="#847149" stroke-width=".8"/><g stroke="#89754a" stroke-width=".8"><path d="M1 10h12l4 4v4l-4 4H1M41 10H29l-4 4v4l4 4h12M13 1v9m16-9v9M13 22v9m16-9v9"/><rect x="17" y="9" width="8" height="14" rx="2"/></g></svg><svg class="card-contactless" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M6 9a5 5 0 0 1 0 6M10 6a9 9 0 0 1 0 12M14 3a13 13 0 0 1 0 18"/></svg>';
   return row;
 }
+function cardIssuer(card){
+  const declared=typeof card.bank_name==='string'?card.bank_name.trim():'';
+  if(declared)return declared;
+  const accounts=typeof transferAccounts!=='undefined'?transferAccounts:[];
+  const account=accounts.find(a=>card.account_id?a.id===card.account_id:a.bank===card.bank&&a.currency===card.currency);
+  const bank=typeof account?.bank_name==='string'?account.bank_name.trim():'';
+  return bank||(typeof knownBankName==='function'?knownBankName(account?.bank||card.bank):'')||'Эмитент не указан';
+}
+function cardNetworkMark(id){
+  const mark=element('span',undefined,'card-network-mark');
+  if(id==='velora'){
+    mark.innerHTML='<svg viewBox="0 0 30 24" fill="none" aria-hidden="true"><path d="M2 4h6l6 10L20 4h7L16 22h-5L2 4Z" fill="currentColor"/><path d="M25 14h4l-3.5 6h-4l3.5-6Z" fill="currentColor"/></svg>';
+    mark.append(element('strong','Velora Pay'));
+  }else if(CARD_NETWORKS[id])mark.append(element('strong',CARD_NETWORKS[id].label));
+  else mark.append(element('strong','Виртуальная карта'));
+  return mark;
+}
 function populateCardFront(v,c,preview=false){
-  v.classList.add('card-realistic');
+  v.classList.add('card-realistic','velcard-face');
   const top=element('div',undefined,'card-front-top');
-  top.append(element('b','velora.'),element('span',preview?'VIRTUAL':cardStatus(c),'card-status-pill'));
+  const brand=element('b',cardIssuer(c),'card-issuer');
+  brand.title=brand.textContent;
+  const status=element('span',preview?'Образец':cardStatus(c),'card-status-pill');
+  status.dataset.cardStatus=preview?'preview':c.status;
+  top.append(brand,status);
   const pan=preview?'••••• •••• •••• ••••':cardNumber(c).masked;
-  const bottom=element('div',undefined,'card-front-bottom'),info=element('div',undefined,'card-front-id');
+  const readout=element('div',undefined,'card-readout');
+  const hardware=cardHardware();
+  hardware.append(element('span',cardCurrency(c),'card-currency-label'));
+  readout.append(hardware,element('div',pan,'card-pan'));
+  const bottom=element('div',undefined,'card-front-bottom'),info=element('div',undefined,'card-front-id'),end=element('div',undefined,'card-front-end');
   const holder=element('code',holderName(),'card-holder');holder.dataset.cardHolder='';holder.title=holderName();
-  info.append(holder,element('small',cardNetwork(c.network).label+' · '+cardCurrency(c)));
+  info.append(holder,element('small','SIMULATION ONLY','card-simulation-mark'));
   const expiry=element('div',undefined,'card-expiry');
   expiry.append(element('small','VALID THRU'),element('strong',preview?'—':cardExpiry(c.expires_at)));
-  bottom.append(info,expiry);
-  v.append(top,cardHardware(),element('div',pan,'card-pan'),bottom,element('small','SIMULATION ONLY','card-simulation-mark'));
+  end.append(expiry,cardNetworkMark(c.network));
+  bottom.append(info,end);
+  v.append(top,readout,bottom);
   return v;
 }
 function flipCard(c){
@@ -108,7 +134,7 @@ function previewCard(){
   const design=$('card-design').value,network=$('card-network').value;
   const c=element('div',undefined,'card-preview '+(['azure','midnight','lilac'].includes(design)?design:'azure'));
   c.id='card-preview';
-  populateCardFront(c,{design,network,currency:$('card-currency').value},true);
+  populateCardFront(c,{design,network,currency:$('card-currency').value,bank:$('card-bank').value},true);
   const old=$('card-preview');if(old)old.replaceWith(c);return c;
 }
 function syncCardCurrency(){
@@ -137,7 +163,7 @@ function initCardNew(){
   if(!$('card-network').dataset.ready){
     $('card-network').dataset.ready='1';
     $('card-network').onchange=syncCardCurrency;
-    $('card-bank').onchange=syncMultiCurrencyOption;
+    $('card-bank').onchange=()=>{syncMultiCurrencyOption();previewCard();};
     $('card-design').onchange=previewCard;
     $('card-currency').onchange=()=>{syncIssueBanks();previewCard();};
   }
@@ -261,7 +287,7 @@ async function loadCards(){
       list.append(empty);
     }else{
       for(const c of cardsCache){
-        const b=element('button',undefined,'card-tile');b.type='button';b.setAttribute('aria-label','Открыть карту ···· '+cardNumber(c).last);
+        const b=element('button',undefined,'card-tile');b.type='button';b.setAttribute('aria-label','Открыть карту ···· '+cardNumber(c).last+' · '+cardIssuer(c)+' · '+cardCurrency(c));
         b.dataset.cardId=c.id;
         b.append(cardVisual(c));
         b.onclick=()=>openCard(c.id);
@@ -298,7 +324,7 @@ async function loadCardDetail(){
     $('card-detail-card').replaceChildren(flipCard(c));
     reveal.disabled=false;reveal.onclick=()=>{const inner=$('card-detail-card').querySelector('.card-flip-inner');if(inner)inner.click();};
     const meta=$('card-detail-meta');
-    for(const [label,value] of [['Платёжная система',cardNetwork(c.network).label],['Валюта',c.multicurrency?'Мультивалютное зачисление':cardCurrency(c)+' · '+cardNetwork(c.network).label],['Статус',cardStatus(c)],['Банк счёта',c.bank_name||c.bank],['Действует до',new Date(c.expires_at).toLocaleDateString(window.VeloraI18n?window.VeloraI18n.locale():'ru-RU')]]){
+    for(const [label,value] of [['Банк-эмитент',cardIssuer(c)],['Держатель карты',holderName()],['Платёжная система',cardNetwork(c.network).label],['Валюта',c.multicurrency?'Мультивалютное зачисление':cardCurrency(c)+' · '+cardNetwork(c.network).label],['Статус',cardStatus(c)],['Действует до',new Date(c.expires_at).toLocaleDateString(window.VeloraI18n?window.VeloraI18n.locale():'ru-RU')]]){
       const row=element('div',undefined,'card-meta-row');row.append(element('span',label),element('strong',value));meta.append(row);
     }
     const idRow=element('div',undefined,'card-meta-row card-meta-wide');idRow.append(element('span','ID карты'),element('code',c.identifier));

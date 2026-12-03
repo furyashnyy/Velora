@@ -173,28 +173,48 @@
 <section data-panel="payments" hidden>
 <div class="vpay-screen">
   <header class="vpay-heading"><h2>Платежи</h2><button class="vpay-top-action" type="button" data-go="planning" aria-label="Сохранённые получатели"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m17-13v6m-3-3h6M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8"/></svg></button></header>
-  <div class="vpay-contacts"><div class="vpay-section-head"><h3>Получатели</h3><button class="text-btn" type="button" data-go="planning">Все</button></div><div id="payment-contacts" class="contact-rail" aria-live="polite"></div></div>
   <div class="vpay-transfer">
-    <form id="transfer-form">
-      <h3>Перевод по номеру карты</h3>
-      <label>Списать со счёта<select id="transfer-source" required></select></label>
-      <label class="vpay-amount-label">Сумма<span class="vpay-amount-input"><input id="sum" required inputmode="decimal" autocomplete="off" placeholder="0,00"><span id="transfer-currency" aria-hidden="true"></span></span></label>
-      <div class="vpay-balance"><span>Баланс</span><strong id="payment-balance">—</strong></div>
-      <label class="vpay-recipient">Номер карты Velora<input id="recipient" required inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="24" placeholder="00000 0000 0000 0000"></label>
-      <p class="vpay-note">Только виртуальные карты Velora · без комиссии</p>
-      <button class="primary vpay-primary" id="review">Проверить перевод</button>
+    <form id="transfer-form" novalidate>
+      <header class="vtransfer-header">
+        <h3>Перевод по номеру карты</h3>
+        <ol class="vtransfer-steps" aria-label="Шаги перевода"><li aria-current="step">1. Реквизиты</li><li>2. Проверка</li></ol>
+      </header>
+      <div class="vtransfer-amount">
+        <label for="sum">Сумма перевода</label>
+        <div class="vtransfer-money"><input id="sum" required inputmode="decimal" autocomplete="off" placeholder="0,00" aria-describedby="transfer-currency payment-balance"><span id="transfer-currency">VLR</span></div>
+        <div class="vtransfer-balance"><span>Баланс счёта</span><strong id="payment-balance">—</strong></div>
+      </div>
+      <div class="vtransfer-fields">
+        <label class="vtransfer-field"><span>Кому</span><small>Номер виртуальной карты Velora</small><input id="recipient" aria-label="Номер виртуальной карты Velora" required inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="24" placeholder="00000 0000 0000 0000"></label>
+        <label class="vtransfer-field"><span>Со счёта</span><small>Выберите счёт для списания</small><select id="transfer-source" aria-label="Счёт списания" required></select></label>
+      </div>
+      <div class="vtransfer-footer"><p class="vpay-note">Без комиссии · только виртуальные средства</p>
+        <button class="primary vpay-primary" id="review">Проверить перевод <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+      </div>
     </form>
     <div id="confirm-box" hidden>
-      <h3>Подтверждение</h3>
-      <div class="vpay-confirm-amount"><small>Сумма перевода</small><strong id="payment-confirm-amount">—</strong></div>
-      <label>Банк зачисления<select id="payment-confirm-bank"></select></label>
-      <div class="vpay-confirm-rows"><div><span>Введённая карта</span><code id="payment-confirm-recipient"></code></div><div><span>Комиссия</span><strong id="payment-confirm-fee">—</strong></div></div>
-      <p id="summary" class="sr-only" aria-live="polite"></p><p class="vpay-note">Проверьте номер карты и банк. Запрос действителен 5 минут.</p>
-      <button class="primary vpay-primary" id="send">Подтвердить</button><button class="vpay-cancel" id="cancel">Отмена</button>
+      <header class="vtransfer-header">
+        <h3 id="payment-confirm-heading" tabindex="-1">Проверьте перевод</h3>
+        <ol class="vtransfer-steps" aria-label="Шаги перевода"><li>1. Реквизиты</li><li aria-current="step">2. Проверка</li></ol>
+      </header>
+      <div class="vtransfer-amount vtransfer-review-amount"><small>Получатель получит</small><strong id="payment-confirm-amount">—</strong></div>
+      <dl class="vtransfer-review">
+        <div><dt>Карта получателя</dt><dd id="payment-confirm-recipient">—</dd></div>
+        <div><dt>Со счёта</dt><dd id="payment-confirm-source">—</dd></div>
+        <div><dt>Комиссия</dt><dd id="payment-confirm-fee">—</dd></div>
+      </dl>
+      <label class="vtransfer-field"><span>Банк зачисления</span><select id="payment-confirm-bank"></select></label>
+      <p id="summary" class="sr-only" aria-live="polite"></p>
+      <div class="vtransfer-footer"><p class="vpay-note">Проверьте карту и банк. Запрос действителен 5 минут.</p>
+        <div class="vtransfer-review-actions"><button class="vpay-cancel" id="cancel" type="button">Назад</button><button class="primary vpay-primary" id="send" type="button">Отправить</button></div>
+      </div>
     </div>
     <p class="message" id="transfer-message" role="status" aria-live="polite"></p>
   </div>
+  <aside class="vtransfer-side" aria-label="Другие способы перевода">
+  <div class="vpay-contacts"><div class="vpay-section-head"><h3>Получатели</h3><button class="text-btn" type="button" data-go="planning">Управлять</button></div><div id="payment-contacts" class="contact-rail" aria-live="polite"></div></div>
   <section class="vpay-services"><div class="vpay-section-head"><h3>Способы оплаты</h3></div><label class="vpay-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 3.5a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l5 5"/></svg><span class="sr-only">Поиск способов оплаты</span><input id="payments-search" type="search" placeholder="Поиск способов оплаты"></label><div class="vpay-service-list"><button class="network-entry vpay-service" type="button" data-go="templates"><span class="vpay-service-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg></span><span class="vpay-service-text"><strong>Шаблоны</strong><small>Сохранённые реквизиты и суммы</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button><button class="network-entry vpay-service" type="button" data-go="requests"><span class="vpay-service-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><span class="vpay-service-text"><strong>Запросить деньги</strong><small>Получить или отправить запрос</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button><button class="network-entry vpay-service" type="button" data-go="checkout"><span class="vpay-service-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18v12H3zM3 10h18m-14 4h3"/></svg></span><span class="vpay-service-text"><strong>Оплата счёта</strong><small>Внутренние покупки Velora</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button><button class="network-entry vpay-service" type="button" data-go="settlements"><span class="vpay-service-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-5 9 5M3 20h18M6 12v5m6-5v5m6-5v5"/></svg></span><span class="vpay-service-text"><strong>Между своими счетами</strong><small>Переместить средства в другой банк</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></div><p id="payments-search-empty" class="vpay-search-empty" role="status" hidden>Ничего не найдено.</p></section>
+  </aside>
   <p class="vpay-foot">Velora · Финансовая симуляция</p>
 </div>
 </section><section data-panel="history" hidden><div class="vpay-subscreen vh-screen">
@@ -233,7 +253,7 @@
     <div class="vc-preview-stage"><div class="card-preview azure" id="card-preview"><b>velora.</b><span>VIRTUAL · SIMULATION</span><strong>SIMCARD</strong><small>НЕ НАСТОЯЩИЕ ДЕНЬГИ</small></div></div>
     <div class="vc-form-fields">
       <h3>Настройте карту</h3>
-      <label>Дизайн<select id="card-design"><option value="azure">Lime · Cash Card</option><option value="midnight">Midnight · графит</option><option value="lilac">Gold · золото</option></select></label>
+      <label>Дизайн<select id="card-design"><option value="azure">Cobalt · синий</option><option value="midnight">Midnight · графит</option><option value="lilac">Gold · золото</option></select></label>
       <label>Платёжная система<select id="card-network"><option value="velora">Velora Pay</option><option value="nova">Nova Rail</option><option value="elion">Elion Link</option></select></label>
       <label>Валюта<select id="card-currency"></select></label>
       <label>Банк счёта<select id="card-bank" required></select></label><label id="card-multicurrency-option" hidden><span><input id="card-multicurrency" type="checkbox"> Принимать переводы в нескольких валютах</span><small>На мои открытые счета Velora, без конвертации</small></label><p class="muted" id="card-network-note"></p>

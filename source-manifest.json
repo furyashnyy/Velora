@@ -493,13 +493,13 @@
     },
     {
       "path": "apps/web/bank.html",
-      "bytes": 130920,
-      "sha256": "9c1a1a34b99ca724067b80ebb20fa842cfe5046953a374b6f077551a4b4620be"
+      "bytes": 132441,
+      "sha256": "9bb06755c697969fb40d755e89e460036a3db5ff0fd70e517fee108af7de34e0"
     },
     {
       "path": "apps/web/bank.js",
-      "bytes": 79668,
-      "sha256": "374c6f774fe49b98b04c806d6e083f92349b679f5aeabb1a04b00f5c92e4cf86"
+      "bytes": 81368,
+      "sha256": "08f98d4aeea5431c59ce133841ea13e1b2112b073ae0b93b70e6ed7fcc60c9b3"
     },
     {
       "path": "apps/web/developers.css",
@@ -533,8 +533,8 @@
     },
     {
       "path": "apps/web/i18n.js",
-      "bytes": 105929,
-      "sha256": "7a0fdeb03c01a1d22091f78bc5ecf9046e75615a649da89a98949dfbcd793815"
+      "bytes": 107617,
+      "sha256": "336ea4a4295758a214b85b1cecae3ce0a700b6f8512f6ccc71d51b95048c4896"
     },
     {
       "path": "apps/web/interaction.css",
@@ -658,8 +658,8 @@
     },
     {
       "path": "apps/web/products.js",
-      "bytes": 29774,
-      "sha256": "dbb1a00122d432168a56b57e701244dca682f90a7dfd1a12384e2241b32b732c"
+      "bytes": 31379,
+      "sha256": "a55de9ab272952eada29c43f697446526e25cbf57706584dda54428c72682416"
     },
     {
       "path": "apps/web/regulation.js",
@@ -673,8 +673,8 @@
     },
     {
       "path": "apps/web/style.css",
-      "bytes": 200158,
-      "sha256": "26367a4963c1131924e9190a4f40fa915e3270316a82959b124a457f90b37d8f"
+      "bytes": 213049,
+      "sha256": "335c1d3981f8859242d7e7b6f5c8fd2edf0eadc49637379bfb771be850543ac9"
     },
     {
       "path": "apps/web/support.js",
@@ -2323,8 +2323,8 @@
     },
     {
       "path": "tests/card_carousel_pointer_ui.py",
-      "bytes": 6516,
-      "sha256": "e37f765986ff381bc0de45a72b0d1bb11bd85a96207f8fdb540a41065d805fa7"
+      "bytes": 10217,
+      "sha256": "5819ba7015b20dc933c5fc6940f8fd71c1dd1927df972577a96e375bfa86ee1f"
     },
     {
       "path": "tests/card_transfers_smoke.py",
@@ -2333,8 +2333,8 @@
     },
     {
       "path": "tests/card_transfers_ui.py",
-      "bytes": 6201,
-      "sha256": "50fe409137bcc8557405f8b9b9bf5c4cf45f8453fb23ec2c3a39a7a053476bc5"
+      "bytes": 9113,
+      "sha256": "0ec958e92180c88f0aab525001af4eaa2e667a504d53c3a8416936547b158123"
     },
     {
       "path": "tests/companies_smoke.py",
