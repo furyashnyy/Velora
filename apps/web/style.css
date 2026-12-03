@@ -2650,3 +2650,11 @@ body.bank #dashboard .vtransfer-footer .vpay-primary:not(:disabled):hover{backgr
 
 .checkout-review-hold{display:grid;gap:4px;margin:12px 0;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--field);font-size:13px;line-height:1.45}
 .checkout-review-hold p{color:var(--muted)}
+
+
+.issuer-authorization form{margin-top:16px}
+.issuer-authorization .issuer-toggle{display:flex;align-items:center;gap:12px;min-height:44px}
+.issuer-authorization .issuer-toggle input{width:20px;height:20px;flex:none;margin:0;padding:0;accent-color:var(--text)}
+.issuer-authorization #manage-issuer-minutes{width:min(100%,180px)}
+.issuer-authorization #manage-issuer-window-hint{margin:0}
+.issuer-authorization #manage-issuer-save,.issuer-authorization #manage-issuer-reload{justify-self:start}

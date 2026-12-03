@@ -214,7 +214,7 @@ with sync_playwright() as pw:
     const $=id=>document.getElementById(id), errors={{}}, MINI_BANK=true; let fastPayLaunch=true, epoch=1,token='fixture';
     const element=(tag,text)=>Object.assign(document.createElement(tag),{{textContent:text??''}});
     const uuid=()=>/^[a-f0-9-]{{36}}$/, money=n=>n==='1250'?'12,50':'25,00', dateLabel=()=> 'Сегодня в 16:00';
-    const msg=(id,text='')=>$(id).textContent=text, err=error=>error.message;
+    const msg=(id,text='')=>$(id).textContent=text, err=error=>errors[error.message]||error.message;
     const calls=[];let pay={{{','.join(f'{k}:{v!r}' for k,v in pinfo.items() if isinstance(v,str))}}};
     pay.status='pending'; let userConfirmed=true; const confirmationPrompts=[];
     window.confirm=prompt=>{{confirmationPrompts.push(prompt);return userConfirmed;}};
@@ -223,13 +223,22 @@ with sync_playwright() as pw:
     window.Telegram={{WebApp:{{isVersionAtLeast:()=>true,showScanQrPopup:(_,cb)=>window.scan=cb}}}};
     async function api(path) {{
       calls.push(['GET',path]);
-      if(path==='/cards')return {{items:[{{id:'{card}',status:'active',currency:'SIM:VLR',bank:'velora',last_four:'3457',expires_at:'2099-12-29'}}]}};
+      if(path==='/cards')return {{items:[
+        {{id:'{card}',status:'active',currency:'SIM:VLR',network:'velora',bank:'velora',bank_name:'Velora Bank',last_four:'3457',expires_at:'2099-12-29'}},
+        {{id:'a1111111-1111-4111-8111-111111111111',status:'active',currency:'SIM:VLR',network:'velora',bank:'fjord',bank_name:'Фьорд Банк',last_four:'1206',expires_at:'2099-12-29'}},
+        {{id:'wrong-network',status:'active',currency:'SIM:VLR',network:'novara',bank:'other',bank_name:'Сторонняя сеть',last_four:'1202',expires_at:'2099-12-29'}},
+        {{id:'wrong-currency',status:'active',currency:'SIM:NVA',network:'velora',bank:'other',bank_name:'Другая валюта',last_four:'1203',expires_at:'2099-12-29'}},
+        {{id:'expired',status:'active',currency:'SIM:VLR',network:'velora',bank:'other',bank_name:'Просроченная',last_four:'1204',expires_at:'2000-01-01'}},
+        {{id:'frozen',status:'frozen',currency:'SIM:VLR',network:'velora',bank:'other',bank_name:'Замороженная',last_four:'1205',expires_at:'2099-12-29'}}
+      ]}};
       if(path==='/network/payments')return {{items:[]}};
       if(path==='/network/payments/{pid}')return {{...pay}};
       throw Error('unexpected route '+path);
     }}
-    async function mutate(path,body) {{
-      calls.push(['POST',path,body]);pay.status='authorized';pay.hold_expires_at=Math.floor(Date.now()/1000)+(pay.authorization_hold_seconds||600);return true;
+    let refusal=null;
+    async function mutate(path,body,button,message,withKey,formatter) {{
+      calls.push(['POST',path,body]);
+      if(refusal){{msg(message,formatter(new Error(refusal)));return false;}}pay.status='authorized';pay.hold_expires_at=Math.floor(Date.now()/1000)+(pay.authorization_hold_seconds||600);return true;
     }}
     async function refresh(){{}}
     """)
@@ -373,6 +382,26 @@ with sync_playwright() as pw:
     p.evaluate("paintCapture({hold_expires_at:Math.floor(Date.now()/1000)+120})")
     assert capture.count() == 0
     assert 'Velora Merchant' in p.locator('#capture-controls').inner_text()
+    p.evaluate("""() => {
+      Object.assign(pay,{status:'pending',card_authorization:true,hold_expires_at:null});
+      return lookupCheckout(pay.id);
+    }""")
+    p.locator('#payment-review').wait_for()
+    assert p.locator('#payment-card option').all_text_contents() == [
+        'Velora Bank · •••• 3457', 'Фьорд Банк · •••• 1206'
+    ]
+    other_card = 'a1111111-1111-4111-8111-111111111111'
+    p.locator('#payment-card').select_option(other_card)
+    p.evaluate("refusal='card_authorization_disabled';calls.length=0;userConfirmed=true")
+    p.locator('#authorize-button').click()
+    assert 'Банк, выпустивший карту, не разрешает авторизацию' in p.locator('#checkout-message').inner_text()
+    assert p.locator('#payment-review').is_visible()
+    p.evaluate("refusal=null;calls.length=0")
+    p.locator('#authorize-button').click()
+    p.locator('#payment-feedback').wait_for()
+    assert p.evaluate("calls.find(x=>x[0]==='POST').slice(1)") == [
+        '/network/payments/' + pid + '/authorize', {'card_id': other_card, 'amount_minor': '2500'}
+    ]
     assert not errors, errors
     browser.close()
 print('PASS: mobile hosted checkout, QR UI, untrusted QR rejection, explicit confirm, typed, saved and Fast Pay, timed reserve and verification disclosures')

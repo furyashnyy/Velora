@@ -19,6 +19,8 @@ FUTURE = '2099-12-01T10:15:00Z'
 C = '11111111-1111-4111-8111-111111111111'
 M = '22222222-2222-4222-8222-222222222222'
 T = '33333333-3333-4333-8333-333333333333'
+M2 = '28282828-2828-4282-8282-282828282828'
+T2 = '38383838-3838-4383-8383-383838383838'
 KEY = '44444444-4444-4444-8444-444444444444'
 P = '55555555-5555-4555-8555-555555555555'
 H = '66666666-6666-4666-8666-666666666666'
@@ -39,7 +41,11 @@ payments = [
     item('88888888-8888-4888-8888-888888888888', 'Заказ № 248', '124900', 'captured'),
     item('99999999-9999-4999-8999-999999999999', 'Печать фотокниги', '42000', 'pending'),
 ]
-merchants = [{'id': M, 'company_id': C, 'name': 'Студия Форма', 'terminals': [{'id': T, 'name': 'Онлайн-заказы'}]}]
+merchants = [
+    {'id': M, 'company_id': C, 'name': 'Студия Форма', 'terminals': [{'id': T, 'name': 'Онлайн-заказы'}]},
+    {'id': M2, 'name': 'Буксир', 'card_authorization_enabled':False, 'authorization_amount_minor':'500',
+     'terminals':[{'id':T2,'name':'Второй сайт','authorization_amount_minor':'999'}]},
+]
 companies = [{'id': C, 'name': 'Студия Форма', 'balance_minor': '890000'}]
 
 
@@ -48,6 +54,9 @@ class Server:
     credential = None
     captures = []
     terminal_defaults = []
+    shop_policy = {'enabled':True,'amount_minor':None,'version':0}
+    shop_posts = []
+    conflict = False
 
     def serve(self, route):
         req = route.request
@@ -99,6 +108,10 @@ class Server:
             result = {'items':items,'next_cursor':None,'summary':{'captured_minor':'124900','authorized_minor':'250000'}}
         elif path == '/network/payments' and method == 'POST':
             assert len(req.headers['idempotency-key']) == 36
+            if body.get('card_authorization') and not self.shop_policy['enabled']:
+                result = {'error':'merchant_card_authorization_disabled'}
+                route.fulfill(status=409,content_type='application/json',body=json.dumps(result))
+                return
             if body.get('card_authorization'):
                 assert body == {'terminal_id':T,'description':'Авторизация заказа','amount_minor':'200',
                                 'card_authorization':True}
@@ -124,6 +137,22 @@ class Server:
                     assert not req.post_data
                 p['status'] = {'refund':'refunded','cancel':'cancelled','capture':'captured'}[action]
             result = p
+        elif path == f'/network/merchants/{M}/card-authorization':
+            if method == 'POST':
+                assert set(body) == {'enabled','amount_minor','version'}
+                self.shop_posts.append(body)
+                if self.conflict:
+                    self.shop_policy.update(amount_minor='300',version=self.shop_policy['version']+1)
+                    self.conflict = False
+                if body['version'] != self.shop_policy['version']:
+                    status, result = 409, {'error':'state_changed'}
+                else:
+                    self.shop_policy.update(body,version=body['version']+1)
+                    result = self.shop_policy
+                merchants[0].update(card_authorization_enabled=self.shop_policy['enabled'],
+                                    authorization_amount_minor=self.shop_policy['amount_minor'])
+            else:
+                result = self.shop_policy
         elif path == f'/network/terminals/{T}/authorization':
             terminal = merchants[0]['terminals'][0]
             if method == 'POST':
@@ -319,7 +348,83 @@ with sync_playwright() as pw:
 
     p.locator('[data-view="terminals"]').click()
     expect(p.locator('#view-terminals')).to_be_visible()
-    settings = p.get_by_role('button',name='Сумма авторизации',exact=True)
+    shop_settings = p.get_by_role('button',name='Авторизация карты: Студия Форма')
+    shop_settings.click()
+    enabled = p.get_by_role('checkbox',name='Разрешить авторизацию карты')
+    shop_amount = p.get_by_label('Сумма по умолчанию, VLR')
+    save_shop = p.get_by_role('button',name='Сохранить',exact=True)
+    expect(enabled).to_be_checked()
+    expect(shop_amount).to_have_value('')
+    shop_amount.fill('0')
+    save_shop.click()
+    expect(shop_amount).to_have_js_property('validationMessage','Введите положительную сумму, например 2,00, или оставьте поле пустым.')
+    assert server.shop_posts == []
+    shop_amount.fill('3,50')
+    p.screenshot(path=str(out/'merchant-shop-authorization-mobile.png'),full_page=True,animations='disabled')
+    server.conflict = True
+    save_shop.click()
+    expect(p.locator('#dialog-message')).to_contain_text('Настройки изменились в другом окне')
+    expect(shop_amount).to_have_value('3,00')
+    shop_amount.fill('3,50')
+    save_shop.click()
+    expect(p.get_by_text('Авторизация карты: Разрешена · 3,50 VLR по умолчанию')).to_be_visible()
+    assert server.shop_posts == [{'enabled':True,'amount_minor':'350','version':0},
+                                 {'enabled':True,'amount_minor':'350','version':1}]
+    p.set_viewport_size({'width':320,'height':844})
+    assert p.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    p.set_viewport_size({'width':1366,'height':900})
+    p.screenshot(path=str(out/'merchant-shop-settings-desktop.png'),full_page=True,animations='disabled')
+    p.set_viewport_size({'width':390,'height':844})
+    shop_settings.click()
+    expect(shop_amount).to_have_value('3,50')
+    enabled.uncheck()
+    save_shop.click()
+    expect(p.locator('#merchants article').first).to_contain_text('Авторизация карты: Отключена')
+    p.locator('[data-view="payments"]').click()
+    p.locator('#view-payments [data-open="invoice"]').click()
+    expect(invoice_type).to_have_value('standard')
+    expect(invoice_type.locator('option[value="authorize"]')).to_have_attribute('disabled','')
+    expect(invoice_type.locator('option[value="authorize"]')).to_have_attribute('hidden','')
+    expect(p.get_by_label('Сумма, VLR')).to_have_value('')
+    p.locator('#dialog-close').click()
+    p.locator('[data-view="terminals"]').click()
+    shop_settings.click()
+    expect(enabled).not_to_be_checked()
+    expect(shop_amount).to_have_value('3,50')
+    enabled.check()
+    save_shop.click()
+    expect(p.locator('#merchants article').first).to_contain_text('3,50 VLR по умолчанию')
+
+    p.locator('[data-view="payments"]').click()
+    p.locator('#view-payments [data-open="invoice"]').click()
+    register = p.locator('#dialog-content select').first
+    invoice_type.select_option('authorize')
+    expect(p.get_by_label('Лимит авторизации, VLR')).to_have_value('3,50')
+    register.select_option(T2)
+    expect(invoice_type).to_have_value('standard')
+    expect(invoice_type.locator('option[value="authorize"]')).to_have_attribute('disabled','')
+    expect(p.get_by_label('Сумма, VLR')).to_have_value('')
+    register.select_option(T)
+    expect(invoice_type.locator('option[value="authorize"]')).not_to_have_attribute('disabled','')
+    invoice_type.select_option('authorize')
+    expect(p.get_by_label('Лимит авторизации, VLR')).to_have_value('3,50')
+    # Another cabinet disabled the store since the create dialog fetched it.
+    server.shop_policy.update(enabled=False,version=server.shop_policy['version']+1)
+    merchants[0]['card_authorization_enabled'] = False
+    p.get_by_label('Назначение').fill('Отменённая настройка')
+    p.get_by_role('button',name='Создать ссылку').click()
+    expect(p.locator('#dialog-message')).to_contain_text('авторизация карты отключена')
+    expect(invoice_type).to_have_value('standard')
+    expect(p.get_by_label('Сумма, VLR')).to_have_value('')
+    p.locator('#dialog-close').click()
+    p.locator('[data-view="terminals"]').click()
+    shop_settings.click()
+    expect(enabled).not_to_be_checked()
+    enabled.check()
+    save_shop.click()
+    expect(p.locator('#merchants article').first).to_contain_text('3,50 VLR по умолчанию')
+
+    settings = p.get_by_role('button',name='Сумма для кассы',exact=True).first
     settings.click()
     pref = p.get_by_label('Сумма авторизации, VLR')
     expect(pref).to_have_value('')
@@ -378,7 +483,7 @@ with sync_playwright() as pw:
     p.locator('[data-view="terminals"]').click()
     expect(p.locator('#view-terminals')).to_be_visible()
     p.screenshot(path=str(out/'merchant-terminals-mobile.png'),full_page=True)
-    p.get_by_role('button',name='Доступ кассы').click()
+    p.get_by_role('button',name='Доступ кассы').first.click()
     p.get_by_role('button',name='Выпустить ключ').click()
     p.get_by_role('button',name='Выпустить ключ').click()
     expect(p.get_by_label('Ключ кассы',exact=True)).to_have_value(DEVICE)
@@ -390,4 +495,4 @@ with sync_playwright() as pw:
     assert not faults, faults
     assert p.evaluate('window.policyErrors') == []
     browser.close()
-print('PASS: merchant login/MFA, issuer link, ordinary/authorization invoice modes, custom terminal amount, partial capture, legacy hold/verification UI, payment filters/capture/refund, terminals, credential, logout, mobile widths')
+print('PASS: merchant login/MFA, issuer link, ordinary/authorization invoice modes, versioned shop policies and defaults, custom terminal amount, partial capture, legacy hold/verification UI, payment filters/capture/refund, terminals, credential, logout, mobile widths')

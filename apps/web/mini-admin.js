@@ -333,6 +333,79 @@ window.VeloraOwnerConsole = Object.freeze({create(context) {
  function adminActionRow(label,description,fn,danger=false){
   const b=adminButton('',fn,'admin-operation'+(danger?' admin-danger':''));const text=node('span',null,'admin-identity');text.append(node('strong',label),node('small',description));b.append(text,node('span','›','admin-chevron'));return b;
  }
+ async function renderIssuerAuthorization(anchor) {
+  const path='admin/card-authorization';
+  const panel=node('section',null,'admin-user-group admin-issuer-authorization');
+  const heading=node('h3','Авторизация карт Velora');
+  heading.id='admin-issuer-authorization-title';
+  panel.setAttribute('aria-labelledby',heading.id);
+  panel.append(heading);
+  const valid=d=>typeof d?.enabled==='boolean'&&Number.isInteger(d.hold_seconds)&&
+   d.hold_seconds>=60&&d.hold_seconds<=3600&&d.hold_seconds%60===0&&
+   Number.isSafeInteger(d.version)&&d.version>=0;
+  let current;
+  try {
+   current=await request(path);
+   if(!valid(current))throw Error('invalid_response');
+  }catch(e){
+   if(!anchor.isConnected||e.message==='forbidden')return;
+   panel.append(node('p','Не удалось получить настройки. Остальные разделы доступны.','muted'));
+   panel.append(adminButton('Повторить загрузку',()=>{
+    if(context.busy)return;
+    panel.remove();
+    void renderIssuerAuthorization(anchor);
+   }));
+   anchor.after(panel);
+   return;
+  }
+  if(!anchor.isConnected)return;
+  panel.append(node('p','Только для карт, выпущенных Velora. Партнёрские банки управляют своими картами отдельно.','muted'));
+  const form=node('form',null,'admin-form admin-issuer-authorization-form');
+  const toggleLabel=node('label',null,'admin-field');
+  toggleLabel.append(node('span','Новые авторизации'));
+  const mode=node('select');
+  mode.name='enabled';mode.append(new Option('Разрешены','true'),new Option('Отключены','false'));
+  toggleLabel.append(mode);form.append(toggleLabel);
+  const minutes=adminField(form,'Срок резерва, минут',current.hold_seconds/60,{type:'number',min:1,max:60,step:1});
+  const updateInputs=()=>{
+   mode.value=String(current.enabled);
+   minutes.value=String(current.hold_seconds/60);
+  };
+  updateInputs();
+  const outcome=node('p',null,'admin-issuer-authorization-status muted');
+  outcome.setAttribute('role','status');
+  form.append(outcome);
+  saveForm(form,'Сохранить настройки Velora',async()=>{
+   const value=Number(minutes.value);
+   if(!Number.isInteger(value)||value<1||value>60){
+    outcome.textContent='Укажите срок от 1 до 60 целых минут.';
+    return;
+   }
+   const enabled=mode.value==='true';
+   const hold_seconds=value*60;
+   if(enabled===current.enabled&&hold_seconds===current.hold_seconds){
+    outcome.textContent='Нет изменений.';
+    return;
+   }
+   const {version}=current;
+   if(!await confirmAdmin('Изменить правило для новых авторизаций карт Velora?')||context.busy||!panel.isConnected)return;
+   lock(true);
+   try {
+    const saved=await request(path,{enabled,hold_seconds,version});
+    if(!valid(saved))throw Error('invalid_response');
+    if(!panel.isConnected)return;
+    current=saved;
+    updateInputs();
+    outcome.textContent='Настройки сохранены.';
+   } catch(e) {
+    if(!panel.isConnected)return;
+    if(e.message==='forbidden'){panel.remove();return;}
+    outcome.textContent=say(e);
+   } finally {lock(false);}
+  });
+  panel.append(form);
+  anchor.after(panel);
+ }
  function renderAdmin(d){
   const content=$('content');content.replaceChildren();
   let box=createWorkspace(content);
@@ -584,6 +657,7 @@ window.VeloraOwnerConsole = Object.freeze({create(context) {
    const financeActions=node('div',null,'admin-system-tabs');
    financeActions.append(adminButton('Управление продуктами и тарифами',()=>adminGo('catalog'),'secondary'),adminButton('Тарифы платежей',()=>adminGo('payment-tariffs'),'primary'));
    box.append(financeActions);
+   void renderIssuerAuthorization(financeActions);
    adminKpis(box,[['Переводы',d.transfers],['Межбанковские переводы',d.rtgs],['Платежи',d.payments],['Карты',d.cards]]);
    box.append(node('h2','Средства на счетах по валютам','admin-section-title'));
    const balances=node('div',null,'admin-currency-list');

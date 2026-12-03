@@ -72,7 +72,7 @@
               "integer",
               "null"
             ],
-            "description": "Unix epoch seconds. Null before authorization; card_authorization expires 15 minutes after approval, configured legacy holds use their specified duration, and ordinary invoices keep the original deadline."
+            "description": "Unix epoch seconds. Null before authorization. Estimated card authorizations use the issuer policy snapshotted at approval (15 minutes by default). Earlier fixed and legacy timed invoices retain their own expiry."
           },
           "card_authorization": {
             "type": "boolean",
@@ -1412,7 +1412,11 @@
                         "null"
                       ],
                       "pattern": "^[0-9]{1,13}$",
-                      "description": "Positive estimated amount in minor VLR units, up to 1000000000000; null clears the saved default. Changes never affect existing invoices."
+                      "description": "Effective suggested amount: a specific checkout amount, or the shop default. Null with no default or if the shop disabled new estimated authorizations."
+                    },
+                    "card_authorization_enabled": {
+                      "type": "boolean",
+                      "description": "Whether this shop allows new estimated card authorizations."
                     }
                   },
                   "required": [
@@ -1420,7 +1424,8 @@
                     "terminal",
                     "merchant",
                     "currency",
-                    "authorization_amount_minor"
+                    "authorization_amount_minor",
+                    "card_authorization_enabled"
                   ]
                 }
               }
@@ -4735,6 +4740,314 @@
           },
           "409": {
             "description": "Refund unavailable"
+          }
+        }
+      }
+    },
+    "/managed-banks/{id}/card-authorization": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "summary": "Read the card authorization policy of your issuing bank",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The owned issuer’s current authorization policy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean",
+                      "description": "Allows new estimated-amount card authorizations; never disables ordinary purchases."
+                    },
+                    "hold_seconds": {
+                      "type": "integer",
+                      "minimum": 60,
+                      "maximum": 3600,
+                      "multipleOf": 60,
+                      "description": "Snapshots the duration when the buyer confirms. Active authorizations are unchanged."
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Use the version returned by GET. Defaults to zero before the first change."
+                    }
+                  },
+                  "required": [
+                    "enabled",
+                    "hold_seconds",
+                    "version"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required"
+          },
+          "403": {
+            "description": "An active bank owner is required"
+          }
+        }
+      },
+      "post": {
+        "summary": "Update your bank policy for future card authorizations",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The owned issuer’s current authorization policy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean",
+                      "description": "Allows new estimated-amount card authorizations; never disables ordinary purchases."
+                    },
+                    "hold_seconds": {
+                      "type": "integer",
+                      "minimum": 60,
+                      "maximum": 3600,
+                      "multipleOf": 60,
+                      "description": "Snapshots the duration when the buyer confirms. Active authorizations are unchanged."
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Use the version returned by GET. Defaults to zero before the first change."
+                    }
+                  },
+                  "required": [
+                    "enabled",
+                    "hold_seconds",
+                    "version"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required"
+          },
+          "403": {
+            "description": "An active bank owner is required"
+          },
+          "400": {
+            "description": "Invalid duration or version"
+          },
+          "409": {
+            "description": "Policy was changed; reload before retrying"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "enabled": {
+                    "type": "boolean",
+                    "description": "Allows new estimated-amount card authorizations; never disables ordinary purchases."
+                  },
+                  "hold_seconds": {
+                    "type": "integer",
+                    "minimum": 60,
+                    "maximum": 3600,
+                    "multipleOf": 60,
+                    "description": "Snapshots the duration when the buyer confirms. Active authorizations are unchanged."
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Use the version returned by GET. Defaults to zero before the first change."
+                  }
+                },
+                "required": [
+                  "enabled",
+                  "hold_seconds",
+                  "version"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/network/merchants/{id}/card-authorization": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "summary": "Read the card authorization preference of your online shop",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The owned shop’s authorization preference",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean",
+                      "description": "Allows new estimated-amount card authorizations for this shop; ordinary and existing invoices are unchanged."
+                    },
+                    "amount_minor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "pattern": "^[0-9]{1,13}$",
+                      "description": "Optional suggested amount in minor VLR units for new invoices. A specific online checkout default overrides it. The invoice keeps the explicit amount sent at creation."
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Use the version returned by GET. Defaults to zero before the first change."
+                    }
+                  },
+                  "required": [
+                    "enabled",
+                    "amount_minor",
+                    "version"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required"
+          },
+          "404": {
+            "description": "Shop not found or not owned by the session"
+          }
+        }
+      },
+      "post": {
+        "summary": "Update your shop preference for future card authorizations",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The owned shop’s authorization preference",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean",
+                      "description": "Allows new estimated-amount card authorizations for this shop; ordinary and existing invoices are unchanged."
+                    },
+                    "amount_minor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "pattern": "^[0-9]{1,13}$",
+                      "description": "Optional suggested amount in minor VLR units for new invoices. A specific online checkout default overrides it. The invoice keeps the explicit amount sent at creation."
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Use the version returned by GET. Defaults to zero before the first change."
+                    }
+                  },
+                  "required": [
+                    "enabled",
+                    "amount_minor",
+                    "version"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required"
+          },
+          "404": {
+            "description": "Shop not found or not owned by the session"
+          },
+          "400": {
+            "description": "Invalid amount or version"
+          },
+          "409": {
+            "description": "Preference was changed; reload before retrying"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "enabled": {
+                    "type": "boolean",
+                    "description": "Allows new estimated-amount card authorizations for this shop; ordinary and existing invoices are unchanged."
+                  },
+                  "amount_minor": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^[0-9]{1,13}$",
+                    "description": "Optional suggested amount in minor VLR units for new invoices. A specific online checkout default overrides it. The invoice keeps the explicit amount sent at creation."
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Use the version returned by GET. Defaults to zero before the first change."
+                  }
+                },
+                "required": [
+                  "enabled",
+                  "amount_minor",
+                  "version"
+                ]
+              }
+            }
           }
         }
       }

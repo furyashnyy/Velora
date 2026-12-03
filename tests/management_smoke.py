@@ -35,6 +35,25 @@ def main():
         assert ok(path+'/accept',{'version':1},token,key())['status']=='active'
         assert ok(path,token=token)['role']==role
         assert req('/managed-banks/'+other,token=token)[0]==403
+    authorization=path+'/card-authorization'
+    untouched={'enabled':True,'hold_seconds':900,'version':0}
+    assert req(authorization)[0]==401
+    assert req(authorization,token=outsider)[0]==403
+    assert req(authorization,token=analyst)[0]==403
+    assert req(authorization,token=pm)[0]==403
+    assert req('/managed-banks/velora/card-authorization',token=owner)[0]==403
+    assert ok(authorization,token=owner)==untouched
+    assert req(authorization,{**untouched,'hold_seconds':61},owner)[0]==400
+    assert req(authorization,{**untouched,'hold_seconds':3660},owner)[0]==400
+    assert req(authorization,{**untouched,'hold_seconds':600},pm)[0]==403
+    change={**untouched,'enabled':False,'hold_seconds':600}
+    assert ok(authorization,change,owner)=={**change,'version':1}
+    assert req(authorization,change,owner)[0]==409
+    assert ok('/managed-banks/'+other+'/card-authorization',token=outsider)==untouched
+    assert ok(authorization,token=owner)=={**change,'version':1}
+    with fixture.connect() as db:
+        event=db.execute("SELECT actor,telegram_owner,enabled,hold_seconds FROM issuer_authorization_setting_events WHERE bank_id=? AND version=1",(bank,)).fetchone()
+        assert event[0] and event[1:] == (None,0,600),event
     a=ok(path,token=analyst);p=ok(path,token=pm)
     assert a['report'] and a['staff'] is None and a['drafts'] is None and a['events'] is None
     assert p['report'] is None and p['staff'] is None and p['drafts']==[]
@@ -48,7 +67,7 @@ def main():
     assert req(path+'/draft',draft,pm,key())[0]==409
     assert ok(path+'/draft',{**draft,'version':1,'rate_bps':450},pm,key())['version']==2
     assert ok(path+'/archive',{'id':draft['id'],'version':2},owner,key())['archived']
-    assert req(path+'/draft',{**draft,'version':3},pm,key())[0]==400
+    assert req(path+'/draft',{**draft,'version':3},pm,key())[0]==409
     assert req(path+'/revoke',{'username':ac['username'],'version':2},pm,key())[0]==403
     assert ok(path+'/revoke',{'username':pc['username'],'version':2},owner,key())['status']=='revoked'
     assert req(path,token=pm)[0]==403

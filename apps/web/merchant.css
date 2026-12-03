@@ -179,3 +179,10 @@ dialog::backdrop{background:#0009}
  .terminal:has(.terminal-settings-actions){align-items:flex-start;flex-direction:column}
  .terminal-settings-actions{justify-content:flex-start}
 }
+
+.store-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:8px 14px;flex-wrap:wrap}
+.store-heading>div{min-width:0;overflow-wrap:anywhere}
+.store-heading .secondary{min-height:44px}
+.store-authorization-summary{font-size:.84rem;margin-top:3px}
+.store-authorization-toggle{display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:center;gap:12px;padding:4px 11px;min-height:46px;background:#232326;border:1px solid var(--line);border-radius:8px}
+.store-authorization-toggle input[type="checkbox"]{width:20px;min-width:20px;height:20px;min-height:20px;margin:0;accent-color:#e2ded1}

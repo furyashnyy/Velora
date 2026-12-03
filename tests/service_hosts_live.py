@@ -104,6 +104,13 @@ def main():
         assert r(PAY,'GET','/api/v1/pay/test/sessions/'+invoice['id'])[0]==200
         assert r(MERCHANT,'GET','/assets/merchant.js')[0]==200
         assert r(MERCHANT,'POST','/api/v1/transfers')[0]==404
+        shop_setting='/api/v1/network/merchants/'+pid+'/card-authorization'
+        assert r(MERCHANT,'GET',shop_setting)[0]==401
+        code,_,_=request(port,MERCHANT,'POST',shop_setting,
+           json.dumps({'enabled':True,'amount_minor':'200','version':0}),{'Content-Type':'application/json'})
+        assert code==401
+        assert r(PAY,'GET',shop_setting)[0]==404
+        assert r(TERMINAL,'GET',shop_setting)[0]==404
         assert r(MERCHANT,'POST','/api/v1/network/payments/771762cb-5f8c-4365-9866-e9865436e2eb/authorize-card')[0]==404
         status,_,terminal=r(TERMINAL,'GET','/')
         assert status==200 and b'/assets/terminal.css' in terminal and b'velora-preloader' not in terminal

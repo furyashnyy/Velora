@@ -143,7 +143,7 @@ menu.addEventListener('click',e=>{
     $('info-link').textContent=$('pos-connect-state').textContent.trim();
     $('pos-menu-service').hidden=true;
     $('device-info').hidden=false;
-    $('pos-menu-title').textContent='Об устройстве';
+    $('pos-menu-title').textContent='О веб-кассе';
     $('device-info').querySelector('button').focus();
     return;
   }

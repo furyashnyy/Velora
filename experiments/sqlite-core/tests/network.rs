@@ -101,3 +101,87 @@ async fn payment_pos_and_cash_lifecycle(){
  let k=Uuid::new_v4();atm::movement(&p,&[2;32],k,"velora-demo","withdraw",10000).await.unwrap();assert_eq!(atm::movement(&p,&[2;32],k,"velora-demo","withdraw",10000).await.unwrap()["replayed"],true);atm::movement(&p,&[2;32],Uuid::new_v4(),"velora-demo","deposit",1000).await.unwrap();assert_eq!(atm::snapshot(&p,&[2;32]).await.unwrap()["wallet_minor"],"9000");
  p.close().await;std::fs::remove_dir_all(path).unwrap();
 }
+
+#[tokio::test]
+async fn cross_issuer_authorization_crosses_reserves_and_honors_snapshot() {
+ use serde_json::json;
+ let path=std::env::temp_dir().join(format!("velora-network-issuer-{}",Uuid::new_v4()));
+ std::fs::create_dir(&path).unwrap();
+ let p=core::open(&path.join("test.sqlite3")).await.unwrap();
+ let owner=[1_u8;32];let buyer=[2_u8;32];let donor=[3_u8;32];
+ let a=core::register(&p,"merchant","$argon2id$fixture",&owner).await.unwrap();
+ let b=core::register(&p,"buyer","$argon2id$fixture",&buyer).await.unwrap();
+ let c=core::register(&p,"donor","$argon2id$fixture",&donor).await.unwrap();
+ let owner_account=Uuid::parse_str(&a.account_id).unwrap();
+ core::transfer(&p,&buyer,Uuid::new_v4(),Uuid::parse_str(&b.account_id).unwrap(),owner_account,80000).await.unwrap();
+ core::transfer(&p,&donor,Uuid::new_v4(),Uuid::parse_str(&c.account_id).unwrap(),owner_account,100000).await.unwrap();
+ let company=id(&business::establish(&p,&owner,Uuid::new_v4(),"Issuer checkout",1).await.unwrap());
+ let merchant=id(&network::register_merchant(&p,&owner,Uuid::new_v4(),company,1).await.unwrap());
+ let terminal=id(&network::register_terminal(&p,&owner,Uuid::new_v4(),merchant,1,"Issuer checkout").await.unwrap());
+
+ for statement in [
+  "INSERT INTO institutions VALUES('test-bank','Test Issuer','commercial_bank','SIM:VLR')",
+  "INSERT INTO institution_licenses VALUES('test-bank','deposit','active')",
+  "INSERT INTO accounts VALUES('issuer-asset','test-bank','SIM:VLR',NULL,'reserve_asset')",
+  "INSERT INTO accounts VALUES('issuer-liability','cb-vlr','SIM:VLR',NULL,'reserve_liability')",
+  "INSERT INTO bank_reserve_accounts VALUES('test-bank','issuer-asset','issuer-liability',NULL)",
+ ] {sqlx::query(statement).execute(&p).await.unwrap();}
+ let bank_acct=id(&core::settlement::open_account(&p,&buyer,"test-bank").await.unwrap());
+ core::settlement::settle(&p,&buyer,Uuid::new_v4(),Uuid::parse_str(&b.account_id).unwrap(),bank_acct,15000).await.unwrap();
+ let card=id(&business::issue_card_in_bank(&p,&buyer,Uuid::new_v4(),"azure","velora","SIM:VLR","test-bank",false).await.unwrap());
+ let credentials=business::card_detail(&p,&buyer,card).await.unwrap();
+ let number=credentials["card"]["number"].as_str().unwrap();
+ let ch=core::card_cvv::challenge(&p,&buyer,card).await.unwrap();
+ let cvv=core::card_cvv::reveal(&p,&buyer,card,ch.id).await.unwrap();
+ let custom=network::HoldOptions{card_authorization:true,..Default::default()};
+ let pid=id(&network::create(&p,&owner,Uuid::new_v4(),terminal,4000,"Authorization",custom).await.unwrap());
+ sqlx::query("INSERT INTO issuer_authorization_settings(bank_id,enabled,hold_seconds,version) VALUES('test-bank',0,120,1)").execute(&p).await.unwrap();
+ assert!(matches!(network::authorize_number(&p,&buyer,pid,number,&cvv,4000).await,Err(Error::PreauthorizationDisabled)));
+ assert!(matches!(network::authorize_number(&p,&buyer,pid,number,"0000",4000).await,Err(Error::CardUnavailable)));
+ async fn reserve(p:&sqlx::SqlitePool,id:&str)->(i64,i64){
+  sqlx::query_as("SELECT reserve_minor,cb_liability_minor FROM bank_reserve_report WHERE id=?").bind(id).fetch_one(p).await.unwrap()
+ }
+ let v=reserve(&p,"velora").await.0;
+ assert_eq!(reserve(&p,"test-bank").await,(15000,15000));
+ sqlx::query("UPDATE issuer_authorization_settings SET enabled=1,version=2 WHERE bank_id='test-bank'").execute(&p).await.unwrap();
+ network::authorize_number(&p,&buyer,pid,number,&cvv,4000).await.unwrap();
+ let (deadline,snapshot):(i64,i64)=sqlx::query_as("SELECT p.hold_expires_at-e.created_at,e.issuer_hold_seconds FROM payment_intents p JOIN payment_actions e ON e.id=p.hold_account WHERE p.id=?").bind(pid.to_string()).fetch_one(&p).await.unwrap();
+ assert_eq!((deadline,snapshot),(120,120));
+ assert_eq!(reserve(&p,"test-bank").await,(11000,11000));
+ assert_eq!(reserve(&p,"velora").await,(v+4000,v+4000));
+ let totals=reads::accounts(&p,&buyer).await.unwrap();
+ let bank=totals["accounts"].as_array().unwrap().iter().find(|x|x["bank"]=="test-bank").unwrap();
+ assert_eq!(bank["balance_minor"],"11000");
+ assert_eq!(bank["reserved_minor"],"4000");
+ sqlx::query("UPDATE issuer_authorization_settings SET enabled=0,hold_seconds=60,version=3 WHERE bank_id='test-bank'").execute(&p).await.unwrap();
+ assert_eq!(network::authorize_number(&p,&buyer,pid,number,&cvv,4000).await.unwrap()["replayed"],true);
+
+ // A disposable synthetic transfer would leave linked reserves reconciled, but
+ // would spend backing for this outstanding hold. The extra floor rejects it.
+ sqlx::query("INSERT INTO accounts VALUES('test-acquirer-equity','velora','SIM:VLR',NULL,'equity')").execute(&p).await.unwrap();
+ let drain=v+1;
+ let pairs=json!([
+    {"id":Uuid::new_v4().to_string(),"book":"velora","currency":"SIM:VLR","debit":"test-acquirer-equity","credit":"00000000-0000-4000-8000-000000000003","amount":drain},
+    {"id":Uuid::new_v4().to_string(),"book":"cb-vlr","currency":"SIM:VLR","debit":"00000000-0000-4000-8000-000000000002","credit":"issuer-liability","amount":drain},
+    {"id":Uuid::new_v4().to_string(),"book":"test-bank","currency":"SIM:VLR","debit":"issuer-asset","credit":bank_acct.to_string(),"amount":drain}
+ ]);
+ let blocked=sqlx::query("INSERT INTO settlement_batches(id,event_type,actor,pairs) SELECT ?,'rtgs',user_id,? FROM sessions WHERE token_hash=?")
+  .bind(Uuid::new_v4().to_string()).bind(pairs.to_string()).bind(&buyer[..]).execute(&p).await.unwrap_err();
+ assert!(blocked.to_string().contains("reserve reconciliation failed"));
+
+ network::step(&p,&owner,pid,"capture",None,Some(1700)).await.unwrap();
+ assert_eq!(reserve(&p,"test-bank").await,(13300,13300));
+ assert_eq!(reserve(&p,"velora").await,(v+1700,v+1700));
+ assert_eq!(network::detail(&p,&buyer,pid).await.unwrap()["captured_amount_minor"],"1700");
+ network::step(&p,&owner,pid,"refund",None,None).await.unwrap();
+ assert_eq!(reserve(&p,"test-bank").await,(15000,15000));
+ assert_eq!(reserve(&p,"velora").await,(v,v));
+ let fixed=id(&network::create(&p,&owner,Uuid::new_v4(),terminal,2000,"Ordinary",Default::default()).await.unwrap());
+ network::step(&p,&buyer,fixed,"authorize",Some(card),Some(2000)).await.unwrap();
+ assert_eq!(reserve(&p,"test-bank").await,(13000,13000));
+ network::step(&p,&buyer,fixed,"cancel",None,None).await.unwrap();
+ assert_eq!(reserve(&p,"test-bank").await,(15000,15000));
+ assert_eq!(reserve(&p,"velora").await,(v,v));
+ p.close().await;
+ std::fs::remove_dir_all(path).unwrap();
+}

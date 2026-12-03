@@ -194,3 +194,9 @@ body.admin-mode .admin-access-actions .admin-danger :is(.admin-identity strong,.
     background:color-mix(in srgb,var(--negative) 13%,var(--bg));border-color:var(--negative)
   }
 }
+
+/* Flagship issuer configuration uses the same workspace controls and spacing. */
+.admin-issuer-authorization>.muted{margin:0 0 8px;line-height:1.45}
+.admin-issuer-authorization-form{max-width:440px;padding:4px 0 0}
+.admin-issuer-authorization-form>.admin-save{justify-self:start}
+.admin-issuer-authorization-status:empty{display:none}

@@ -48,6 +48,9 @@ calls = []
 confirmed = []
 blocked_overview = False
 fail_overview_once = False
+issuer_writes = []
+issuer_config = {'enabled': True, 'hold_seconds': 900, 'version': 1}
+blocked_issuer = False
 tariff_writes = []
 tariffs = [dict(currency='SIM:VLR', qr_free_minor='10000000', qr_one_minor='100000000', qr_two_minor='1000000000', card_bps=200, version=1)]
 
@@ -116,6 +119,17 @@ def fixture(route):
             body = dict(transfers=124, rtgs=19, payments=210, cards=182, companies=22, outbox=340,
                         currencies=[dict(currency='SIM:VLR', balance_minor='124025350'),
                                     dict(currency='SIM:SAX', balance_minor='1870000')])
+        elif name == 'card-authorization':
+            if blocked_issuer:
+                return route.fulfill(status=403, content_type='application/json', body='{"error":"forbidden"}')
+            if req.method == 'POST':
+                payload = req.post_data_json
+                assert payload == {'enabled': False, 'hold_seconds': 1500, 'version': 1}
+                issuer_writes.append(payload)
+                issuer_config.update(enabled=False, hold_seconds=1500, version=2)
+            else:
+                assert req.method == 'GET'
+            body = issuer_config
         elif name == 'payment-tariffs':
             body = dict(items=tariffs, currencies=[dict(code='SIM:VLR', name='Velora'), dict(code='SIM:SAX', name='Saxon')])
         elif unquote(name) == 'payment-tariffs/SIM:VLR':
@@ -325,6 +339,27 @@ with sync_playwright() as pw:
     nav.get_by_role('button', name='Финансы').click()
     visible(p, 'Средства на счетах по валютам')
     snap(p, 'finance-mobile')
+    visible(p, 'Авторизация карт Velora')
+    issuer = p.get_by_role('region', name='Авторизация карт Velora')
+    minutes = issuer.get_by_label('Срок резерва, минут')
+    enable = issuer.get_by_label('Новые авторизации')
+    save_issuer = issuer.get_by_role('button', name='Сохранить настройки Velora')
+    assert minutes.input_value() == '15' and enable.input_value() == 'true'
+    minutes.fill('61')
+    assert not minutes.evaluate('field => field.checkValidity()')
+    save_issuer.click()
+    assert not issuer_writes
+    minutes.fill('25')
+    enable.select_option('false')
+    p.evaluate('window.confirmResult=false')
+    save_issuer.click()
+    assert not issuer_writes
+    p.evaluate('window.confirmResult=true')
+    save_issuer.click()
+    visible(p, 'Настройки сохранены.')
+    assert issuer_writes == [{'enabled':False,'hold_seconds':1500,'version':1}]
+    assert minutes.input_value() == '25' and enable.input_value() == 'false'
+    issuer.screenshot(path=str(out/'admin-issuer-authorization-mobile.png'),animations='disabled')
     p.get_by_role('button', name='Тарифы платежей').click()
     visible(p, 'Тарифы платежей')
     visible(p, 'Тариф пока не настроен.')
@@ -364,6 +399,18 @@ with sync_playwright() as pw:
     assert confirmed == [{'confirm': True}]
     assert not errors, errors
     p.close()
+    blocked_issuer = True
+    delegated = browser.new_page(viewport={'width': 390, 'height': 844})
+    delegated.route('https://velora.test/**', fixture)
+    delegated.route('https://telegram.org/js/telegram-web-app.js', fixture)
+    delegated.goto('https://velora.test/mini?view=admin')
+    with delegated.expect_response(lambda response: response.url.endswith('/admin/card-authorization')) as denied_settings:
+        delegated.get_by_role('navigation', name='Разделы управления').get_by_role('button', name='Финансы').click()
+    assert denied_settings.value.status == 403
+    visible(delegated, 'Средства на счетах по валютам')
+    assert not delegated.get_by_role('region', name='Авторизация карт Velora').count()
+    assert not delegated.get_by_text('Не удалось получить настройки.', exact=False).count()
+    delegated.close()
     blocked_overview = True
     denied = browser.new_page(viewport={'width': 390, 'height': 844})
     denied.route('https://velora.test/**', fixture)
@@ -375,4 +422,4 @@ with sync_playwright() as pw:
     denied.close()
     browser.close()
 
-print('PASS: focused owner user flow and back, ID copy/fallback, role editor, tariff validation and save, dashboard, audit, and responsive layouts')
+print('PASS: focused owner user flow and back, ID copy/fallback, role editor, issuer settings including delegated-access denial, tariff validation and save, dashboard, audit, and responsive layouts')

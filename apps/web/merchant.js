@@ -33,6 +33,7 @@ const invoiceModeLabel = p => p.card_authorization === true ? invoiceModes[1][1]
 const holdDeadline = p => Number.isSafeInteger(p.hold_expires_at) &&
   p.hold_expires_at > 0 && p.hold_expires_at <= 8_640_000_000_000
   ? p.hold_expires_at * 1000 : null;
+const shopDisabledError = 'В этом интернет-магазине авторизация карты отключена. Выставьте обычный счёт.';
 const errors = {
   unauthorized: 'Проверьте почту и пароль или войдите заново.',
   mfa_required: 'Для входа нужен код подтверждения.',
@@ -46,6 +47,8 @@ const errors = {
   idempotency_conflict: 'Эта операция уже отправлена с другими данными. Обновите список.',
   credential_changed: 'Ключ изменился в другом окне. Откройте управление ключом ещё раз.',
   state_changed: 'Состояние счёта изменилось. Обновите список.',
+  card_authorization_disabled: shopDisabledError,
+  merchant_card_authorization_disabled: shopDisabledError,
   invalid_action: 'Проверьте заполненные данные.',
   limit: 'Достигнут лимит касс для этой точки.',
   rate_limited: 'Слишком много запросов. Попробуйте позже.',
@@ -106,6 +109,7 @@ async function api(path, {method='GET',data,token,key} = {}) {
   if (!response.ok) {
     const error = new Error(value.error || 'network_error');
     error.code = error.message;
+    error.status = response.status;
     error.requestId = response.headers.get('x-request-id');
     throw error;
   }
@@ -138,7 +142,8 @@ const checkoutLink = payment => {
 };
 const merchantCompanies = () => state.companies.filter(company => !state.merchants.some(shop => shop.company_id === company.id));
 const terminals = () => state.merchants.flatMap(shop => shop.terminals.map(t => [t.id, shop.name + ' · ' + t.name]));
-const terminalById = id => state.merchants.flatMap(shop => shop.terminals).find(t => t.id === id);
+const shopByTerminal = id => state.merchants.find(shop => shop.terminals.some(t => t.id === id));
+const shopAuthorizationEnabled = shop => !!shop && shop.card_authorization_enabled !== false;
 
 function setOptions(node, options, placeholder) {
   const prev = node.value;
@@ -186,7 +191,18 @@ function renderMerchants() {
   }
   for (const shop of state.merchants) {
     const block = el('article',undefined,'store');
-    block.append(el('h3',shop.name));
+    const head = el('div',undefined,'store-heading');
+    const info = el('div');
+    const enabled = shopAuthorizationEnabled(shop);
+    const summary = enabled
+      ? 'Разрешена' + (minorString(shop.authorization_amount_minor) ? ' · ' + money(shop.authorization_amount_minor) + ' по умолчанию' : '')
+      : 'Отключена';
+    info.append(el('h3',shop.name),el('p','Авторизация карты: ' + summary,'store-authorization-summary muted'));
+    const settings = btn('Авторизация карты',() => shopAuthorization(shop.id),'secondary');
+    settings.dataset.shopAuth = shop.id;
+    settings.setAttribute('aria-label','Авторизация карты: ' + shop.name);
+    head.append(info,settings);
+    block.append(head);
     if (!shop.terminals.length) block.append(el('p','Нет касс. Добавьте кассу, чтобы выставлять счета.','muted'));
     for (const terminal of shop.terminals) {
       const row = el('div',undefined,'terminal');
@@ -194,7 +210,7 @@ function renderMerchants() {
       name.append(el('small',terminal.id));
       if (minorString(terminal.authorization_amount_minor)) name.append(el('small','Сумма авторизации: ' + money(terminal.authorization_amount_minor)));
       const controls = el('div',undefined,'terminal-settings-actions');
-      controls.append(btn('Сумма авторизации',() => terminalAuthorization(terminal),'terminal-setting-button secondary'),
+      controls.append(btn('Сумма для кассы',() => terminalAuthorization(terminal),'terminal-setting-button secondary'),
         btn('Доступ кассы', () => credential(terminal),'terminal-setting-button secondary'));
       row.append(name,controls);
       block.append(row);
@@ -318,8 +334,14 @@ function invoiceOptions(terminal,sum,sumField) {
   let autoValue = '';
   let edited = false;
   function refreshDefaults() {
-    const authorize = mode.value === 'authorize';
-    const nominal = terminalById(terminal.value)?.authorization_amount_minor;
+    const shop = shopByTerminal(terminal.value);
+    const available = shopAuthorizationEnabled(shop);
+    const option = mode.querySelector('option[value="authorize"]');
+    option.hidden = option.disabled = !available;
+    if (!available) mode.value = 'standard';
+    const authorize = available && mode.value === 'authorize';
+    const registerAmount = shop?.terminals.find(t => t.id === terminal.value)?.authorization_amount_minor;
+    const nominal = minorString(registerAmount) ? registerAmount : shop?.authorization_amount_minor;
     const label = authorize ? 'Лимит авторизации, VLR' : 'Сумма, VLR';
     sumField.firstChild.nodeValue = label;
     if (!edited || sum.value === autoValue) {
@@ -329,6 +351,7 @@ function invoiceOptions(terminal,sum,sumField) {
     }
     help.textContent = authorize
       ? 'Лимит ставится в резерв на виртуальной карте. Например, из 2,00 VLR можно списать 1,50 VLR: остальные 0,50 VLR сразу освободятся.'
+      : !available ? 'В этом интернет-магазине доступен только обычный счёт.'
       : 'Ссылка действует 15 минут. Покупатель увидит описание и сумму.';
     sum.setCustomValidity('');
   }
@@ -337,7 +360,11 @@ function invoiceOptions(terminal,sum,sumField) {
   sum.addEventListener('input',() => { edited = sum.value !== ''; });
   refreshDefaults();
   block.append(field('Вид счёта',mode),help);
-  return {block, fields:() => mode.value === 'authorize' ? {card_authorization:true} : {}};
+  return {block, fields:() => {
+    if (mode.value !== 'authorize') return {};
+    if (!shopAuthorizationEnabled(shopByTerminal(terminal.value))) throw {code:'card_authorization_disabled'};
+    return {card_authorization:true};
+  }};
 }
 function textInput(maximum, placeholder) {
   const input = el('input');
@@ -375,6 +402,10 @@ function submitForm(title, options, submitLabel, makeRequest, done) {
       if (state.dialog === version) await done(result);
       await sync();
     } catch (error) {
+      if (['card_authorization_disabled','merchant_card_authorization_disabled'].includes(error.code)) {
+        await sync();
+        if (state.dialog === version) form.querySelector('select')?.dispatchEvent(new Event('change'));
+      }
       if (state.dialog === version) note('dialog-message',explain(error),true);
     } finally { setDialogBusy(false); submit.disabled = false; }
   };
@@ -614,9 +645,94 @@ function captureAuthorization(payment) {
   });
 }
 
+async function shopAuthorization(id) {
+  if (dialogBusy) return;
+  const shop = state.merchants.find(item => item.id === id);
+  if (!shop) return;
+  const title = 'Авторизация карты';
+  const sequence = dialog(title,el('p','Загрузка…','muted'));
+  const path = '/network/merchants/' + encodeURIComponent(id) + '/card-authorization';
+  const read = async () => {
+    const data = await api(path);
+    if (typeof data.enabled !== 'boolean' || !Number.isSafeInteger(data.version) || data.version < 0 ||
+        (data.amount_minor !== null && (!minorString(data.amount_minor) || amount(amountInputText(data.amount_minor)) === null))) {
+      throw {code:'network_error'};
+    }
+    return data;
+  };
+  try {
+    let current = await read();
+    if (sequence !== state.dialog || !$dialog.open) return;
+    const form = el('form');
+    const enabled = el('input');
+    enabled.type = 'checkbox';
+    const toggle = field('Разрешить авторизацию карты',enabled);
+    toggle.className = 'store-authorization-toggle';
+    const input = textInput(14,'Не задана');
+    input.inputMode = 'decimal';
+    input.required = false;
+    const save = el('button','Сохранить','primary');
+    save.type = 'submit';
+    const actions = el('div',undefined,'dialog-actions');
+    actions.append(save);
+    const apply = () => {
+      enabled.checked = current.enabled;
+      input.value = current.amount_minor === null ? '' : amountInputText(current.amount_minor);
+      input.setCustomValidity('');
+    };
+    apply();
+    input.addEventListener('input',() => input.setCustomValidity(''));
+    form.append(el('h3',shop.name),toggle,
+      el('p','Разрешает выставлять счета с резервом и списывать фактическую сумму заказа позже. На обычные и уже выставленные счета не влияет.','muted'),
+      field('Сумма по умолчанию, VLR',input),
+      el('p','Необязательная подсказка для нового счёта. Можно изменить при создании. В настройках отдельной веб-кассы можно задать свою сумму.','muted'),
+      actions);
+    const formSequence = dialog(title,form);
+    form.addEventListener('submit',async e => {
+      e.preventDefault();
+      if (dialogBusy) return;
+      if (input.value.trim() && amount(input.value) === null) {
+        input.setCustomValidity('Введите положительную сумму, например 2,00, или оставьте поле пустым.');
+        input.reportValidity();
+        return;
+      }
+      const payload = {enabled:enabled.checked,amount_minor:amount(input.value),version:current.version};
+      setDialogBusy(true);
+      enabled.disabled = input.disabled = save.disabled = true;
+      note('dialog-message');
+      try {
+        const updated = await api(path,{method:'POST',data:payload});
+        const latest = state.merchants.find(item => item.id === id);
+        if (latest) Object.assign(latest,{card_authorization_enabled:updated.enabled,authorization_amount_minor:updated.amount_minor});
+        $dialog.close();
+        note('global-message','Настройки авторизации сохранены.');
+        renderMerchants();
+        byId('merchants').querySelectorAll('button[data-shop-auth]').forEach(button => {
+          if (button.dataset.shopAuth === id) button.focus();
+        });
+      } catch (error) {
+        if (formSequence !== state.dialog || !$dialog.open) return;
+        if (error.status !== 409) { note('dialog-message',explain(error),true); return; }
+        try {
+          current = await read();
+          apply();
+          note('dialog-message','Настройки изменились в другом окне. Показаны сохранённые значения. Проверьте их перед повторным сохранением.',true);
+        } catch (refreshError) {
+          note('dialog-message','Не удалось обновить настройки. Закройте и откройте форму заново.',true);
+          actions.replaceChildren(btn('Загрузить настройки',() => shopAuthorization(id)));
+        }
+      } finally { setDialogBusy(false); enabled.disabled = input.disabled = save.disabled = false; }
+    });
+  } catch (e) {
+    if (sequence !== state.dialog || !$dialog.open) return;
+    byId('dialog-content').replaceChildren(btn('Повторить',() => shopAuthorization(id)));
+    note('dialog-message',explain(e),true);
+  }
+}
+
 async function terminalAuthorization(terminal) {
   if (dialogBusy) return;
-  const title = 'Сумма авторизации';
+  const title = 'Сумма для веб-кассы';
   const version = dialog(title,el('p','Загрузка…','muted'));
   const path = '/network/terminals/' + encodeURIComponent(terminal.id) + '/authorization';
   try {
@@ -646,7 +762,7 @@ async function terminalAuthorization(terminal) {
     };
     const clear = btn('Сбросить сумму',()=>update(null));
     controls.append(save,clear);
-    form.append(el('h3',terminal.name),el('p','Подставляется при выставлении счёта с авторизацией карты. В самом счёте сумму можно изменить.','muted'),
+    form.append(el('h3',terminal.name),el('p','Заменяет сумму по умолчанию этой торговой точки для данной кассы. В новом счёте сумму можно изменить.','muted'),
       field('Сумма авторизации, VLR',input),controls);
     form.addEventListener('submit',e => {
       e.preventDefault();
@@ -681,7 +797,7 @@ async function credential(terminal) {
     const update = issue => {
       const label = issue ? (key ? 'Заменить ключ' : 'Выпустить ключ') : 'Отозвать ключ';
       const box = el('div',undefined,'detail');
-      box.append(el('p',key ? 'Текущий ключ перестанет работать, пока устройство не получит новый.' : 'Новый ключ будет показан один раз.'));
+      box.append(el('p',key ? 'Текущий ключ перестанет работать, пока вы не обновите его в интеграции сайта.' : 'Новый ключ будет показан один раз.'));
       const confirm = btn(label,async() => {
         if (dialogBusy) return;
         setDialogBusy(true); confirm.disabled=true;

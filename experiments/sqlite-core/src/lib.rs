@@ -25,13 +25,15 @@ pub mod devices;
 pub mod terminal_authorization;
 pub mod economy;
 pub mod institutions;
+pub mod issuer_authorization;
+pub mod merchant_authorization;
 pub mod shares;
 pub mod fx;
 pub mod maintenance;
 
 const FUND: &str = "00000000-0000-4000-8000-000000000004";
 #[derive(Debug)]
-pub enum Error { Db(sqlx::Error), Migration(sqlx::migrate::MigrateError), Invalid, Unauthorized, UsernameUnavailable, LicenseUnavailable, InsufficientFunds, AccountNotFound, RecipientUnavailable, IdempotencyConflict, NotFound, Limit, RateLimited, Duplicate, MfaRequired, MfaInvalid, MfaUnavailable, PasswordIncorrect, MfaStateChanged, ConfirmationMismatch, EmailUnavailable, CurrentSession, MiniNotLinked, MiniNotEnabled, MiniReplay, ScopeDenied, Final, InsufficientBankReserves, TariffChanged, CardVersionChanged, CardUnavailable, CredentialChanged, AtmStock, AtmCapacity, InsufficientCash }
+pub enum Error { Db(sqlx::Error), Migration(sqlx::migrate::MigrateError), Invalid, Unauthorized, UsernameUnavailable, LicenseUnavailable, InsufficientFunds, AccountNotFound, RecipientUnavailable, IdempotencyConflict, NotFound, Limit, RateLimited, Duplicate, MfaRequired, MfaInvalid, MfaUnavailable, PasswordIncorrect, MfaStateChanged, ConfirmationMismatch, EmailUnavailable, CurrentSession, MiniNotLinked, MiniNotEnabled, MiniReplay, ScopeDenied, Final, InsufficientBankReserves, PreauthorizationDisabled, TariffChanged, CardVersionChanged, CardUnavailable, CredentialChanged, AtmStock, AtmCapacity, InsufficientCash }
 impl From<sqlx::Error> for Error { fn from(e: sqlx::Error) -> Self { Self::Db(e) } }
 impl From<sqlx::migrate::MigrateError> for Error { fn from(e: sqlx::migrate::MigrateError) -> Self { Self::Migration(e) } }
 pub type Result<T> = std::result::Result<T, Error>;

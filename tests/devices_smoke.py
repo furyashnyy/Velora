@@ -38,6 +38,19 @@ def main():
     assert next(t for t in terminals if t['id']==tids[0])['authorization_amount_minor']=='200'
     assert ok(setting,{'amount_minor':None},owner)=={'amount_minor':None}
     assert ok('/device/info',token=ka)['authorization_amount_minor'] is None
+    shop='/network/merchants/'+mid+'/card-authorization'
+    opts={'enabled':True,'amount_minor':'200','version':0}
+    assert ok(shop,opts,owner)=={**opts,'version':1}
+    assert ok('/device/info',token=ka)['authorization_amount_minor']=='200'
+    assert ok('/device/info',token=kb)['authorization_amount_minor']=='200'
+    assert ok(setting,{'amount_minor':'250'},owner)=={'amount_minor':'250'}
+    assert ok('/device/info',token=ka)['authorization_amount_minor']=='250'
+    assert ok('/device/info',token=kb)['authorization_amount_minor']=='200'
+    ok(shop,{**opts,'enabled':False,'version':1},owner)
+    info=ok('/device/info',token=ka)
+    assert info['card_authorization_enabled'] is False and info['authorization_amount_minor'] is None
+    blocked={'amount_minor':'450','description':'Disabled estimated order','card_authorization':True}
+    assert req('/device/payments',blocked,ka,k())==(409,{'error':'merchant_card_authorization_disabled'})
     inv={'amount_minor':'450','description':'Simulation coffee'};key=k()
     assert req('/device/payments',{**inv,'terminal_id':tids[1]},ka,key)[0]==422
     with ThreadPoolExecutor(2) as pool:

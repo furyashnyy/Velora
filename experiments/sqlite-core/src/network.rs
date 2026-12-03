@@ -67,14 +67,30 @@ pub(crate) async fn step_in_tx(tx:&mut Transaction<'_,Sqlite>,u:Option<&str>,pid
 }
 async fn step_with_method(tx:&mut Transaction<'_,Sqlite>,u:Option<&str>,pid:&str,action:&str,card:Option<Uuid>,expected:Option<i64>,method:payment_fees::Method)->Result<Value>{
  let p:Payment=sqlx::query_as("SELECT status,amount,COALESCE(hold_expires_at,expires_at)<=unixepoch() AS expired,verification_only,card_authorization,buyer,card_id,merchant_owner,merchant_account FROM payment_context WHERE id=?").bind(pid).fetch_optional(&mut **tx).await?.ok_or(Error::NotFound)?;
- let c=card.map(|v|v.to_string());let mut fee_snapshot=None;let mut capture_amount=None;let next=match action{"authorize"=>"authorized","capture"=>"captured","refund"=>"refunded","cancel"=>"cancelled","expire"=>"expired",_=>return Err(Error::Invalid)};
+ let c=card.map(|v|v.to_string());let mut fee_snapshot=None;let mut issuer_hold_seconds=None;let mut capture_amount=None;let next=match action{"authorize"=>"authorized","capture"=>"captured","refund"=>"refunded","cancel"=>"cancelled","expire"=>"expired",_=>return Err(Error::Invalid)};
  if action=="authorize"{
   let u=u.ok_or(Error::Unauthorized)?;let c=c.as_deref().ok_or(Error::Invalid)?;
   let allowed:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users u WHERE u.id=? AND u.deleted_at IS NULL AND u.deletion_requested_at IS NULL AND NOT EXISTS(SELECT 1 FROM admin_suspensions s WHERE s.user_id=u.id))").bind(u).fetch_one(&mut **tx).await?;
   if !allowed{return Err(Error::Unauthorized);}
   if expected!=Some(p.amount){return Err(Error::Invalid);}if p.buyer.as_deref()==Some(u)&&p.card_id.as_deref()==Some(c){return Ok(result(pid,&p.status,true));}
-  if p.status!="pending"||p.expired!=0{return Err(Error::Final);}let account:String=sqlx::query_scalar("SELECT a.id FROM virtual_cards vc JOIN accounts a ON a.id=vc.account_id WHERE vc.id=? AND vc.owner_id=? AND vc.status='active' AND vc.expires_at>unixepoch() AND a.owner_id=vc.owner_id AND a.kind='deposit' AND a.book='velora' AND a.currency='SIM:VLR' AND NOT EXISTS(SELECT 1 FROM admin_card_locks l WHERE l.card_id=vc.id)").bind(c).bind(u).fetch_optional(&mut **tx).await?.ok_or(Error::CardUnavailable)?;
-  let active:i64=sqlx::query_scalar("SELECT count(*) FROM institution_licenses WHERE institution_id='velora' AND kind IN ('acquiring','card_issuance') AND status='active'").fetch_one(&mut **tx).await?;if active!=2{return Err(Error::LicenseUnavailable);}if balance(tx,&account).await?<p.amount{return Err(Error::InsufficientFunds);}
+  if p.status!="pending"||p.expired!=0{return Err(Error::Final);}let (account,book,enabled,seconds):(String,String,bool,i64)=sqlx::query_as(
+      "SELECT c.account_id,c.book,COALESCE(i.enabled,1),COALESCE(i.hold_seconds,900)
+       FROM payment_eligible_cards c LEFT JOIN issuer_authorization_settings i ON i.bank_id=c.book WHERE c.id=? AND c.owner_id=?"
+  ).bind(c).bind(u).fetch_optional(&mut **tx).await?.ok_or(Error::CardUnavailable)?;
+  if p.card_authorization {
+    if !enabled{return Err(Error::PreauthorizationDisabled);}
+    issuer_hold_seconds=Some(seconds);
+  }
+  let active:i64=sqlx::query_scalar("SELECT count(*) FROM institution_licenses WHERE institution_id='velora' AND kind IN ('acquiring','card_issuance') AND status='active'").fetch_one(&mut **tx).await?;
+  if active!=2{return Err(Error::LicenseUnavailable);}
+  if balance(tx,&account).await?<p.amount{return Err(Error::InsufficientFunds);}
+  if book!="velora"{
+    let enough:bool=sqlx::query_scalar(
+      "SELECT a.balance<=-? AND l.balance>=? FROM payment_issuer_routes r
+       JOIN account_balances a ON a.id=r.issuer_asset JOIN account_balances l ON l.id=r.issuer_liability WHERE r.bank_id=?"
+    ).bind(p.amount).bind(p.amount).bind(&book).fetch_one(&mut **tx).await?;
+    if !enough{return Err(Error::InsufficientBankReserves);}
+  }
   fee_snapshot=Some(payment_fees::authorization_fee(tx,pid,method,p.amount).await?);
  }else{
   if c.is_some()||(action!="capture"&&expected.is_some()){return Err(Error::Invalid);}match action{"expire"=>{if u.is_some()||p.expired==0||!matches!(p.status.as_str(),"pending"|"authorized"){return Err(Error::Final);}},"cancel"=>{if u.is_none()||(u!=Some(p.merchant_owner.as_str())&&u!=p.buyer.as_deref()){return Err(Error::NotFound);}},_=>{if u!=Some(p.merchant_owner.as_str()){return Err(Error::NotFound);}}}
@@ -96,9 +112,9 @@ async fn step_with_method(tx:&mut Transaction<'_,Sqlite>,u:Option<&str>,pid:&str
   }
 
  }
- sqlx::query("INSERT INTO payment_actions(id,payment_id,action,actor,card_id,expected_amount,payment_method,fee_bps,fee_minor,capture_amount) VALUES(?,?,?,?,?,?,?,?,?,?)")
+ sqlx::query("INSERT INTO payment_actions(id,payment_id,action,actor,card_id,expected_amount,payment_method,fee_bps,fee_minor,capture_amount,issuer_hold_seconds) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
   .bind(id()).bind(pid).bind(next).bind(u).bind(c).bind(if action=="authorize"{expected}else{None})
-  .bind(fee_snapshot.map(|_|method.as_str())).bind(fee_snapshot.map(|(bps,_)|bps)).bind(fee_snapshot.map(|(_,fee)|fee).unwrap_or(0)).bind(capture_amount).execute(&mut **tx).await?;
+  .bind(fee_snapshot.map(|_|method.as_str())).bind(fee_snapshot.map(|(bps,_)|bps)).bind(fee_snapshot.map(|(_,fee)|fee).unwrap_or(0)).bind(capture_amount).bind(issuer_hold_seconds).execute(&mut **tx).await?;
  let captured:Option<i64>=sqlx::query_scalar("SELECT captured_amount FROM payment_actuals WHERE id=?").bind(pid).fetch_one(&mut **tx).await?;
  Ok(transition_result(pid,next,false,captured))
 }

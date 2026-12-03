@@ -23,6 +23,8 @@ mod telegram;
 mod investments;
 mod support;
 mod management;
+mod issuer_authorization;
+mod merchant_authorization;
 mod monetary;
 mod landing_registry;
 mod economy;
@@ -53,6 +55,7 @@ impl IntoResponse for ApiError {fn into_response(self)->Response{let mut r=(self
 impl From<sqlx::Error> for ApiError {fn from(e:sqlx::Error)->Self{if let Some(db)=e.as_database_error(){match db.message(){
  "admin_suspended"=>return Self(StatusCode::FORBIDDEN,"account_suspended"),
  "card_unavailable"=>return Self(StatusCode::CONFLICT,"card_unavailable"),
+ "merchant_card_authorization_disabled"=>return Self(StatusCode::CONFLICT,"merchant_card_authorization_disabled"),
  "bank reserves"|"reserve reconciliation failed"|"FX reserve reconciliation"=>return Self(StatusCode::CONFLICT,"insufficient_bank_reserves"),
  "bank name taken"|"bank tariff or name"=>return Self(StatusCode::CONFLICT,"bank_name_unavailable"),
  "bank funds or accounts"|"insufficient funds or ledger limit"=>return Self(StatusCode::CONFLICT,"insufficient_funds"),
@@ -60,7 +63,9 @@ impl From<sqlx::Error> for ApiError {fn from(e:sqlx::Error)->Self{if let Some(db
  _=>{}
  }}diagnostics::database_error(&e);Self(StatusCode::INTERNAL_SERVER_ERROR,"database_error")}}
 impl From<core::Error> for ApiError {fn from(e:core::Error)->Self{use core::Error::*;match e{
-Db(e)=>Self::from(e),Migration(_)=>{tracing::error!(event="database_migration_error","Migration operation failed");Self(StatusCode::INTERNAL_SERVER_ERROR,"database_error")},Invalid=>bad("invalid_action"),Unauthorized=>unauthorized(),UsernameUnavailable=>conflict("username_unavailable"),LicenseUnavailable=>conflict("license_unavailable"),InsufficientFunds=>conflict("insufficient_funds"),AccountNotFound=>Self(StatusCode::NOT_FOUND,"account_not_found"),RecipientUnavailable=>bad("recipient_unavailable"),IdempotencyConflict=>conflict("idempotency_conflict"),NotFound=>Self(StatusCode::NOT_FOUND,"not_found"),Limit=>conflict("limit"),RateLimited=>Self(StatusCode::TOO_MANY_REQUESTS,"rate_limited"),Duplicate=>conflict("already_exists"),MfaRequired=>Self(StatusCode::FORBIDDEN,"mfa_required"),MfaInvalid=>Self(StatusCode::FORBIDDEN,"mfa_invalid"),MfaUnavailable=>Self(StatusCode::SERVICE_UNAVAILABLE,"mfa_unavailable"),PasswordIncorrect=>Self(StatusCode::FORBIDDEN,"password_incorrect"),MfaStateChanged=>conflict("mfa_state_changed"),ConfirmationMismatch=>bad("confirmation_mismatch"),EmailUnavailable=>conflict("email_unavailable"),CurrentSession=>conflict("current_session"),MiniNotLinked=>conflict("mini_not_linked"),MiniNotEnabled=>Self(StatusCode::FORBIDDEN,"mini_not_enabled"),MiniReplay=>conflict("mini_replay"),ScopeDenied=>Self(StatusCode::FORBIDDEN,"forbidden"),Final=>conflict("state_changed"),InsufficientBankReserves=>conflict("insufficient_bank_reserves"),TariffChanged=>conflict("tariff_changed"),CardVersionChanged=>conflict("card_version_changed"),CardUnavailable=>conflict("card_unavailable"),CredentialChanged=>conflict("credential_changed"),AtmStock=>conflict("atm_stock"),AtmCapacity=>conflict("atm_capacity"),InsufficientCash=>conflict("insufficient_cash")}}}
+Db(e)=>Self::from(e),Migration(_)=>{tracing::error!(event="database_migration_error","Migration operation failed");Self(StatusCode::INTERNAL_SERVER_ERROR,"database_error")},Invalid=>bad("invalid_action"),Unauthorized=>unauthorized(),UsernameUnavailable=>conflict("username_unavailable"),LicenseUnavailable=>conflict("license_unavailable"),InsufficientFunds=>conflict("insufficient_funds"),AccountNotFound=>Self(StatusCode::NOT_FOUND,"account_not_found"),RecipientUnavailable=>bad("recipient_unavailable"),IdempotencyConflict=>conflict("idempotency_conflict"),NotFound=>Self(StatusCode::NOT_FOUND,"not_found"),Limit=>conflict("limit"),RateLimited=>Self(StatusCode::TOO_MANY_REQUESTS,"rate_limited"),Duplicate=>conflict("already_exists"),MfaRequired=>Self(StatusCode::FORBIDDEN,"mfa_required"),MfaInvalid=>Self(StatusCode::FORBIDDEN,"mfa_invalid"),MfaUnavailable=>Self(StatusCode::SERVICE_UNAVAILABLE,"mfa_unavailable"),PasswordIncorrect=>Self(StatusCode::FORBIDDEN,"password_incorrect"),MfaStateChanged=>conflict("mfa_state_changed"),ConfirmationMismatch=>bad("confirmation_mismatch"),EmailUnavailable=>conflict("email_unavailable"),CurrentSession=>conflict("current_session"),MiniNotLinked=>conflict("mini_not_linked"),MiniNotEnabled=>Self(StatusCode::FORBIDDEN,"mini_not_enabled"),MiniReplay=>conflict("mini_replay"),ScopeDenied=>Self(StatusCode::FORBIDDEN,"forbidden"),Final=>conflict("state_changed"),InsufficientBankReserves=>conflict("insufficient_bank_reserves"),
+PreauthorizationDisabled=>conflict("card_authorization_disabled"),
+TariffChanged=>conflict("tariff_changed"),CardVersionChanged=>conflict("card_version_changed"),CardUnavailable=>conflict("card_unavailable"),CredentialChanged=>conflict("credential_changed"),AtmStock=>conflict("atm_stock"),AtmCapacity=>conflict("atm_capacity"),InsufficientCash=>conflict("insufficient_cash")}}}
 fn bad(c:&'static str)->ApiError{ApiError(StatusCode::BAD_REQUEST,c)}
 fn unauthorized()->ApiError{ApiError(StatusCode::UNAUTHORIZED,"unauthorized")}
 fn conflict(c:&'static str)->ApiError{ApiError(StatusCode::CONFLICT,c)}
@@ -301,6 +306,9 @@ let password_slots=bounded_env("VELORA_PASSWORD_SLOTS",1,1,8)?;
     .route("/assets/auth-hero.jpg",get(auth_hero))
     .route("/api/v1/mini/admin/exchange",post(admin::exchange))
     .route("/api/v1/mini/admin/recovery",post(admin::issue_recovery))
+    .route("/api/v1/mini/admin/card-authorization",get(issuer_authorization::platform_get).post(issuer_authorization::platform_update))
+    .route("/api/v1/managed-banks/{id}/card-authorization",get(issuer_authorization::managed_get).post(issuer_authorization::managed_update))
+    .route("/api/v1/network/merchants/{id}/card-authorization",get(merchant_authorization::get).post(merchant_authorization::update))
     .route("/api/v1/mini/admin/payment-tariffs",get(network::admin_tariffs))
     .route("/api/v1/mini/admin/payment-tariffs/{currency}",post(network::admin_tariff_edit))
     .route("/api/v1/mini/admin/users/{id}",get(admin::user).post(admin::edit_user))
