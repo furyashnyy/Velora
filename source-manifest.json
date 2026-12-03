@@ -513,8 +513,8 @@
     },
     {
       "path": "apps/web/developers.html",
-      "bytes": 10263,
-      "sha256": "5e5f012710637913a2e5518f2eae0ef75a4b133a59f479e7c212c2dad5092145"
+      "bytes": 10308,
+      "sha256": "157237cbfeb82ad1f600938ff25d3bdc671ee5f09f797af6440d3937a8269a81"
     },
     {
       "path": "apps/web/economy.js",
@@ -818,8 +818,8 @@
     },
     {
       "path": "docs/PAY-CHECKOUT.md",
-      "bytes": 4056,
-      "sha256": "f6bb5625a3abeddcfe1b8aad95dda53c12d592d270c9e6d0cff27960ba2e80a1"
+      "bytes": 4626,
+      "sha256": "0832be2182bafd3af4dc6f93a3b21f73abecff4fce85c65bc902d9f9a15e01f0"
     },
     {
       "path": "docs/PAYMENT_NETWORK.md",
@@ -2298,8 +2298,8 @@
     },
     {
       "path": "tests/developers_ui.py",
-      "bytes": 5470,
-      "sha256": "f87cf307ea41acd89f49bade57a325951d37cfbda0a5548bcf356472c0591387"
+      "bytes": 5494,
+      "sha256": "e1b42433599018b256fcf7c7f9d6f1a189588d2b83b3beaea6e028edb554b88b"
     },
     {
       "path": "tests/devices_smoke.py",

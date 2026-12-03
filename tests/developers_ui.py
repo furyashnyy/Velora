@@ -88,7 +88,7 @@ def run():
                                 label = "mobile" if width == 390 else "desktop"
                                 page.screenshot(path=str(output / (label + ".png")))
 
-                        spec_link = page.get_by_role("link", name="OpenAPI JSON")
+                        spec_link = page.get_by_role("link", name="Спецификация API (.json)")
                         assert spec_link.get_attribute("href") == f"https://{host}/developers/openapi.json"
                         # TLS is terminated by Coolify in deployment. Exercise the
                         # same host and path directly over HTTP to the local app.
