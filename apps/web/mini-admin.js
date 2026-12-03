@@ -590,7 +590,7 @@ window.VeloraOwnerConsole = Object.freeze({create(context) {
   }else if(adminSection==='catalog'){
    box.append(adminButton('‹ Финансы',()=>{adminSection='finance';load('admin')},'admin-back'));
    const stateOptions=[['1','Доступен'],['0','Отключён']];
-   const catalogPanels=adminDetailPanels(box,'catalog',[['retail','Вклады и кредиты'],['store','Магазин'],...(d.protection?[['protection','Защита']]:[]),['fx','Биржа'],...(d.bank_tariff?[['fees','Тарифы']]:[])]);
+   const catalogPanels=adminDetailPanels(box,'catalog',[['retail','Вклады и кредиты'],['fx','Биржа'],...(d.bank_tariff?[['fees','Тарифы']]:[])]);
    box=catalogPanels.retail;
    const rate=(f,label,n,min=0,max=100)=>adminField(f,label,n/100,{type:'number',min,max,step:.01});
    const money=(f,label,n)=>adminField(f,label,n==null?'':majorInput(n),{maxLength:22});
@@ -607,16 +607,6 @@ window.VeloraOwnerConsole = Object.freeze({create(context) {
     submit(f,()=>({kind:'retail',id,version:p?.version??0,product_kind:kind.value,label:n.value.trim(),rate_bps:Math.round(Number(r.value)*100),days:Number(days.value),min_minor:readMoney(min),max_minor:readMoney(max),active:active.value==='1'}));
    }
    box.append(node('h2','Вклады и кредиты','admin-section-title'));retail(null);for(const p of d.retail||[])retail(p);
-   function shop(p){
-    const f=adminForm(box,p?p.label:'Добавить товар','Цена и наличие для новых покупок. История продаж не меняется.');
-    const n=adminField(f,'Название',p?.label||'',{maxLength:100}),price=money(f,'Цена, VLR',p?.price_minor??'100'),stock=adminField(f,'Количество',p?.stock??0,{type:'number',min:0,max:1000000000,step:1});const id=p?.id||crypto.randomUUID();
-    submit(f,()=>({kind:'shop',id,version:p?.version??0,label:n.value.trim(),price_minor:readMoney(price),stock:Number(stock.value),expected_stock:p?.stock??null}));
-   }
-   box=catalogPanels.store;box.append(node('h2','Магазин','admin-section-title'));shop(null);for(const p of d.shop||[])shop(p);
-   if(d.protection){box=catalogPanels.protection;const p=d.protection;box.append(node('h2','Защита покупок','admin-section-title'));const f=adminForm(box,'Условия защиты','Изменения применяются к новым договорам защиты.');
-    const premium=rate(f,'Стоимость, %',p.premium_bps,.01),coverage=rate(f,'Покрытие, %',p.coverage_bps,.01),cap=money(f,'Максимальное покрытие, VLR',p.cap_minor),days=adminField(f,'Срок, дней',p.days,{type:'number',min:1,max:365,step:1});
-    submit(f,()=>({kind:'protection',version:p.version,premium_bps:Math.round(Number(premium.value)*100),coverage_bps:Math.round(Number(coverage.value)*100),cap_minor:readMoney(cap),days:Number(days.value)}));
-   }
    box=catalogPanels.fx;box.append(node('h2','Валютная биржа','admin-section-title'));if(!d.markets?.length)box.append(node('p','Валютных пар пока нет.','admin-note'));for(const p of d.markets||[]){
     const f=adminForm(box,code(p.base)+' / '+code(p.quote),'Приостановка запрещает новые заявки. Существующие заявки и их средства не удаляются.');const active=adminField(f,'Доступность',String(p.active),{options:stateOptions});
     submit(f,()=>({kind:'market',id:p.id,expected_active:p.active===1,active:active.value==='1'}));

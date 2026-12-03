@@ -640,63 +640,6 @@
         ]
       }
     },
-    "/shop/products": {
-      "get": {
-        "summary": "NPC shop catalogue",
-        "security": [],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "type": "object"
-                      }
-                    },
-                    "currency": {
-                      "type": "string"
-                    },
-                    "seller": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "items",
-                    "currency",
-                    "seller"
-                  ]
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Request failed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Request failed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/notifications": {
       "get": {
         "summary": "Private notifications from the last 30 days",

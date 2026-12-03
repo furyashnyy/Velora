@@ -8,9 +8,6 @@ pub(crate) struct RetailOpen { term_id:String,version:i64,amount_minor:String }
 pub(crate) struct Amount { amount_minor:String }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct Purchase { product:String,version:i64,quantity:i32 }
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 pub(crate) struct Job { company:Uuid,title:String,description:String,amount_minor:String }
 
 
@@ -32,14 +29,8 @@ limit(&app,&h,"retail",20).await?; Ok(Json(core::economy::repay(&app.db,&session
 pub(crate) async fn repayments(State(app):State<App>,h:HeaderMap)->Api<Json<Value>> {
 Ok(Json(core::economy::repayments(&app.db,&session_hash(&h)?).await?))
 }
-pub(crate) async fn shop(State(app):State<App>)->Api<Json<Value>> {
-Ok(Json(core::economy::shop(&app.db).await?))
-}
 pub(crate) async fn purchases(State(app):State<App>,h:HeaderMap)->Api<Json<Value>> {
 Ok(Json(core::economy::purchases(&app.db,&session_hash(&h)?).await?))
-}
-pub(crate) async fn buy(State(app):State<App>,h:HeaderMap,Json(b):Json<Purchase>)->Api<Json<Value>> {
-limit(&app,&h,"shop",30).await?; Ok(Json(core::economy::buy(&app.db,&session_hash(&h)?,idem(&h)?,&b.product,b.version, i64::from(b.quantity)).await?))
 }
 pub(crate) async fn jobs(State(app):State<App>,h:HeaderMap)->Api<Json<Value>> {
 Ok(Json(core::economy::jobs(&app.db,&session_hash(&h)?).await?))

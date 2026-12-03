@@ -625,7 +625,7 @@ $('company-send').onclick=async()=>{if(!formation||busy)return;busy=true;formati
 const NAV_GROUPS=[
  {root:'overview',label:'Главная',items:[['overview','Обзор'],['details','Счета']]},
  {root:'payments',label:'Платежи',items:[['payments','Новый перевод'],['templates','Шаблоны'],['requests','Запросы'],['checkout','Оплата счёта'],['settlements','Межбанк']]},
- {root:'cards',label:'Карты',items:[['cards','Карты'],['catalog','Сервисы'],['retail','Вклады и кредиты'],['loyalty','Награды'],['protection','Страхование']]},
+ {root:'cards',label:'Карты',items:[['cards','Карты'],['catalog','Сервисы'],['retail','Вклады и кредиты']]},
  {root:'history',label:'История',items:[['history','Операции'],['reports','Аналитика'],['planning','Бюджеты']]},
  {root:'profile',label:'Настройки',items:[['profile','Аккаунт'],['telegram','Telegram'],['sessions','Безопасность'],['notifications','Уведомления'],['support','Поддержка'],['account-deletion','Удаление аккаунта']]},
  {root:'economy',label:'Экономика',items:[['economy','Обзор'],['fx','Валютная биржа'],['business','Компании'],['monetary','Центральные банки']]}
@@ -633,13 +633,13 @@ const NAV_GROUPS=[
 const VIEW_TITLES={
   overview:'Главная',economy:'Экономика',history:'История',reports:'Аналитика',planning:'Бюджеты',notifications:'Уведомления',
   payments:'Новый перевод',templates:'Шаблоны',requests:'Запросы денег',checkout:'Оплата счёта',atm:'Банкоматы',settlements:'Межбанк',network:'Платёжная сеть',
-  catalog:'Сервисы',fx:'Валютная биржа',retail:'Вклады и кредиты',shop:'Luma Market',jobs:'Работа',protection:'Страхование',details:'Реквизиты',
+  catalog:'Сервисы',fx:'Валютная биржа',retail:'Вклады и кредиты',jobs:'Работа',details:'Реквизиты',
   cards:'Карты','card-new':'Новая карта','card-detail':'Карта','bank-applications':'Заявки на банк',
   business:'Бизнес',banks:'Банки',progression:'Развитие',management:'Управление',monetary:'Центральные банки',regulator:'Регулятор',distributions:'Выплаты',investments:'Инвестиции',
-  profile:'Настройки',telegram:'Telegram',sessions:'Сессии','api-keys':'API-ключи',support:'Поддержка',loyalty:'Награды','account-deletion':'Удаление аккаунта'
+  profile:'Настройки',telegram:'Telegram',sessions:'Сессии','api-keys':'API-ключи',support:'Поддержка','account-deletion':'Удаление аккаунта'
 };
 const VIEW_GROUP={'card-new':'cards','card-detail':'cards',atm:'payments',network:'payments','api-keys':'profile',
- investments:'economy',shop:'economy',jobs:'economy',banks:'economy',management:'economy','bank-applications':'economy',
+ investments:'economy',jobs:'economy',banks:'economy',management:'economy','bank-applications':'economy',
  regulator:'economy',progression:'economy',distributions:'economy'};
 function navGroup(view){const root=VIEW_GROUP[view];if(root)return NAV_GROUPS.find(g=>g.root===root);return NAV_GROUPS.find(g=>g.items.some(x=>x[0]===view))||NAV_GROUPS[0]}
 function syncNav(view){

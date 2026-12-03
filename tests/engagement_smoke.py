@@ -19,23 +19,23 @@ def main():
     send_to_card(a,aa['id'],b,100)
     assert ok('/notifications',token=a)['unread']==1 and ok('/notifications',token=b)['unread']==2
     post('/notifications/read',b,{'event_id':None});assert ok('/notifications',token=b)['unread']==0
-    coffee=next(p for p in ok('/shop/products')['items'] if p['id']=='coffee')
-    p=post('/shop/purchases',a,{'product':'coffee','version':coffee['version'],'quantity':2},str(uuid.uuid4()))['id']
+    p, _, coffee_price=fixture.legacy_shop_receipt(aa['id'],'coffee',2)
+    assert any(x['id']==p for x in ok('/shop/purchases',token=a)['items'])
+    assert not ok('/shop/purchases',token=b)['items']
     assert req('/loyalty/'+p+'/claim',token=b,method='POST')[0]==404
     before=balance(a)
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
         out=list(pool.map(lambda _:post('/loyalty/'+p+'/claim',a),range(2)))
-    reward=int(coffee['price_minor'])*2*200//10000
+    reward=coffee_price*2*200//10000
     assert all(int(x['amount_minor'])==reward for x in out) and sorted(x['replayed'] for x in out)==[False,True]
     assert balance(a)==before+reward
     assert ok('/loyalty',token=a)['earned_today_minor']==str(reward)
     assert any(n['kind']=='cashback' for n in ok('/notifications',token=a)['items'])
     assert not ok('/loyalty',token=b)['items']
-    electronic=next(p for p in ok('/shop/products')['items'] if p['id']=='electronics')
-    big=post('/shop/purchases',a,{'product':'electronics','version':electronic['version'],'quantity':2},str(uuid.uuid4()))['id']
+    big, _, _=fixture.legacy_shop_receipt(aa['id'],'electronics',2)
     assert post('/loyalty/'+big+'/claim',a)['amount_minor']==str(1000-reward)
     assert ok('/loyalty',token=a)['earned_today_minor']=='1000'
-    p2=post('/shop/purchases',a,{'product':'coffee','version':coffee['version'],'quantity':1},str(uuid.uuid4()))['id']
+    p2, _, _=fixture.legacy_shop_receipt(aa['id'],'coffee')
     assert req('/loyalty/'+p2+'/claim',token=a,method='POST')[0]==409
     # No token in disposable HTTP suite. Signed and two-sided linking is tested in Rust.
     assert ok('/telegram',token=a)['enabled'] is False

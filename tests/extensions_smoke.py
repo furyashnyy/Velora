@@ -36,30 +36,26 @@ def main():
     mr4=call(a,'request',payload)['id']; fixture.expire_request(mr4)
     assert next(x for x in snap(a)['requests'] if x['id']==mr4)['status']=='expired'
     assert req('/extensions/pay',{'reference':mr4,'amount_minor':'500'},b,k())[0]==409
-    # Buy and cover a real simulation receipt. No arbitrary claims and no self-approval.
-    products=ok('/shop/products')['items']; coffee=next(x for x in products if x['id']=='coffee')
-    purchase=ok('/shop/purchases',{'product':'coffee','version':coffee['version'],'quantity':1},a,k())['id']
-    e=next(x for x in snap(a)['eligible'] if x['id']==purchase); premium=int(e['premium_minor']); coverage=int(e['coverage_minor']); ver=snap(a)['terms']['version']; before=balance(a)
-    body={'reference':purchase,'version':ver}; key=k()
-    assert req('/extensions/protect',body,b,k())[0]==404
-    assert req('/extensions/protect',{**body,'version':ver+1},a,k())[0]==409
-    policy=call(a,'protect',body,key)['id']; assert call(a,'protect',body,key)['id']==policy
-    assert balance(a)==before-premium and req('/extensions/protect',body,a,k())[0]==409
-    assert req('/extensions/claim',{'reference':policy},a,k())[0]==409
+    # Existing claims still settle, but opening new demonstration cover is gone.
+    before=balance(a)
+    purchase, version, price=fixture.legacy_shop_receipt(aa['id'],'coffee')
+    policy, ver, premium, coverage=fixture.legacy_purchase_policy(purchase)
+    assert not snap(a)['eligible']
+    assert req('/extensions/protect',{'reference':purchase,'version':ver},a,k())[0]==410
+    before-=price+premium
+    assert balance(a)==before
+    assert req('/extensions/claim',{'reference':policy},a,k())[0]==404
     assert req('/extensions/claim',{'reference':policy},b,k())[0]==404
-    recall={'product':'coffee','version':coffee['version'],'text':'Disposable simulation recall'}
+    recall={'product':'coffee','version':version,'text':'Disposable simulation recall'}
     assert req('/extensions/recall',recall,a,k())[0]==403
     rid=call(r,'recall',recall)['id']; assert req('/extensions/approve_recall',{'reference':rid},r,k())[0]==403
     assert call(s,'approve_recall',{'reference':rid})['status']=='approved'
-    assert next(x for x in ok('/shop/products')['items'] if x['id']=='coffee')['stock']=='0'
-    assert req('/shop/purchases',{'product':'coffee','version':coffee['version'],'quantity':1},b,k())[0]==409
     key=k(); assert call(a,'claim',{'reference':policy},key)['amount_minor']==str(coverage)
-    assert call(a,'claim',{'reference':policy},key)['replayed'] and balance(a)==before-premium+coverage
-    assert req('/extensions/claim',{'reference':policy},a,k())[0]==409
+    assert call(a,'claim',{'reference':policy},key)['replayed'] and balance(a)==before+coverage
+    assert req('/extensions/claim',{'reference':policy},a,k())[0]==404
     # Separate product: no recall, scheduled release of insurance reserve.
-    other=next(x for x in products if x['id']!='coffee' and int(x['price_minor'])<=10000)
-    purchase2=ok('/shop/purchases',{'product':other['id'],'version':other['version'],'quantity':1},b,k())['id']
-    policy2=call(b,'protect',{'reference':purchase2,'version':ver})['id']
+    purchase2, _, _=fixture.legacy_shop_receipt(ba['id'],'meal')
+    policy2, _, _, _=fixture.legacy_purchase_policy(purchase2)
     fixture.expire_policy(policy2)
     fixture.wait_for(lambda: next(x for x in snap(b)['policies'] if x['id']==policy2)['status']=='expired')
     assert next(x for x in snap(b)['policies'] if x['id']==policy2)['status']=='expired'

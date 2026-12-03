@@ -13,7 +13,7 @@ select{font:inherit;background:var(--field);color:var(--text);border:1px solid t
 
 /* v0.7: reuse existing banking surfaces and tokens. */
 .economy-quote{padding:14px 0;font-weight:600;line-height:1.5;overflow-wrap:anywhere}
-[data-panel="retail"] .application-item input,[data-panel="shop"] .application-item input{width:100%;margin:8px 0;box-sizing:border-box}
+[data-panel="retail"] .application-item input{width:100%;margin:8px 0;box-sizing:border-box}
 [data-panel="jobs"] .application-item p{overflow-wrap:anywhere;white-space:pre-wrap}
 [data-panel="jobs"] .application-item button{margin:4px 6px 4px 0}
 
