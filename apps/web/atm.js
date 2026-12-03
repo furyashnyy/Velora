@@ -8,101 +8,210 @@ function downloadText(name,data,type){const url=URL.createObjectURL(new Blob([da
 $('atm-refresh').onclick=()=>loadAtmView('atm');$('atm-machine').onchange=atmMachineInfo;$('atm-direction').onchange=atmMachineInfo;
 $('atm-form').onsubmit=async ev=>{ev.preventDefault();const n=minor($('atm-amount').value),direction=$('atm-direction').value,machine=$('atm-machine').value;if(!n||BigInt(n)%100n!==0n||BigInt(n)>100000000n||!machine){msg('atm-message',errors.invalid_atm_amount,true);return;}if(!confirm((direction==='withdraw'?'Снять в виртуальный кошелёк ':'Вернуть на счёт ')+money(n)+' VLR?'))return;const e=epoch;if(await mutate('/atm/movements',{machine,direction,amount_minor:n},$('atm-submit'),'atm-message')&&e===epoch){$('atm-amount').value='';await refresh();await loadAtmView('atm');}};
 const passwordFields=['password-current','password-new','password-confirm','password-mfa'];
-const passwordSetupFields=['password-email-code','password-setup-new','password-setup-confirm','password-setup-mfa'];
-let passwordEmailConfirmed=false,passwordSetupDeadline=0,passwordSetupResend=0,passwordSetupRevision=0,passwordSetupTimer=0,passwordSendBusy=false;
-function passwordSetupVisible(){return token&&passwordless&&passwordEmailConfirmed&&!document.querySelector('[data-panel="sessions"]').hidden;}
-function configurePasswordSetup(mode,verified){
-  const changed=passwordEmailConfirmed!==verified;passwordEmailConfirmed=verified;
-  if(changed)clearPasswordSetup();
-  $('password-heading').textContent=mode?'Установить пароль':'Изменить пароль';
-  $('password-setup').hidden=!mode;
-  $('password-email-required').hidden=!mode||verified;
-  $('password-code-send').hidden=!mode||!verified;
-}
-function configurePasswordMfa(enabled){$('password-setup-mfa-label').hidden=!enabled;if(!enabled)$('password-setup-mfa').value='';}
-function schedulePasswordSetup(){
-  clearTimeout(passwordSetupTimer);
-  const now=Date.now();
-  if(passwordSetupDeadline&&passwordSetupDeadline<=now){
-    clearPasswordSetup();
-    msg('password-code-status','Код истёк. Запросите новый.',true);
-    return;
+const passwordSetup=(()=>{
+  const dialog=$('initial-password'),form=$('password-setup-form'),submit=$('password-setup-submit');
+  const back=$('password-setup-back'),opener=$('password-setup-open');
+  const fields={email:$('password-email-code'),new:$('password-setup-new'),
+    confirm:$('password-setup-confirm'),mfa:$('password-setup-mfa')};
+  const stages={
+    send:[1,'Подтвердите почту','Для установки пароля сначала подтвердите адрес, привязанный к аккаунту.','Отправить код на почту'],
+    email:[1,'Введите код из письма','Введите шесть цифр из последнего письма Velora.','Подтвердить код'],
+    new:[2,'Придумайте пароль','Используйте от 12 до 128 байт. Не повторяйте пароль от других сервисов.','Продолжить'],
+    confirm:[3,'Повторите пароль','После установки понадобится снова войти. Старые сессии и API-ключи будут отозваны.','Установить пароль'],
+    mfa:[4,'Подтвердите двухфакторную защиту','Введите код из приложения-аутентификатора или неиспользованный резервный код.','Установить пароль']
+  };
+  let emailVerified=false, mfa=null, stage='send', pending='', revision=0, timer=0;
+  let codeUntil=0,resendAt=0,proofUntil=0,proof='',draft='';
+  function visible(){return !!token&&passwordless&&emailVerified&&!opener.closest('[data-panel]').hidden;}
+  function clearFields(){for(const field of Object.values(fields)){field.value='';field.removeAttribute('aria-invalid');}}
+  function status(text='',error=false,field=null){
+    msg('password-code-status',text,error);
+    if(field){field.setAttribute('aria-invalid','true');field.focus({preventScroll:true});}
   }
-  const seconds=Math.max(0,Math.ceil((passwordSetupResend-now)/1000));
-  const send=$('password-code-send');
-  send.disabled=passwordSendBusy||$('password-setup-submit').disabled||seconds>0;
-  send.textContent=passwordSetupDeadline?'Отправить новый код'+(seconds?' · '+seconds+' с':''):'Отправить код на почту'+(seconds?' · '+seconds+' с':'');
-  if(passwordSetupDeadline||seconds)passwordSetupTimer=setTimeout(schedulePasswordSetup,1000);
-}
-function clearPasswordSetup(){
-  clearTimeout(passwordSetupTimer);passwordSetupRevision++;
-  passwordSetupDeadline=passwordSetupResend=0;passwordSendBusy=false;
-  $('password-setup-form').reset();$('password-setup-form').hidden=true;
-  $('password-code-send').disabled=false;$('password-code-send').textContent='Отправить код на почту';
-  for(const id of passwordSetupFields)$(id).removeAttribute('aria-invalid');
-  msg('password-code-status');
-}
-for(const event of ['visibilitychange','pageshow','focus']) (event==='visibilitychange'?document:window).addEventListener(event,()=>{if(!document.hidden&&passwordSetupVisible())schedulePasswordSetup();});
-$('password-code-send').onclick=async()=>{
-  schedulePasswordSetup();
-  if(!passwordSetupVisible()||passwordSendBusy||busy||Date.now()<passwordSetupResend)return;
-  const e=epoch,r=++passwordSetupRevision,started=Date.now();
-  const current=()=>e===epoch&&r===passwordSetupRevision&&passwordSetupVisible();
-  passwordSendBusy=true;passwordSetupDeadline=0;
-  $('password-setup-form').hidden=true;$('password-setup-form').reset();
-  msg('password-change-message');msg('password-code-status','Отправляем код…');
-  schedulePasswordSetup();
-  try{
-    const data=await api('/security/step-up','POST',{purpose:'password_set'});
-    if(!current())return;
-    const ttl=Number.isSafeInteger(data.expires_in)&&data.expires_in>0?Math.min(data.expires_in,600):600;
-    passwordSetupDeadline=started+ttl*1000;passwordSetupResend=started+60000;
-    $('password-setup-form').hidden=false;
-    msg('password-code-status','Код отправлен на подтверждённую почту. Откройте последнее письмо.');
-    $('password-email-code').focus();
-  }catch(error){
-    if(!current())return;
-    if(error.status===429||error.message==='rate_limited')passwordSetupResend=Date.now()+60000;
-    msg('password-code-status',err(error),true);
-  }finally{if(current()){passwordSendBusy=false;schedulePasswordSetup();}}
-};
-$('password-email-code').addEventListener('input',()=>{const el=$('password-email-code');el.value=el.value.replace(/[^0-9]/g,'').slice(0,6);});
-for(const id of passwordSetupFields)$(id).addEventListener('input',()=>{
-  $(id).removeAttribute('aria-invalid');
-  if(!busy)msg('password-change-message');
-});
-$('password-setup-form').onsubmit=async ev=>{
-  ev.preventDefault();schedulePasswordSetup();
-  if(busy||!passwordSetupVisible()||!passwordSetupDeadline)return;
-  const form=$('password-setup-form'),b=$('password-setup-submit');
-  const email_code=$('password-email-code').value,new_password=$('password-setup-new').value,code=$('password-setup-mfa').value.trim();
-  const length=new TextEncoder().encode(new_password).length;
-  if(!/^\d{6}$/.test(email_code))return passwordChangeError('password-email-code','Введите все 6 цифр из письма.');
-  if(length<12||length>128)return passwordChangeError('password-setup-new','Пароль должен содержать 12–128 байт.');
-  if(new_password!==$('password-setup-confirm').value)return passwordChangeError('password-setup-confirm','Пароли не совпадают. Проверьте повтор нового пароля.');
-  if(!$('password-setup-mfa-label').hidden&&!code)return passwordChangeError('password-setup-mfa','Введите код приложения или резервный код.');
-  const e=epoch,r=passwordSetupRevision;
-  busy=true;b.disabled=true;$('password-code-send').disabled=true;form.setAttribute('aria-busy','true');msg('password-change-message','Устанавливаем пароль…');
-  try{
-    await api('/security/password/initial','POST',{email_code,new_password,...(code?{code}:{})});
-    if(e!==epoch)return;
-    finishPasswordChange('Пароль установлен. Теперь можно войти по почте и паролю.');
-  }catch(error){
-    if(e!==epoch||r!==passwordSetupRevision||!passwordSetupVisible())return;
-    $('password-setup-mfa').value='';
-    for(const id of ['password-setup-new','password-setup-confirm'])$(id).value='';
-    if(error.message==='password_incorrect'||error.message==='invalid_code'){
-      $('password-email-code').value='';
-      passwordChangeError('password-email-code','Код из письма неверен или истёк. Проверьте последнее письмо либо запросите новый код.');
-    }else if(error.message==='mfa_required'||error.message==='mfa_invalid'){
-      configurePasswordMfa(true);
-      passwordChangeError('password-setup-mfa',err(error));
-    }else passwordChangeError(null,err(error)+(['network_error','request_timeout'].includes(error.message)?' Если пароль уже установлен, войдите с ним.':''));
-  }finally{
-    b.disabled=false;form.removeAttribute('aria-busy');
-    if(e===epoch){busy=false;if(r===passwordSetupRevision)schedulePasswordSetup();}
+  function releaseData(){clearFields();draft='';proof='';codeUntil=proofUntil=0;}
+  function clear(){
+    revision++;pending='';clearTimeout(timer);releaseData();resendAt=0;stage='send';
+    form.removeAttribute('aria-busy');status();
+    if(dialog.open)dialog.close();
   }
-};
+  function sync(){
+    clearTimeout(timer);
+    if(!dialog.open)return;
+    const now=Date.now();
+    if(!pending&&((stage==='email'&&codeUntil<=now)||(['new','confirm','mfa'].includes(stage)&&proofUntil<=now))){
+      releaseData();render('send','Срок подтверждения истёк. Запросите новый код.',true);return;
+    }
+    const seconds=stage==='send'?Math.max(0,Math.ceil((resendAt-now)/1000)):0;
+    const label=stage==='confirm'&&mfa===true?'Продолжить':stages[stage][3];
+    submit.textContent=seconds?label+' · '+seconds+' с':label;
+    submit.disabled=!!pending||seconds>0;
+    back.disabled=pending==='commit';
+    form.setAttribute('aria-busy',String(!!pending));
+    for(const field of Object.values(fields))field.disabled=!!pending;
+    const expiry=stage==='email'?codeUntil:['new','confirm','mfa'].includes(stage)?proofUntil:0;
+    if(seconds||(!pending&&expiry>now))timer=setTimeout(sync,Math.min(expiry>now?expiry-now:1000,1000));
+  }
+  function render(next,text='',error=false){
+    clearFields();stage=next;
+    const [i,title,hint]=stages[next];
+    $('password-setup-step').textContent='Шаг '+i+' из '+(mfa===true?4:3);
+    $('password-setup-title').textContent=title;$('password-setup-hint').textContent=hint;
+    for(const [key,field] of Object.entries(fields))field.closest('label').hidden=key!==stage;
+    status(text,error);sync();
+    if(dialog.open)(fields[stage]||$('password-setup-title')).focus({preventScroll:true});
+  }
+  function onBack(){
+    if(pending==='commit')return;
+    if(pending){revision++;pending='';}
+    if(stage==='confirm'||stage==='mfa'){
+      draft='';render('new');
+    }else if(stage==='email'||stage==='new'){
+      releaseData();render('send');
+    }else{
+      const cooldown=resendAt;clear();resendAt=cooldown;opener.focus({preventScroll:true});
+    }
+  }
+  opener.onclick=()=>{
+    if(!visible()||dialog.open||busy)return;
+    const cooldown=resendAt;clear();resendAt=cooldown;
+    dialog.showModal();render('send');
+    const r=revision,e=epoch;
+    api('/security/mfa').then(data=>{
+      if(r===revision&&e===epoch&&dialog.open&&typeof data.enabled==='boolean')configureMfa(data.enabled);
+    }).catch(()=>{});
+  };
+  back.onclick=onBack;
+  dialog.addEventListener('cancel',event=>{event.preventDefault();onBack();});
+  dialog.addEventListener('close',()=>{if(!dialog.open)releaseData();});
+  window.addEventListener('pagehide',clear);
+  for(const event of ['visibilitychange','pageshow','focus'])
+    (event==='visibilitychange'?document:window).addEventListener(event,()=>{if(!document.hidden)sync();});
+  for(const [key,field] of Object.entries(fields))field.addEventListener('input',()=>{
+    if(key==='email')field.value=field.value.replace(/[^0-9]/g,'').slice(0,6);
+    field.removeAttribute('aria-invalid');if(!pending)status();
+  });
+  const validPassword=value=>{
+    const n=new TextEncoder().encode(value).length;
+    return n>=12&&n<=128;
+  };
+  function configureMfa(enabled){
+    mfa=enabled===true;
+    if(dialog.open){
+      $('password-setup-step').textContent='Шаг '+stages[stage][0]+' из '+(mfa||stage==='mfa'?4:3);
+      sync();
+    }
+  }
+  async function commit(code){
+    const e=epoch,r=revision;
+    const data={proof,new_password:draft,...(code?{code}:{})};
+    draft='';clearFields();pending='commit';status('Устанавливаем пароль…');sync();
+    try{
+      await api('/security/password/initial','POST',data);
+      if(e===epoch)finishPasswordChange('Пароль установлен. Теперь можно войти по почте и паролю.');
+    }catch(error){
+      if(e!==epoch||r!==revision||!dialog.open)return;
+      pending='';
+      if(error.message==='mfa_required'||error.message==='mfa_invalid'){
+        configureMfa(true);
+        render('new','Чтобы установить пароль, введите его снова и подтвердите 2FA.',true);
+      }else if(error.message==='password_incorrect'||error.message==='invalid_code'){
+        releaseData();render('send','Подтверждение почты истекло или уже использовано. Запросите новый код.',true);
+      }else{
+        releaseData();
+        render('send',err(error)+(['network_error','request_timeout'].includes(error.message)?' Если пароль установлен, войдите с ним.':''),true);
+      }
+    }finally{
+      data.new_password='';data.proof='';if(code)data.code='';
+      if(e===epoch&&r===revision&&dialog.open){pending='';sync();}
+    }
+  }
+  form.onsubmit=async event=>{
+    event.preventDefault();sync();
+    if(!visible()||!dialog.open||pending||submit.disabled||busy)return;
+    if(stage==='new'){
+      if(!validPassword(fields.new.value)){
+        fields.new.value='';status('Пароль должен содержать 12–128 байт.',true,fields.new);return;
+      }
+      draft=fields.new.value;render('confirm');return;
+    }
+    if(stage==='confirm'){
+      if(draft!==fields.confirm.value){
+        draft='';render('new','Пароли не совпадают. Введите новый пароль снова.',true);return;
+      }
+      fields.confirm.value='';
+      if(mfa===null){
+        const e=epoch,r=revision;
+        pending='mfa-check';status('Проверяем двухфакторную защиту…');sync();
+        try{
+          const data=await api('/security/mfa');
+          if(e!==epoch||r!==revision||!dialog.open)return;
+          if(typeof data.enabled!=='boolean')throw Error('database_error');
+          mfa=data.enabled;
+        }catch{
+          if(e===epoch&&r===revision&&dialog.open){
+            draft='';pending='';render('new','Не удалось проверить двухфакторную защиту. Повторите попытку.',true);
+          }
+          return;
+        }
+        pending='';sync();
+        if(stage!=='confirm')return;
+      }
+      if(mfa===true){render('mfa');return;}
+      await commit();return;
+    }
+    if(stage==='mfa'){
+      const code=fields.mfa.value.trim();
+      if(!code){status('Введите код из приложения или резервный код.',true,fields.mfa);return;}
+      await commit(code);return;
+    }
+    const r=revision,e=epoch,action=stage;
+    const current=()=>r===revision&&e===epoch&&dialog.open&&visible();
+    const email_code=fields.email.value;
+    if(action==='email'&&!/^[0-9]{6}$/.test(email_code)){
+      status('Введите все 6 цифр из письма.',true,fields.email);return;
+    }
+    pending=action;clearFields();sync();
+    status(action==='send'?'Отправляем код…':'Проверяем код…');
+    try{
+      if(action==='send'){
+        const data=await api('/security/step-up','POST',{purpose:'password_set'});
+        if(!current())return;
+        const ttl=Number.isSafeInteger(data.expires_in)&&data.expires_in>0?Math.min(data.expires_in,600):600;
+        codeUntil=Date.now()+ttl*1000;resendAt=Date.now()+60000;
+        pending='';render('email','Код отправлен на подтверждённую почту.');
+      }else{
+        const data=await api('/security/password/initial/verify','POST',{email_code});
+        if(!current())return;
+        if(typeof data.proof!=='string'||!data.proof||!Number.isSafeInteger(data.expires_in)||data.expires_in<1)
+          throw Error('invalid_code');
+        proof=data.proof;proofUntil=Date.now()+Math.min(300,data.expires_in)*1000;
+        codeUntil=0;pending='';render('new');
+      }
+    }catch(error){
+      if(!current())return;
+      pending='';sync();
+      if(action==='send'&&(error.status===429||error.message==='rate_limited')){
+        resendAt=Date.now()+60000;sync();
+      }
+      const wrong=action==='email'&&['password_incorrect','invalid_code'].includes(error.message);
+      status(wrong?'Код из письма неверен или истёк. Проверьте последнее письмо.':err(error),true,
+        action==='email'&&stage==='email'?fields.email:null);
+    }finally{
+      if(current()){pending='';sync();}
+    }
+  };
+  return {clear,configureMfa,configure(mode,verified){
+    if(emailVerified!==verified||!mode){clear();mfa=null;}
+    emailVerified=verified;
+    $('password-heading').textContent=mode?'Установить пароль':'Изменить пароль';
+    $('password-setup').hidden=!mode;
+    $('password-email-required').hidden=!mode||verified;
+    opener.hidden=!mode||!verified;
+  }};
+})();
+function configurePasswordSetup(mode,verified){passwordSetup.configure(mode,verified);}
+function configurePasswordMfa(enabled){passwordSetup.configureMfa(enabled);}
+function clearPasswordSetup(){passwordSetup.clear();}
 function finishPasswordChange(success){
   reset();
   if(MINI_BANK)miniGate(success+' Вернитесь в Velora для входа.');

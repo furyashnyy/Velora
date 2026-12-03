@@ -1,4 +1,4 @@
-use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor, message::header::ContentType, transport::smtp::authentication::Credentials};
+use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor, message::MultiPart, transport::smtp::authentication::Credentials};
 
 pub(crate) fn configured() -> bool {
     let user=env("SMTP_USER");let pass=env("SMTP_PASS");
@@ -30,6 +30,32 @@ fn env(k: &str) -> Option<String> {
     std::env::var(k).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
 }
 
+/// All mail copy is local and static; only a strictly numeric OTP enters the body.
+fn code_copy(purpose: &str, code: &str) -> Option<(&'static str, String, String)> {
+    if code.len()!=6 || !code.bytes().all(|c|c.is_ascii_digit()){return None;}
+    let (title, instruction, expires)=match purpose{
+        "password_set"=>("Установка пароля", "Введи этот код в Velora, чтобы установить пароль для входа.", "10 минут"),
+        "reset"=>("Восстановление пароля", "Введи этот код в Velora, чтобы восстановить пароль.", "15 минут"),
+        "security"=>("Подтверждение действия", "Введи этот код в разделе безопасности Velora.", "10 минут"),
+        _=>("Подтверждение почты", "Введи этот код в Velora, чтобы подтвердить адрес почты.", "15 минут"),
+    };
+    let plain=format!("Velora · Безопасность\n\n{title}\n\n{instruction}\n\n{code}\n\nКод действует {expires}. Никому его не сообщай. Если ты не запрашивал код, просто проигнорируй письмо.\n\nVelora — банковский симулятор. Реальные деньги не используются.");
+    let html=format!(r#"<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title} · Velora</title></head>
+<body style="margin:0;background:#eef0f4;font-family:Arial,Helvetica,sans-serif;color:#171a23">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#eef0f4"><tr><td align="center" style="padding:28px 12px">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background:#ffffff;border:1px solid #e0e4ed;border-radius:16px">
+<tr><td style="padding:24px;background:#141924;color:#ffffff;border-radius:15px 15px 0 0"><strong style="font-size:28px;letter-spacing:-1px">velora.</strong><span style="display:block;margin-top:5px;font-size:13px;color:#ccd4e2">Безопасность</span></td></tr>
+<tr><td style="padding:24px"><h1 style="margin:0 0 12px;font-size:25px;line-height:1.25">{title}</h1>
+<p style="margin:0 0 20px;font-size:15px;line-height:1.6;color:#424b5d">{instruction}</p>
+<p style="margin:0 0 18px;padding:15px 8px;border:1px solid #ccd5ef;border-radius:10px;background:#eef2fc;color:#182748;text-align:center;font-family:Consolas,Menlo,monospace;font-weight:700;font-size:28px;letter-spacing:5px" dir="ltr">{code}</p>
+<p style="margin:0;font-size:14px;line-height:1.55;color:#424b5d">Код действует {expires}. Никому его не сообщай. Если ты не запрашивал код, просто проигнорируй письмо.</p></td></tr>
+<tr><td style="border-top:1px solid #e0e4ed;padding:18px 24px;color:#586278;font-size:12px;line-height:1.55">Velora — банковский симулятор. Реальные деньги не используются.</td></tr>
+</table></td></tr></table>
+</body></html>"#);
+    Some((title,plain,html))
+}
+
 pub(crate) async fn send_code(to: &str, purpose: &str, code: &str) -> Result<(), ()> {
     if !configured(){return Err(());}
     let started=std::time::Instant::now();
@@ -41,13 +67,7 @@ pub(crate) async fn send_code(to: &str, purpose: &str, code: &str) -> Result<(),
     if user.is_empty()!=pass.is_empty(){return Err(());}
     let from = env("SMTP_FROM").or_else(|| Some(user.clone())).filter(|v| v.contains('@')).ok_or(())?;
     let tls = env("SMTP_TLS").map(|v| !matches!(v.to_ascii_lowercase().as_str(), "false" | "0" | "no")).unwrap_or(true);
-    let (subject, body) = if purpose == "reset" {
-        ("Velora password reset", format!("VELORA | Security\n\nPassword reset\n\n{code}\n\nThis one-time code expires in 15 minutes. Never share it with anyone. If you did not request a reset, ignore this message.\n\nVelora is a financial simulation. No real money is involved."))
-    } else if purpose=="security" {
-        ("Velora security confirmation",format!("VELORA | Security\n\nConfirm a sensitive account action\n\n{code}\n\nThis one-time code expires in 10 minutes. Never share it. If you did not request this action, ignore this message.\n\nVelora is a financial simulation."))
-    } else {
-        ("Velora confirmation code", format!("VELORA | Security\n\nConfirm your email address\n\n{code}\n\nThis one-time code expires in 15 minutes. Never share it with anyone. If you did not request this code, ignore this message.\n\nVelora is a financial simulation. No real money is involved."))
-    };
+    let (title,plain,html)=code_copy(purpose,code).ok_or_else(||config_error("code_format"))?;
     let recipient_domain=to.rsplit_once('@').map(|(_,d)|d).filter(|d|d.len()<=253&&d.bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b'.'|b'-'))).unwrap_or("invalid");
     let from_mailbox:lettre::message::Mailbox=from.parse().map_err(|_|config_error("sender"))?;
     let sender_matches_login=user.is_empty()||from_mailbox.email.to_string().eq_ignore_ascii_case(&user);
@@ -57,9 +77,8 @@ pub(crate) async fn send_code(to: &str, purpose: &str, code: &str) -> Result<(),
     let message = Message::builder()
         .from(from_mailbox)
         .to(to.parse().map_err(|_| config_error("recipient"))?)
-        .subject(subject)
-        .header(ContentType::TEXT_PLAIN)
-        .body(body)
+        .subject(format!("Velora · {title}"))
+        .multipart(MultiPart::alternative_plain_html(plain,html))
         .map_err(|_| config_error("message_builder"))?;
     let mut builder = if tls && port==465 {
         AsyncSmtpTransport::<Tokio1Executor>::relay(&host).map_err(|e|smtp_error(&e,"tls_setup",purpose,started.elapsed().as_millis() as u64))?
@@ -78,5 +97,25 @@ pub(crate) async fn send_code(to: &str, purpose: &str, code: &str) -> Result<(),
         },
         Ok(Err(e))=>{smtp_error(&e,"send",purpose,started.elapsed().as_millis() as u64);Err(())},
         Err(_)=>{tracing::warn!(event="smtp_failed",category="total_timeout",purpose,recipient_domain,elapsed_ms=started.elapsed().as_millis() as u64,"SMTP submission exceeded 20 seconds");Err(())}
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn templates_are_local_and_match_the_code_purpose() {
+        for (purpose,subject,ttl) in [("password_set","Установка пароля","10 минут"),
+            ("security","Подтверждение действия","10 минут"),("reset","Восстановление пароля","15 минут"),
+            ("verify","Подтверждение почты","15 минут")] {
+            let (title,plain,html)=code_copy(purpose,"012345").unwrap();
+            assert_eq!(title,subject);
+            assert!(plain.contains("\n012345\n") && plain.contains(ttl));
+            assert!(html.contains(">012345</p>") && html.contains(ttl));
+            assert!(!html.contains("src=") && !html.contains("href=") && !html.contains("<script"));
+        }
+        assert!(code_copy("security","<12345").is_none());
+        assert!(code_copy("security","1234").is_none());
     }
 }

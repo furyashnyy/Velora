@@ -40,23 +40,24 @@ def check_browser(chromium_path):
             expect(page.locator('#dashboard')).to_be_visible(timeout=15_000)
             page.locator('[data-view=payments]:visible').first.click()
             page.locator('#transfer-source').select_option(account)
-            page.locator('#transfer-burn-shortcut').click()
-            expect(page.locator('#recipient')).to_have_value(NUMBER)
-            expect(page.locator('#sum')).to_be_focused()
+            expect(page.locator('#transfer-burn-shortcut')).to_have_count(0)
+            page.locator('#recipient').fill(NUMBER)
+            expect(page.locator('#review')).to_have_text('Перевести')
             page.locator('#sum').fill('1,25')
             start=balance(token,account)
             page.locator('#review').click()
-            expect(page.locator('#payment-confirm-heading')).to_have_text('Подтвердите сжигание')
+            expect(page.locator('#payment-confirm-heading')).to_have_text('Проверьте перевод')
+            expect(page.locator('#payment-confirm-recipient')).to_have_text('•••• 0001')
             expect(page.locator('#payment-confirm-bank-field')).to_be_hidden()
-            expect(page.locator('#payment-confirm-note')).to_contain_text('Возврат невозможен')
-            expect(page.locator('#send')).to_have_text('Сжечь без возврата')
+            expect(page.locator('#payment-confirm-note')).to_contain_text('без возврата')
+            expect(page.locator('#send')).to_have_text('Отправить')
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
             assert balance(token,account)==start
             page.locator('#cancel').click()
             expect(page.locator('#recipient')).to_have_value(NUMBER)
             assert balance(token,account)==start
             page.locator('#review').click()
-            expect(page.locator('#send')).to_have_text('Сжечь без возврата')
+            expect(page.locator('#send')).to_have_text('Отправить')
             if out:=os.environ.get('VELORA_BURN_SCREENSHOTS'):
                 Path(out).mkdir(parents=True,exist_ok=True)
                 page.screenshot(path=str(Path(out)/f'burn-{width}.png'),animations='disabled')
@@ -96,9 +97,8 @@ def run(db, enabled):
             return req('/transfers/quote', {'from_id':account,'card_number':card,'amount_minor':amount}, a)
 
         page = urlopen(smoke.BASE+'/bank').read().decode()
-        assert f'id="transfer-form" data-currency-burn="{int(enabled)}"' in page
+        assert 'id="transfer-form"' in page and 'transfer-burn-shortcut' not in page
         if not enabled:
-            assert 'id="transfer-burn-shortcut" hidden' in page
             assert quote() == (409, {'error':'currency_burn_disabled'})
             assert quote(card='00000000000000002') == (400, {'error':'recipient_unavailable'})
             assert req('/transfers',{'quote_id':str(uuid4()),'confirm_burn':True},a,str(uuid4())) == (409, {'error':'currency_burn_disabled'})
@@ -110,7 +110,6 @@ def run(db, enabled):
             assert ok('/transfers',ordinary,a,str(uuid4()))['status']=='settled'
             return
 
-        assert 'id="transfer-burn-shortcut" hidden' not in page
         assert quote(b_wallet['id'])[0] == 404
         assert quote(amount='9223372036854775808')[1]['error'] == 'invalid_amount'
         assert quote(amount='9000000000000000000')[1]['error'] == 'insufficient_funds'

@@ -106,6 +106,13 @@ pub async fn send(pool: &SqlitePool, token: &[u8], idem: Uuid, quote_id: Uuid) -
     let receipt_id = settlement::card_transfer_in_tx(&mut tx, &owner, &from, &to, n).await?;
     sqlx::query("INSERT INTO card_transfer_receipts(id,actor,idem,quote_id,from_id,to_id,amount) VALUES(?,?,?,?,?,?,?)")
         .bind(&receipt_id).bind(&owner).bind(idem).bind(&quote_id).bind(&from).bind(&to).bind(n).execute(&mut *tx).await?;
+    // Snapshot only the masked card the sender entered and the masked card
+    // the recipient owns. The actual numbers stay in the card store.
+    let snap = sqlx::query("INSERT INTO card_transfer_masks(receipt_id,sender_last_four,recipient_last_four)
+        SELECT ?,substr(s.number,-4),substr(d.number,-4) FROM virtual_card_numbers s CROSS JOIN virtual_card_numbers d
+        WHERE s.card_id=? AND d.card_id=?")
+        .bind(&receipt_id).bind(&route).bind(&chosen).execute(&mut *tx).await?;
+    if snap.rows_affected()!=1 { return Err(Error::RecipientUnavailable); }
     sqlx::query("DELETE FROM card_transfer_quotes WHERE group_id=?").bind(group_id).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(Transfer { id: receipt_id, replayed: false })

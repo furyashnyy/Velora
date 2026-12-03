@@ -66,7 +66,7 @@ pub(crate) struct StepUp { purpose:String }
 pub(crate) async fn step_up(State(app):State<App>,h:HeaderMap,Json(b):Json<StepUp>)->Api<Json<Value>>{
     smtp_ready()?;
     let (email,code)=core::reauth::issue(&app.db,&session_hash(&h)?,&b.purpose).await?;
-    deliver(&email,"security",&code).await?;
+    deliver(&email,if b.purpose=="password_set"{"password_set"}else{"security"},&code).await?;
     Ok(Json(json!({"ok":true,"expires_in":600})))
 }
 

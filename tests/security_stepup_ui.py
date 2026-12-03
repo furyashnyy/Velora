@@ -21,8 +21,9 @@ SHOTS.mkdir(parents=True, exist_ok=True)
 
 
 class Fixture:
-    def __init__(self, mini):
+    def __init__(self, mini, telegram_only=None):
         self.mini = mini
+        self.telegram_only = mini if telegram_only is None else telegram_only
         self.calls = []
         self.send_limited = False
         self.verify_limited = False
@@ -65,13 +66,13 @@ class Fixture:
             assert self.mini
             body = {'token':TOKEN,'me':{'telegram_only':True,'email_verified':self.email_verified,'username':'fixture','accounts':[]}}
         elif path == '/me':
-            body = {'telegram_only':self.mini,'email_verified':self.email_verified,'username':'fixture','accounts':[]}
+            body = {'telegram_only':self.telegram_only,'email_verified':self.email_verified,'username':'fixture','accounts':[]}
             if not self.signed: status,body=401,{'error':'unauthorized'}
         elif path == '/security/mfa':
             body = {'enabled':self.mfa_enabled,'pending':False,'configured':True,'recovery_remaining':4,'events':[]}
         elif path == '/security/step-up':
-            assert self.mini and data in ({'purpose':'mfa_begin'},{'purpose':'password_set'})
-            assert req.headers.get('authorization') == 'Bearer ' + TOKEN
+            assert self.telegram_only and data in ({'purpose':'mfa_begin'},{'purpose':'password_set'})
+            if self.mini: assert req.headers.get('authorization') == 'Bearer ' + TOKEN
             if self.send_limited: status,body=429,{'error':'rate_limited'}
             else: body={'ok':True,'expires_in':600}
         elif path == '/security/mfa/begin':
@@ -83,10 +84,16 @@ class Fixture:
         elif path == '/security/mfa/confirm':
             assert data == {'code':CODE}
             body={'recovery_codes':['a' * 32],'reauthenticate':True}
-        elif path == '/security/password/initial':
-            assert self.mini and data['new_password']==NEW
+        elif path == '/security/password/initial/verify':
+            assert self.telegram_only and set(data)=={'email_code'}
             if data['email_code']!=CODE: status,body=403,{'error':'password_incorrect'}
-            elif self.mfa_enabled and data.get('code')!=CODE: status,body=403,{'error':'mfa_required'}
+            else: body={'ok':True,'proof':'test_short_lived_proof','expires_in':300}
+        elif path == '/security/password/initial':
+            assert self.telegram_only and data['new_password']==NEW
+            assert set(data)<= {'proof','new_password','code'}
+            if data.get('proof')!='test_short_lived_proof': status,body=403,{'error':'password_incorrect'}
+            elif self.mfa_enabled and not data.get('code'): status,body=403,{'error':'mfa_required'}
+            elif self.mfa_enabled and data.get('code')!=CODE: status,body=403,{'error':'mfa_invalid'}
             else: self.signed=False;body={'reauthenticate':True}
         elif path == '/security/password':
             assert not self.mini and data['new_password']==NEW
@@ -105,8 +112,9 @@ class Fixture:
         return sum(p==path for p,_ in self.calls)
 
 
-def opened(browser, mini, width):
-    context=browser.new_context(viewport={'width':width,'height':900},locale='ru-RU',reduced_motion='reduce')
+def opened(browser, mini, width, telegram_only=None):
+    context=browser.new_context(viewport={'width':width,'height':900},locale='ru-RU',reduced_motion='reduce',
+                                has_touch=width<=480,is_mobile=width<=480)
     context.grant_permissions(['clipboard-read','clipboard-write'],origin=ORIGIN)
     page=context.new_page()
     page.set_default_timeout(5000)
@@ -120,7 +128,7 @@ def opened(browser, mini, width):
     page.clock.install(time=datetime.fromtimestamp(clock0/1000,timezone.utc))
     faults=[]
     page.on('pageerror',lambda error:faults.append(str(error)))
-    fixture=Fixture(mini)
+    fixture=Fixture(mini,telegram_only)
     page.route('**/*',fixture.serve)
     page.goto(ORIGIN+('/mini/bank' if mini else '/bank'))
     expect(page.locator('#dashboard')).to_be_visible()
@@ -145,7 +153,7 @@ with sync_playwright() as pw:
     expect(p.locator('#password-change-form')).to_be_hidden()
     expect(p.locator('#passwordless-note')).to_be_visible()
     assert p.locator('#mfa-refresh').count()==0
-    assert p.locator('[data-panel="sessions"] h2').all_text_contents()==[
+    assert p.locator('[data-panel="sessions"] h2:visible').all_text_contents()==[
         'Безопасность','Установить пароль','Двухфакторная защита','Активные сессии','Журнал входов'
     ]
     expect(p.locator('#mfa-begin')).to_be_hidden()
@@ -230,7 +238,7 @@ with sync_playwright() as pw:
     p,f,faults=opened(browser,True,390)
     p.evaluate("configureSecurity(true,false)")
     expect(p.locator('#password-email-required')).to_be_visible()
-    expect(p.locator('#password-code-send')).to_be_hidden()
+    expect(p.locator('#password-setup-open')).to_be_hidden()
     p.evaluate("configureSecurity(true,true)")
     f.mfa_enabled=True
     p.clock.fast_forward(31_000)
@@ -243,28 +251,127 @@ with sync_playwright() as pw:
     f.mfa_enabled=True
     p.clock.fast_forward(31_000)
     expect(p.locator('#mfa-state')).to_contain_text('Включена')
-    p.locator('#password-code-send').click()
-    expect(p.locator('#password-email-code')).to_be_focused()
-    expect(p.locator('#password-setup-mfa')).to_be_visible()
+    wizard=p.locator('#initial-password')
+    opener=p.locator('#password-setup-open')
+    submit=p.locator('#password-setup-submit')
+    otp=p.locator('#password-email-code')
+    new=p.locator('#password-setup-new')
+    duplicate=p.locator('#password-setup-confirm')
+    mfa=p.locator('#password-setup-mfa')
+    message=p.locator('#password-code-status')
+    back=p.locator('#password-setup-back')
+    opener.click()
+    expect(wizard).to_be_visible()
+    expect(p.locator('.layout aside nav')).to_be_hidden()
+    assert wizard.bounding_box()['width']==390
+    assert wizard.locator('input:visible').count()==0
+    assert f.hits('/security/step-up')==0
+    submit.click()
+    expect(otp).to_be_focused()
+    expect(wizard.locator('input:visible')).to_have_count(1)
     assert f.calls.count(('/security/step-up',{'purpose':'password_set'}))==1
-    def fill_setup(code,confirm=NEW):
-        p.locator('#password-email-code').fill(code)
-        p.locator('#password-setup-new').fill(NEW)
-        p.locator('#password-setup-confirm').fill(confirm)
-        p.locator('#password-setup-mfa').fill(CODE)
-    fill_setup(CODE,'mismatch')
-    p.locator('#password-setup-submit').click()
-    expect(p.locator('#password-change-message')).to_contain_text('Пароли не совпадают')
+    otp.fill('654321')
+    submit.click()
+    expect(message).to_contain_text('Код из письма неверен')
+    expect(otp).to_have_value('')
+    expect(new).to_be_hidden()
     assert f.hits('/security/password/initial')==0
-    fill_setup('654321')
-    p.locator('#password-setup-submit').click()
-    expect(p.locator('#password-change-message')).to_contain_text('Код из письма неверен')
-    expect(p.locator('#password-setup-new')).to_have_value('')
-    fill_setup(CODE)
+
+    otp.fill(CODE)
+    submit.click()
+    expect(new).to_be_focused()
+    expect(new).to_have_attribute('type','password')
+    expect(new).to_have_attribute('autocomplete','new-password')
+    p.screenshot(path=SHOTS/'first-password-new-mini-mobile.png',animations='disabled')
+    expect(otp).to_have_value('')
+    new.fill(NEW)
+    submit.click()
+    expect(duplicate).to_be_focused()
+    expect(new).to_have_value('')
+    duplicate.fill('mismatch')
+    submit.click()
+    expect(message).to_contain_text('Пароли не совпадают')
+    expect(new).to_have_value('')
+    expect(duplicate).to_have_value('')
+    assert f.hits('/security/password/initial')==0
+
+    new.fill(NEW)
+    submit.click()
+    duplicate.fill(NEW)
+    submit.click()
+    expect(mfa).to_be_focused()
+    expect(wizard.locator('input:visible')).to_have_count(1)
+    assert f.hits('/security/password/initial')==0
+    assert NEW not in p.content() and 'test_short_lived_proof' not in p.content()
+    assert p.evaluate("""() => Object.values(localStorage).concat(Object.values(sessionStorage))
+      .every(value=>!value.includes('test_short_lived_proof')&&!value.includes('новыйпароль123'))""")
+    mfa.fill('654321')
+    submit.click()
+    expect(message).to_contain_text('введите его снова')
+    expect(new).to_be_focused()
+    expect(mfa).to_have_value('')
+    new.fill(NEW)
+    submit.click()
+    duplicate.fill(NEW)
+    submit.click()
+    expect(mfa).to_be_focused()
+    back.click()
+    expect(new).to_be_focused()
+    expect(new).to_have_value('')
+    expect(duplicate).to_have_value('')
+
+    new.fill(NEW)
+    submit.click()
+    duplicate.fill(NEW)
+    submit.click()
+    mfa.fill(CODE)
     p.screenshot(path=SHOTS/'first-password-mini-mobile.png',animations='disabled')
-    p.locator('#password-setup-submit').click()
+    submit.click()
     expect(p.locator('#mini-bank-message')).to_contain_text('Пароль установлен')
+    expect(wizard).to_be_hidden()
     assert f.hits('/security/password/initial')==2
+    assert f.hits('/security/password/initial/verify')==2
+    assert not faults,faults
+    p.context.close()
+
+    p,f,faults=opened(browser,False,1366,telegram_only=True)
+    popup=p.locator('#initial-password')
+    p.locator('#password-setup-open').click()
+    expect(popup).to_be_visible()
+    assert popup.bounding_box()['width']==1366
+    p.locator('#password-setup-submit').click()
+    p.locator('#password-email-code').fill(CODE)
+    p.locator('#password-setup-submit').click()
+    expect(p.locator('#password-setup-new')).to_be_focused()
+    p.screenshot(path=SHOTS/'first-password-new-web-desktop.png',animations='disabled')
+    p.locator('#password-setup-new').fill(NEW)
+    p.locator('#password-setup-submit').click()
+    p.clock.fast_forward(301_000)
+    expect(p.locator('#password-code-status')).to_contain_text('Срок подтверждения истёк')
+    expect(p.locator('#password-setup-confirm')).to_be_hidden()
+    assert f.hits('/security/password/initial')==0
+    p.locator('#password-setup-submit').click()
+    p.locator('#password-email-code').fill(CODE)
+    p.locator('#password-setup-submit').click()
+    p.locator('#password-setup-new').fill(NEW)
+    p.locator('#password-setup-submit').click()
+    p.evaluate("show('profile')")
+    expect(popup).to_be_hidden()
+    expect(p.locator('#password-setup-confirm')).to_have_value('')
+    expect(p.locator('.layout aside nav')).to_be_visible()
+    security(p)
+    p.locator('#password-setup-open').click()
+    assert popup.locator('input:visible').count()==0
+    p.locator('#password-setup-submit').click()
+    p.locator('#password-email-code').fill(CODE)
+    p.locator('#password-setup-submit').click()
+    p.locator('#password-setup-new').fill(NEW)
+    p.locator('#password-setup-submit').click()
+    p.locator('#password-setup-confirm').fill(NEW)
+    p.locator('#password-setup-submit').click()
+    expect(p.locator('#auth-error')).to_contain_text('Пароль установлен')
+    assert f.hits('/security/password/initial')==1
+    assert any(path=='/security/password/initial' and set(body)=={'proof','new_password'} for path,body in f.calls)
     assert not faults,faults
     p.context.close()
 
@@ -313,4 +420,4 @@ with sync_playwright() as pw:
     assert f.hits('/security/password')==3 and not faults,faults
     p.context.close()
     browser.close()
-print('PASS: Mini and web security, Ctrl+V/Enter, visual/error OTP, one POST per input, timed expiry and resume, explicit activation/password reauth')
+print('PASS: Mini and web security, Ctrl+V/Enter, visual/error OTP, one POST per input, timed expiry and resume, staged initial password and password reauth')

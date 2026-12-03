@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+"""Chromium exercises history and recent operation receipts in bank and Mini App.
+The HTTP fixture contains synthetic postings only; server ownership lives in separate tests.
+"""
+import json
+import os
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+
+WEB = Path(__file__).resolve().parents[1] / 'apps/web'
+ORIGIN = 'http://localhost:8765'
+ACCOUNT = '11111111-1111-4000-8000-000000000000'
+DATE = '2026-12-01T12:30:00Z'
+EVENTS = [
+    ('transfer', 'card_transfer', '-12345', {'counterparty_username':'demo_recipient','card_last_four':'0192'}),
+    ('rtgs', 'card_transfer', '2450', {'counterparty_username':'demo_sender','card_last_four':'1174'}),
+    ('payment_hold', 'velora_pay', '-1200', {'merchant_name':'Книжный магазин','comment':'Учебник <b>Rust</b>','card_last_four':'9910'}),
+    ('payment_refund', 'fast_pay', '1000', {'merchant_name':'Книжный магазин','card_last_four':'9910'}),
+    ('currency_burn', 'currency_burn', '-500', {'counterparty_username':'must_not_render'}),
+    ('transfer', None, '100', {}),
+]
+ROWS = [
+    dict(id=f'11111111-1111-4000-8000-{i+1:012d}',account_id=ACCOUNT,
+         type=event,receipt_kind=kind,amount_minor=amount,currency='SIM:VLR',created_at=DATE)
+    for i,(event,kind,amount,_) in enumerate(EVENTS)
+]
+RECEIPTS = {
+    row['id']: dict(journal_id=row['id'],account_id=ACCOUNT,event_type=event,
+                    amount_minor=amount,currency='SIM:VLR',created_at=DATE,details=dict(kind=kind,**fields))
+    for row,(event,kind,amount,fields) in zip(ROWS,EVENTS)
+}
+
+
+class BrowserFixture:
+    def __init__(self,mini):
+        self.mini=mini
+        self.requested=[]
+        self.defer_id=None
+        self.deferred=None
+        self.omit_card=False
+
+    def handle(self,route):
+        path=urlsplit(route.request.url).path
+        if path in ('/bank','/mini/bank'):
+            body=(WEB/'bank.html').read_text()
+            if self.mini:
+                body=body.replace('<body class="bank">','<body class="bank mini-bank">').replace(
+                    '<section id="auth" class="auth rev-auth">','<section id="auth" class="auth rev-auth" hidden inert>'
+                ).replace('<main><div id="dashboard"',
+                    '<section id="mini-bank-gate" hidden><p id="mini-bank-message"></p><form id="mini-bank-proof" hidden>'
+                    '<input id="mini-bank-code"></form></section><div id="mini-admin-link" hidden></div><main><div id="dashboard"')
+            route.fulfill(status=200,body=body,content_type='text/html')
+            return
+        if path.startswith('/assets/'):
+            asset=WEB/path.rsplit('/',1)[1]
+            mime={'.js':'application/javascript','.css':'text/css','.svg':'image/svg+xml'}.get(asset.suffix)
+            if asset.is_file():
+                route.fulfill(status=200,body=asset.read_bytes(),content_type=mime)
+            else: route.fulfill(status=404,body='')
+            return
+        if not path.startswith('/api/v1/'):
+            route.fulfill(status=404,body='')
+            return
+        path=path.removeprefix('/api/v1')
+        me={'username':'test_receipt_actor','accounts':[],'telegram_only':self.mini,'email_verified':True}
+        body={'items':[],'events':[],'unread':0}
+        if path=='/me': body=me
+        elif path=='/mini/bank-session': body={'token':'b'*64,'me':me}
+        elif path=='/history': body={'items':ROWS}
+        elif path=='/catalog': body={'currencies':[],'institutions':[]}
+        elif path.startswith('/receipts/'):
+            _,journal,account=path.removeprefix('/').split('/')
+            assert account==ACCOUNT
+            self.requested.append(journal)
+            body=RECEIPTS[journal]
+            if self.omit_card: body=dict(body,details={k:v for k,v in body['details'].items() if k!='card_last_four'})
+            if journal==self.defer_id:
+                self.deferred=(route,body)
+                return
+        route.fulfill(status=200,body=json.dumps(body),content_type='application/json')
+
+
+def check(browser,mini,width):
+    mobile=width<701
+    context=browser.new_context(viewport={'width':width,'height':850},has_touch=mobile,is_mobile=mobile,reduced_motion='reduce')
+    page=context.new_page()
+    page.set_default_timeout(5000)
+    page.add_init_script("""localStorage.setItem('velora-lang','ru');
+      window.Telegram={WebApp:{initData:'user=%7B%22id%22%3A6789%7D',ready(){},expand(){}}};
+      window.VeloraMiniStore={
+        async read(key){return key.startsWith('velora.mini.session.')?JSON.stringify({token:'vmini_'+'a'.repeat(64),deadline:Date.now()+3600000}):''},
+        async put(){},async clear(){}
+      };""")
+    faults=[]
+    page.on('pageerror',lambda error:faults.append(str(error)))
+    fixture=BrowserFixture(mini)
+    page.route('**/*',fixture.handle)
+    page.goto(ORIGIN+('/mini/bank' if mini else '/bank'))
+    expect(page.locator('#dashboard')).to_be_visible()
+    recent=page.locator('#recent button.bank-receipt-row')
+    expect(recent.first).to_be_visible()
+    assert len(fixture.requested)==0
+    recent.first.focus()
+    recent.first.press('Enter')
+    dialog=page.locator('#bank-history-receipt')
+    fields=dialog.locator('dl')
+    expect(dialog).to_be_visible()
+    expect(fields.locator('dt')).to_have_text(['Дата и время','Получатель','Карта получателя'])
+    expect(fields.locator('dd').last).to_have_text('•••• 0192')
+    expect(dialog.locator('button')).to_be_focused()
+    page.keyboard.press('Escape')
+    expect(dialog).to_be_hidden()
+    expect(recent.first).to_be_focused()
+    expect(fields).to_be_empty()
+
+    page.locator('.nav[data-view=history]:visible').first.click()
+    clickable=page.locator('#history button.bank-receipt-row')
+    expect(clickable).to_have_count(5)
+    assert page.locator('#history div.row').count()==1
+    # Fast Pay and actual payment rows must remain distinguishable even when both have metadata.
+    clickable.nth(1).click()
+    expect(fields.locator('dt')).to_have_text(['Дата и время','Отправитель','Карта зачисления'])
+    expect(dialog).to_contain_text('demo_sender')
+    dialog.locator('#bank-receipt-close').click()
+    clickable.nth(2).click()
+    expect(dialog.locator('h2')).to_have_text('Velora Pay')
+    expect(fields.locator('dt')).to_have_text(['Дата и время','Магазин','Описание','Операция','Карта оплаты'])
+    expect(fields).to_contain_text('Учебник <b>Rust</b>')
+    assert fields.locator('b').count()==0
+    assert dialog.evaluate("el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth}")
+    if shots:=os.getenv('VELORA_BANK_RECEIPT_SHOTS'):
+        path=Path(shots);path.mkdir(exist_ok=True,parents=True)
+        page.screenshot(path=path/f"receipt-{'mini' if mini else 'bank'}-{width}.png")
+    dialog.locator('#bank-receipt-close').click()
+    clickable.nth(3).click()
+    expect(dialog.locator('h2')).to_have_text('Fast Pay')
+    expect(fields.locator('dt')).to_have_text(['Дата и время','Магазин','Операция'])
+    expect(fields).to_contain_text('Возврат покупки')
+    dialog.locator('#bank-receipt-close').click()
+    expect(clickable.nth(4).locator('.row-symbol')).to_have_attribute('data-direction','burn')
+    clickable.nth(4).click()
+    expect(dialog.locator('h2')).to_have_text('Сжигание виртуальной валюты')
+    expect(fields.locator('dt')).to_have_text(['Дата и время'])
+    dialog.locator('#bank-receipt-close').click()
+
+    # A late response after closing cannot put data in a different receipt.
+    fixture.defer_id=ROWS[0]['id']
+    fixture.omit_card=True
+    clickable.first.click()
+    expect(dialog.locator('[role=status]')).to_have_text('Загружаем детали…')
+    dialog.locator('#bank-receipt-close').click()
+    clickable.nth(1).click()
+    expect(fields).to_contain_text('demo_sender')
+    delayed,body=fixture.deferred
+    delayed.fulfill(status=200,body=json.dumps(body),content_type='application/json')
+    expect(fields.locator('dt')).to_have_text(['Дата и время','Отправитель'])
+    assert len(fixture.requested)==7
+    assert not faults,faults
+    context.close()
+
+
+if __name__=='__main__':
+    with sync_playwright() as pw:
+        browser=pw.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH'),args=['--no-sandbox'])
+        for mini in (False,True):
+            for width in (320,1366):
+                check(browser,mini,width)
+        browser.close()
+    print('PASS: recent/history receipt types, ledger fields, keyboard, mobile, and stale response')

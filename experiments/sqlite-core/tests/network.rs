@@ -2,6 +2,13 @@ use velora_sqlite_core::{self as core,network,business,devices,atm,reads,Error};
 use uuid::Uuid;
 use serde_json::Value;
 fn id(v:&Value)->Uuid{Uuid::parse_str(v["id"].as_str().unwrap()).unwrap()}
+async fn posting_receipt(pool:&sqlx::SqlitePool,token:&[u8],account:Uuid,correlation:Uuid,event:&str)->(Uuid,Value) {
+ let key:String=sqlx::query_scalar("SELECT journal_id FROM owned_postings WHERE account_id=? AND correlation=? AND event_type=?")
+   .bind(account.to_string()).bind(correlation.to_string()).bind(event).fetch_one(pool).await.unwrap();
+ let id=Uuid::parse_str(&key).unwrap();
+ let receipt=reads::receipt(pool,token,id,account).await.unwrap();
+ (id,receipt)
+}
 #[tokio::test]
 async fn payment_pos_and_cash_lifecycle(){
  let path=std::env::temp_dir().join(format!("velora-network-{}",Uuid::new_v4()));std::fs::create_dir(&path).unwrap();let p=core::open(&path.join("test.sqlite3")).await.unwrap();
@@ -17,6 +24,14 @@ async fn payment_pos_and_cash_lifecycle(){
  let other=id(&network::create(&p,&[1;32],Uuid::new_v4(),t2,100,"Other",Default::default()).await.unwrap());assert!(matches!(devices::command(&p,secret,"detail",None,Some(other),None,None,Default::default()).await,Err(Error::NotFound)));
  let card=id(&business::issue_card(&p,&[2;32],Uuid::new_v4(),"azure","velora","SIM:VLR").await.unwrap());assert!(matches!(network::step(&p,&[2;32],payment,"authorize",Some(card),Some(1)).await,Err(Error::Invalid)));
  network::step(&p,&[2;32],payment,"authorize",Some(card),Some(12300)).await.unwrap();assert_eq!(reads::accounts(&p,&[2;32]).await.unwrap()["accounts"][0]["reserved_minor"],"12300");
+ let (receipt_id,receipt)=posting_receipt(&p,&[2;32],b,payment,"payment_hold").await;
+ let number:String=sqlx::query_scalar("SELECT number FROM virtual_card_numbers WHERE card_id=?").bind(card.to_string()).fetch_one(&p).await.unwrap();
+ assert_eq!(receipt["details"],serde_json::json!({"kind":"velora_pay","merchant_name":"Company","comment":"Purchase","card_last_four":&number[number.len()-4..]}));
+ assert_eq!(receipt["event_type"],"payment_hold");
+ assert_eq!(receipt["amount_minor"],"-12300");
+ assert!(matches!(reads::receipt(&p,&[1;32],receipt_id,b).await,Err(Error::NotFound)));
+ assert!(matches!(reads::receipt(&p,&[3;32],receipt_id,b).await,Err(Error::NotFound)));
+ assert!(matches!(reads::receipt(&p,&[2;32],receipt_id,a).await,Err(Error::NotFound)));
  let legacy=network::detail(&p,&[2;32],payment).await.unwrap();
  assert!(legacy["authorization_hold_seconds"].is_null());
  assert_eq!(legacy["verification_only"],false);
@@ -38,12 +53,24 @@ async fn payment_pos_and_cash_lifecycle(){
  network::authorize_fast_pay(&p,&[2;32],fast,card,100).await.unwrap();
  assert_eq!(network::authorize_fast_pay(&p,&[2;32],fast,card,100).await.unwrap()["replayed"],true);
  assert_eq!(network::detail(&p,&[2;32],fast).await.unwrap()["payment_method"],"fast_pay");
+ let (fast_posting,fast_receipt)=posting_receipt(&p,&[2;32],b,fast,"payment_hold").await;
+ assert_eq!(fast_receipt["details"],serde_json::json!({"kind":"fast_pay","merchant_name":"Company","comment":"QR"}));
+ assert!(reads::history(&p,&[2;32]).await.unwrap()["items"].as_array().unwrap().iter().any(|entry|
+    entry["id"]==fast_posting.to_string() && entry["receipt_kind"]=="fast_pay" && entry.get("details").is_none()));
  let d=network::detail(&p,&[2;32],fast).await.unwrap();
  let deadlines:(i64,i64)=sqlx::query_as("SELECT changed_at+3600,expires_at FROM payment_intents WHERE id=?").bind(fast.to_string()).fetch_one(&p).await.unwrap();
  assert_eq!(d["hold_expires_at"],deadlines.0);
  assert!(deadlines.0>deadlines.1);
  assert_eq!(network::expire(&p).await.unwrap(),0);
  network::step(&p,&[1;32],fast,"cancel",None,None).await.unwrap();
+ let (_,released)=posting_receipt(&p,&[2;32],b,fast,"payment_release").await;
+ assert_eq!(released["details"]["kind"],"fast_pay");
+ assert_eq!(released["event_type"],"payment_release");
+ assert_eq!(released["amount_minor"],"100");
+ let sensitive=id(&network::create(&p,&[1;32],Uuid::new_v4(),t2,1,"buyer@example.test",Default::default()).await.unwrap());
+ network::step(&p,&[2;32],sensitive,"authorize",Some(card),Some(1)).await.unwrap();
+ assert!(posting_receipt(&p,&[2;32],b,sensitive,"payment_hold").await.1["details"].get("comment").is_none());
+ network::step(&p,&[1;32],sensitive,"cancel",None,None).await.unwrap();
  let verify=network::HoldOptions{seconds:Some(60),verification_only:true,..Default::default()};
  let create_key=Uuid::new_v4();
  let verification=id(&network::create(&p,&[1;32],create_key,t2,125,"Verification",verify).await.unwrap());

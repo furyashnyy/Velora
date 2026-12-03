@@ -32,8 +32,6 @@ def exercise(browser, mini):
         pathname = urlsplit(route.request.url).path
         if pathname in ('/bank', '/mini/bank'):
             html = (WEB / 'bank.html').read_text()
-            if burn_enabled:
-                html = html.replace('id="transfer-burn-shortcut" hidden', 'id="transfer-burn-shortcut"')
             if mini:
                 html = html.replace('<body class="bank">', '<body class="bank mini-bank">').replace(
                     '<section id="auth" class="auth rev-auth">', '<section id="auth" class="auth rev-auth" hidden inert>'
@@ -130,14 +128,17 @@ def exercise(browser, mini):
     page.locator('#cancel').click()
     expect(page.locator('#recipient')).to_have_value('00000000000008890')
     expect(page.locator('#recipient')).to_be_focused()
-    page.locator('#transfer-burn-shortcut').click()
-    expect(page.locator('#transfer-review-label')).to_have_text('Проверить сжигание')
-    expect(page.locator('#transfer-burn-warning')).to_be_visible()
-    expect(page.locator('#sum')).to_be_focused()
+    expect(page.locator('#transfer-burn-shortcut')).to_have_count(0)
+    page.locator('#recipient').fill('00000 0000 0000 0001')
+    expect(page.locator('#review')).to_have_text('Перевести')
+    expect(page.locator('#transfer-form')).not_to_contain_text('сжигание', ignore_case=True)
     if out:
         page.screenshot(path=out / (filename + '-burn-draft.png'), animations='disabled')
     page.locator('#review').click()
-    expect(page.locator('#payment-confirm-heading')).to_have_text('Подтвердите сжигание')
+    expect(page.locator('#payment-confirm-heading')).to_have_text('Проверьте перевод')
+    expect(page.locator('#payment-confirm-recipient')).to_have_text('•••• 0001')
+    expect(page.locator('#payment-confirm-note')).to_contain_text('без возврата')
+    expect(page.locator('#send')).to_have_text('Отправить')
     expect(page.locator('#payment-confirm-bank-field')).to_be_hidden()
     assert not submits
     if out:
@@ -145,13 +146,12 @@ def exercise(browser, mini):
     page.locator('#send').click()
     expect(page.locator('#transfer-message')).to_contain_text('Сожжено')
     assert submits == [{'quote_id': str(UUID(int=124)), 'confirm_burn': True}]
-    expect(page.locator('#transfer-review-label')).to_have_text('Перевести')
-    expect(page.locator('#transfer-burn-warning')).to_be_hidden()
+    expect(page.locator('#review')).to_have_text('Перевести')
     burn_enabled = False
     page.reload()
     expect(page.locator('#dashboard')).to_be_visible()
     page.evaluate("show('payments')")
-    expect(page.locator('#transfer-burn-shortcut')).to_be_hidden()
+    expect(page.locator('#transfer-burn-shortcut')).to_have_count(0)
     page.locator('#transfer-source').select_option(ACCOUNTS[1]['id'])
     page.locator('#recipient').fill('00000000000000001')
     page.locator('#sum').fill('15,50')

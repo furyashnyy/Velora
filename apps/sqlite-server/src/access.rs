@@ -50,10 +50,20 @@ let _permit=password_permit(&app)?;core::auth::change_password(&app.db,&session_
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct InitialPassword { email_code:String, new_password:String, code:Option<String> }
+pub(crate) struct InitialPassword { proof:String, new_password:String, code:Option<String> }
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct VerifyInitialPassword { email_code:String }
+
+pub(crate) async fn verify_initial_password(State(app):State<App>,h:HeaderMap,Json(b):Json<VerifyInitialPassword>)->Api<Json<Value>> {
+    // A concurrent account-state change can enter the shared re-authentication path.
+    let _permit=password_permit(&app)?;
+    Ok(Json(core::auth::verify_initial_password(&app.db,&session_hash(&h)?,b.email_code).await?))
+}
 
 pub(crate) async fn set_initial_password(State(app):State<App>,h:HeaderMap,Json(b):Json<InitialPassword>)->Api<Json<Value>> {
     let _permit=password_permit(&app)?;
-    core::auth::set_initial_password(&app.db,&session_hash(&h)?,app.mfa_key.as_ref(),b.email_code,b.new_password,b.code.as_deref()).await?;
+    core::auth::set_initial_password(&app.db,&session_hash(&h)?,app.mfa_key.as_ref(),&b.proof,b.new_password,b.code.as_deref()).await?;
     Ok(Json(json!({"ok":true,"reauthenticate":true})))
 }

@@ -19,6 +19,10 @@ pub async fn issue(pool:&SqlitePool,t:&[u8],purpose:&str)->Result<(String,String
     if recent!=0{return Err(Error::RateLimited);}
     sqlx::query("DELETE FROM security_email_challenges WHERE expires_at<=unixepoch()").execute(&mut *tx).await?;
     sqlx::query("INSERT INTO security_email_challenges(token_hash,purpose,code_hash,expires_at) VALUES(?,?,?,unixepoch()+600) ON CONFLICT(token_hash,purpose) DO UPDATE SET code_hash=excluded.code_hash,expires_at=excluded.expires_at,attempts=0,created_at=unixepoch()").bind(t).bind(purpose).bind(digest(t,purpose,&code)).execute(&mut *tx).await?;
+    if purpose=="password_set" {
+        sqlx::query("DELETE FROM initial_password_proofs WHERE token_hash=? OR expires_at<=unixepoch()")
+            .bind(t).execute(&mut *tx).await?;
+    }
     tx.commit().await?;
     Ok((email,code))
 }

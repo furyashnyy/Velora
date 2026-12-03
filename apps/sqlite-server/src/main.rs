@@ -120,15 +120,10 @@ async fn transfer(State(app):State<App>,h:HeaderMap,Json(t):Json<Transfer>)->Api
     Ok(Json(json!({"id":v.id,"status":"settled","replayed":v.replayed})))
 }
 async fn health(State(app): State<App>) -> StatusCode { if sqlx::query_scalar::<_,i32>("SELECT 1").fetch_one(&app.db).await.is_ok() { StatusCode::OK } else { StatusCode::SERVICE_UNAVAILABLE } }
-fn render_currency_burn(html:String,enabled:bool)->String {
-    let html=html.replace("id=\"transfer-form\"",if enabled{"id=\"transfer-form\" data-currency-burn=\"1\""}else{"id=\"transfer-form\" data-currency-burn=\"0\""});
-    if enabled{html.replace("id=\"transfer-burn-shortcut\" hidden","id=\"transfer-burn-shortcut\"")}else{html}
-}
 fn bank_html(app: &App) -> String {
     let html=include_str!("../../web/bank.html");
     let html=if oidc::enabled(app){html.replace("id=\"oidc-login\" hidden","id=\"oidc-login\"")}else{html.to_owned()};
     let html=if email::recovery_enabled(app){html.replace("id=\"owner-recovery-tab\" hidden","id=\"owner-recovery-tab\"")}else{html};
-    let html=render_currency_burn(html,currency_burn_enabled());
     let html=service_hosts::rewrite_links(app,html);
     match &app.landing_host { Some(host)=>html.replace("href=\"/\"",&format!("href=\"https://{host}/\"")), None=>html }
 }
@@ -408,6 +403,7 @@ let password_slots=bounded_env("VELORA_PASSWORD_SLOTS",1,1,8)?;
     .route("/api/v1/history/export",get(atm::statement))
     .route("/api/v1/atm/movements",post(atm::movement))
     .route("/api/v1/security/password",post(access::change_password))
+    .route("/api/v1/security/password/initial/verify",post(access::verify_initial_password))
     .route("/api/v1/security/password/initial",post(access::set_initial_password))
     .route("/api/v1/security/sessions",get(access::sessions))
     .route("/api/v1/security/login-history",get(access::login_history))
@@ -439,14 +435,12 @@ async fn shutdown_signal() {
 }
 
 #[cfg(test)]
-mod currency_burn_markup_tests {
+mod bank_markup_tests {
     #[test]
-    fn reports_runtime_flag_without_disrupting_mini_body_marker(){
-        for (enabled,flag) in [(false,"0"),(true,"1")] {
-            let html=super::render_currency_burn(include_str!("../../web/bank.html").to_owned(),enabled);
-            assert!(html.contains(&format!("id=\"transfer-form\" data-currency-burn=\"{flag}\"")));
-            assert_eq!(html.contains("id=\"transfer-burn-shortcut\" hidden"),!enabled);
-            assert!(html.contains("<body class=\"bank\">"),"Mini App's shared bank document requires this marker");
-        }
+    fn standard_manual_transfer_form_is_shared_by_bank_and_mini() {
+        let html=include_str!("../../web/bank.html");
+        assert!(html.contains("<body class=\"bank\">"));
+        assert!(html.contains("id=\"transfer-form\"") && html.contains("id=\"recipient\""));
+        assert!(!html.contains("transfer-burn-shortcut"));
     }
 }
