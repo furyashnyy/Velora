@@ -21,33 +21,45 @@ function showPaymentFeedback(p){
 }
 function setCheckoutCardMode(byNumber) {
   checkoutByNumber=byNumber;
-  $('payment-number').value='';
   $('payment-number').required=byNumber;
+  $('payment-cvv').required=byNumber;
   $('payment-number-label').hidden=!byNumber;
+  $('payment-cvv-label').hidden=!byNumber;
   $('payment-number-hint').hidden=!byNumber;
   $('payment-saved-label').hidden=byNumber;
   $('payment-card').required=!byNumber;
-  $('payment-card-mode').textContent=byNumber?'Выбрать сохранённую VelCard':'Ввести номер VelCard';
+  $('payment-card-mode').textContent=byNumber?'Выбрать сохранённую VelCard':'Ввести реквизиты VelCard';
+  clearCheckoutCardInput();
+}
+function clearCheckoutCardInput(){
+  $('payment-number').value='';
+  $('payment-cvv').value='';
   syncCheckoutCard();
 }
 function syncCheckoutCard(){
   const raw=$('payment-number').value;
-  $('authorize-button').disabled=checkoutByNumber?!/^[0-9]{17}$/.test(raw.replace(/[ -]/g,'')):!$('payment-card').value;
+  $('authorize-button').disabled=checkoutByNumber?
+    !/^0[0-9]{16}$/.test(raw.replace(/[ -]/g,''))||!/^[0-9]{3}$/.test($('payment-cvv').value):!$('payment-card').value;
 }
 $('payment-card-mode').onclick=()=>{setCheckoutCardMode(!checkoutByNumber);if(checkoutByNumber)$('payment-number').focus();};
 $('payment-number').oninput=syncCheckoutCard;
+$('payment-cvv').oninput=syncCheckoutCard;
 $('payment-card').onchange=syncCheckoutCard;
+window.addEventListener('pagehide',clearCheckoutCardInput);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearCheckoutCardInput();});
 $('authorize-payment').onsubmit=async e=>{
   e.preventDefault();
-  const p=reviewedPayment,number=$('payment-number').value,card=$('payment-card').value;
+  const p=reviewedPayment,number=$('payment-number').value,cvv=$('payment-cvv').value,card=$('payment-card').value;
+  syncCheckoutCard();
   if(!p||$('authorize-button').disabled)return;
   if(!confirm('Зарезервировать '+money(p.amount_minor)+' VLR для '+p.merchant+'?'))return;
-  const ep=epoch, btn=$('authorize-button'), suffix=checkoutByNumber?'/authorize-card':MINI_BANK&&fastPayLaunch?'/authorize-fast-pay':'/authorize';
-  const params=checkoutByNumber?{card_number:number,amount_minor:p.amount_minor}:{card_id:card,amount_minor:p.amount_minor};
-  $('payment-number').value='';
+  const typed=checkoutByNumber,ep=epoch,btn=$('authorize-button'),suffix=typed?'/authorize-card':MINI_BANK&&fastPayLaunch?'/authorize-fast-pay':'/authorize';
+  const params=typed?{card_number:number,amount_minor:p.amount_minor,cvv}:{card_id:card,amount_minor:p.amount_minor};
+  $('payment-number').value='';$('payment-cvv').value='';
   btn.classList.add('pay-processing');
   try{
-    if(await mutate('/network/payments/'+p.id+suffix,params,btn,'checkout-message',false)&&ep===epoch){
+    if(await mutate('/network/payments/'+p.id+suffix,params,btn,'checkout-message',false,
+      error=>typed&&error.message==='payment_unavailable'?'Проверьте реквизиты виртуальной карты и состояние счёта.':err(error))&&ep===epoch){
       reviewedPayment=null;$('payment-review').hidden=true;$('payment-id').value='';
       try{const confirmed=await api('/network/payments/'+p.id);if(ep===epoch)showPaymentFeedback(confirmed);}
       catch{if(ep===epoch)msg('checkout-message','Запрос выполнен. Проверьте статус в истории покупок.');}

@@ -8,7 +8,7 @@ const CARD_NETWORKS={
   nova:{label:'Nova Rail',currencies:[['SIM:NVA','NVA · Новара']],note:'Сеть Nova Rail. Нужен счёт в NVA.'},
   elion:{label:'Elion Link',currencies:[['SIM:ELN','ELN · Элион']],note:'Сеть Elion Link. Нужен счёт в ELN.'}
 };
-function resetProducts(){productSeq++;movementSeq++;cardSeq++;bankQuote=null;productCompanies=[];productPending={};activeCardId=null;cardsCache=[];if($('card-pager')){$('card-pager').replaceChildren();$('card-pager').hidden=true;$('card-count').textContent='';$('card-list').setAttribute('aria-busy','false');}for(const id of ['card-list','card-detail-card','card-detail-meta','card-detail-actions','card-detail-history','bank-list','license-list','bank-tariff','company-movements','move-company']){const n=$(id);if(n)n.replaceChildren();}for(const id of ['card-message','card-new-message','card-detail-message','bank-message','move-message'])msg(id);for(const id of ['card-form','bank-form','company-move-form']){const n=$(id);if(n)n.reset();}if($('company-move-form'))$('company-move-form').hidden=true;if($('bank-review'))$('bank-review').disabled=true;if($('issue-card'))$('issue-card').disabled=false;if($('move-submit'))$('move-submit').disabled=false;if($('card-preview'))$('card-preview').className='card-preview azure';if($('move-recipient-label'))$('move-recipient-label').hidden=true;}
+function resetProducts(){hideCardFace();productSeq++;movementSeq++;cardSeq++;bankQuote=null;productCompanies=[];productPending={};activeCardId=null;cardsCache=[];if($('card-pager')){$('card-pager').replaceChildren();$('card-pager').hidden=true;$('card-count').textContent='';$('card-list').setAttribute('aria-busy','false');}for(const id of ['card-list','card-detail-card','card-detail-meta','card-detail-actions','card-detail-history','bank-list','license-list','bank-tariff','company-movements','move-company']){const n=$(id);if(n)n.replaceChildren();}for(const id of ['card-message','card-new-message','card-detail-message','bank-message','move-message'])msg(id);for(const id of ['card-form','bank-form','company-move-form']){const n=$(id);if(n)n.reset();}if($('company-move-form'))$('company-move-form').hidden=true;if($('bank-review'))$('bank-review').disabled=true;if($('issue-card'))$('issue-card').disabled=false;if($('move-submit'))$('move-submit').disabled=false;if($('card-preview'))$('card-preview').className='card-preview azure';if($('move-recipient-label'))$('move-recipient-label').hidden=true;}
 async function loadProductView(view){if(!token)return;if(view==='cards')await loadCards();if(view==='card-new')initCardNew();if(view==='card-detail')await loadCardDetail();if(view==='bank-applications')await loadBanks();if(view==='business'&&$('move-company').value)await loadMovements();}
 async function mutate(path,body,button,message,withKey=true,formatError=err){if(busy)return false;const e=epoch;let key;const fingerprint=JSON.stringify([path,body]);if(withKey){if(productPending[message]&&productPending[message].fingerprint!==fingerprint){msg(message,'Есть операция с неизвестным результатом. Повторите исходный запрос или проверьте историю после нового входа.',true);return false;}if(!crypto?.randomUUID){msg(message,'Нужен HTTPS или localhost.',true);return false;}productPending[message]??={fingerprint,key:crypto.randomUUID()};key=productPending[message].key;}
  busy=true;button.disabled=true;try{await api(path,'POST',body,key);if(e!==epoch)return false;delete productPending[message];msg(message,'Операция выполнена.');return true;}catch(error){if(e!==epoch)return false;if(error.message==='unauthorized'){reset();msg('auth-error','Сессия истекла. Проверьте историю после входа.',true);return false;}if(!['network_error','database_error','rate_limited','busy'].includes(error.message))delete productPending[message];msg(message,formatError(error),true);return false;}finally{if(e===epoch){busy=false;button.disabled=false;}}}
@@ -104,7 +104,7 @@ function flipCard(c,{interactive=true}={}){
   const pan=cardNumber(c),exp=cardExpiry(c.expires_at),canReveal=interactive&&!!pan.raw;
   const wrap=element('div',undefined,'card-flip-wrap'),inner=element('div',undefined,'card-flip-inner card-single-side');
   inner.id='card-detail-face';
-  let open=false,motion=null;
+  let open=false,motion=null,revealSeq=0,revealTimer=null,codeTimer=null,codeControl=null,challenge=null,focusSeq=0;
   function showFace(){
     if(!open){
       const front=element('div',undefined,'card-preview card-face-front card-single-face '+theme);
@@ -121,22 +121,165 @@ function flipCard(c,{interactive=true}={}){
       return;
     }
     const back=element('div',undefined,'card-preview card-single-face card-detail-reverse card-realistic-back '+theme);
-    back.append(element('strong','Реквизиты VelCard','card-reverse-title'),copyRow('Номер карты',pan.grouped,pan.raw));
+    const heading=element('div',undefined,'card-reverse-head');
+    heading.append(element('strong','Реквизиты VelCard','card-reverse-title'),element('small','SIMULATION ONLY','card-reverse-note'));
+    back.append(heading,copyRow('Номер карты',pan.grouped,pan.raw));
     const footer=element('div',undefined,'card-reverse-footer');
-    const note=element('p',undefined,'card-reverse-note');
-    note.append(element('strong','SIMULATION ONLY'),element('small','CVV не предусмотрен.'));
-    footer.append(copyRow('Срок',exp,exp),note);
+    const code=element('div',undefined,'card-reverse-code');
+    const value=element('strong',c.status==='active'?'•••':'Недоступен');
+    value.setAttribute('aria-live','polite');
+    code.append(element('small','CVV'),value);
+    if(c.status==='active'){
+      const button=element('button','Показать CVV','card-cvv-toggle');
+      button.type='button';
+      codeControl={value,button,shown:false};
+      button.onclick=()=>codeControl.shown?clearCode():void beginCodeChallenge();
+      code.append(button);
+    }
+    footer.append(copyRow('Срок',exp,exp),code);
     back.append(footer);
     inner.replaceChildren(back);
+  }
+  function clearCode(){
+    clearTimeout(codeTimer);
+    if(!codeControl)return;
+    const {value,button}=codeControl;
+    value.textContent='•••';
+    button.textContent='Показать CVV';
+    button.disabled=false;
+    codeControl.shown=false;
+  }
+  function cancelChallenge(){
+    ++revealSeq;
+    if(challenge){
+      const current=challenge;challenge=null;
+      current.querySelector('form')?.reset();
+      if(current.open)current.close();
+      current.remove();
+    }
+  }
+  function armDetailsTimeout(){
+    clearTimeout(revealTimer);
+    if(open)revealTimer=setTimeout(()=>setOpen(false,{animate:false}),30000);
+  }
+  async function beginCodeChallenge(){
+    if(!open||!codeControl||challenge)return;
+    const {value,button}=codeControl;
+    const path='/cards/'+encodeURIComponent(c.id)+'/reveal';
+    const seq=++revealSeq;
+    clearTimeout(revealTimer);
+    const dialog=element('dialog',undefined,'card-cvv-dialog');
+    const title=element('h2','Показать CVV');
+    title.id='card-cvv-dialog-title';
+    dialog.setAttribute('aria-labelledby',title.id);
+    const note=element('p','Проверяем способ подтверждения…','muted');
+    note.setAttribute('role','status');
+    const form=element('form');
+    const label=element('label');
+    label.hidden=true;
+    const field=element('span');
+    const credential=element('input');
+    credential.required=true;
+    credential.spellcheck=false;
+    credential.autocapitalize='none';
+    label.append(field,credential);
+    const status=element('p',undefined,'message');
+    status.setAttribute('role','status');
+    const actions=element('div',undefined,'card-cvv-actions');
+    const cancel=element('button','Отмена','soft');
+    cancel.type='button';
+    const confirmButton=element('button','Подтвердить','primary');
+    confirmButton.type='submit';confirmButton.hidden=true;
+    actions.append(cancel,confirmButton);
+    form.append(label,status,actions);
+    dialog.append(title,note,form);
+    const active=()=>open&&wrap.isConnected&&seq===revealSeq&&challenge===dialog&&dialog.open;
+    const finish=()=>{
+      cancelChallenge();
+      armDetailsTimeout();
+      if(button.isConnected)button.focus({preventScroll:true});
+    };
+    const close=event=>{event?.preventDefault();if(active())finish();};
+    cancel.onclick=close;
+    dialog.addEventListener('cancel',close);
+    dialog.addEventListener('close',()=>{if(challenge===dialog)finish();});
+    challenge=dialog;
+    document.body.append(dialog);
+    try{dialog.showModal();}
+    catch{finish();value.textContent='Недоступен';return;}
+    const notices={
+      forbidden:'Этот способ подтверждения недоступен. Проверьте настройки безопасности.',
+      smtp_unavailable:'Не удалось отправить код на почту. Повторите позже.',
+      mfa_unavailable:'Приложение-аутентификатор временно недоступно.',
+      not_found:'Запрос недоступен или истёк. Откройте показ CVV заново.',
+      rate_limited:'Слишком много попыток. Повторите позже.',
+      request_timeout:'Сервер не ответил вовремя. Повторите позже.'
+    };
+    function fail(message){ status.classList.add('error');status.textContent=message; }
+    try{
+      const data=await api(path+'/challenge','POST',{});
+      if(!active())return;
+      const mode=data.method;
+      if(typeof data.challenge_id!=='string'||!['password','totp','email'].includes(mode))throw new Error('not_found');
+      const password=mode==='password';
+      const descriptions={
+        password:['Подтвердите действие паролем Velora.','Пароль веб-банка'],
+        totp:['Введите свежий код из приложения-аутентификатора.','Код из приложения'],
+        email:['Код отправлен на подтверждённую почту.','Код из письма']
+      };
+      [note.textContent,field.textContent]=descriptions[mode];
+      credential.type=password?'password':'text';
+      credential.autocomplete=password?'current-password':'one-time-code';
+      credential.inputMode=password?'text':'numeric';credential.maxLength=password?128:6;
+      if(!password)credential.pattern='[0-9]{6}';
+      label.hidden=false;confirmButton.hidden=false;
+      credential.focus();
+      form.onsubmit=async event=>{
+        event.preventDefault();
+        if(!active()||confirmButton.disabled)return;
+        confirmButton.disabled=true;status.textContent='';
+        const focusAtSubmit=focusSeq;
+        const result=api(path,'POST',{challenge_id:data.challenge_id,credential:credential.value});
+        credential.value='';
+        try{
+          const {cvv}=await result;
+          if(!active())return;
+          if(!/^[0-9]{3}$/.test(cvv??''))throw new Error('not_found');
+          finish();
+          if(!open||!value.isConnected||focusSeq!==focusAtSubmit)return;
+          value.textContent=cvv;
+          button.textContent='Скрыть CVV';
+          codeControl.shown=true;
+          codeTimer=setTimeout(clearCode,20000);
+        }catch(error){
+          if(!active())return;
+          const bad=error.message==='mfa_invalid'?'Код не подошёл. Введите новый код из приложения.':error.message==='password_incorrect'?
+            (password?'Пароль не подошёл.':'Код не подошёл.'):null;
+          fail(bad||notices[error.message]||'Не удалось показать CVV. Откройте показ заново.');
+          if(bad){confirmButton.disabled=false;credential.focus();}
+          else{label.hidden=true;confirmButton.hidden=true;cancel.focus();}
+        }
+      };
+    }catch(error){
+      if(active()){
+        note.textContent='Не удалось подтвердить действие.';
+        fail(notices[error.message]||'Откройте показ CVV заново.');
+      }
+    }
   }
   function setOpen(next,{animate=true,focus=true}={}){
     if(open===next||!canReveal)return;
     const hadFocus=inner.contains(document.activeElement);
     motion?.cancel();
+    clearTimeout(revealTimer);
+    cancelChallenge();
+    clearCode();
+    codeControl=null;
     open=next;
     // Keep only the visible side in the DOM. A positive scale at all times
     // means nested transforms and old WebViews cannot mirror or cull either face.
     showFace();
+    if(open)armDetailsTimeout();
     const reveal=$('card-detail-reveal');
     if(reveal&&wrap.closest('#card-detail-card')){
       reveal.setAttribute('aria-expanded',String(open));
@@ -151,6 +294,7 @@ function flipCard(c,{interactive=true}={}){
   }
   wrap.toggleDetails=()=>setOpen(!open);
   wrap.hideDetails=()=>setOpen(false,{animate:false,focus:false});
+  wrap.hideCode=()=>{focusSeq++;if(codeControl?.shown)clearCode();};
   inner.addEventListener('keydown',e=>{
     if(e.key==='Escape'&&open){e.preventDefault();e.stopPropagation();setOpen(false);}
   });
@@ -161,6 +305,12 @@ function closeCardDetails(){
   const stage=$('card-detail-card'),current=stage.querySelector('.card-flip-wrap');
   current?.hideDetails();
 }
+function hideCardFace(){
+  $('card-detail-card')?.querySelector('.card-flip-wrap')?.hideDetails();
+}
+window.addEventListener('pagehide',hideCardFace);
+window.addEventListener('blur',()=>$('card-detail-card')?.querySelector('.card-flip-wrap')?.hideCode());
+document.addEventListener('visibilitychange',()=>{if(document.hidden)hideCardFace();});
 function cardVisual(c){
   const theme=['azure','midnight','lilac'].includes(c.design)?c.design:'azure';
   return populateCardFront(element('div',undefined,'card-preview card-tile-visual '+theme),c);
@@ -343,6 +493,7 @@ async function loadCardDetail(){
   if(!activeCardId){show('cards');return;}
   const e=epoch,s=++cardSeq;
   const cached=cardsCache.find(card=>card.id===activeCardId);
+  hideCardFace();
   const stage=$('card-detail-card');
   if(cached){
     $('card-detail-title').textContent='Карта ···· '+cardNumber(cached).last;

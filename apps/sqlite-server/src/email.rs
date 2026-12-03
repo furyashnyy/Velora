@@ -16,11 +16,11 @@ pub(crate) struct Forgot { email: String }
 #[serde(deny_unknown_fields)]
 pub(crate) struct Reset { email: String, code: String, password: String }
 
-fn smtp_ready() -> Api<()> {
+pub(crate) fn smtp_ready() -> Api<()> {
     if !mail::configured(){return Err(ApiError(StatusCode::SERVICE_UNAVAILABLE,"smtp_unavailable"));}
     Ok(())
 }
-async fn deliver(email:&str,purpose:&str,code:&str)->Api<()> {
+pub(crate) async fn deliver(email:&str,purpose:&str,code:&str)->Api<()> {
     mail::send_code(email,purpose,code).await.map_err(|_|ApiError(StatusCode::SERVICE_UNAVAILABLE,"smtp_unavailable"))
 }
 

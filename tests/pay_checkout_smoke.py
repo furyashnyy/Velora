@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Exercise hosted checkout/card number against an explicitly disposable Velora instance."""
+import json
+import re
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
@@ -19,7 +21,8 @@ def new_card(token):
 
 def main():
     owner, _, _ = make()
-    buyer, _, _ = make()
+    buyer_fixture = make()
+    buyer, _, _ = buyer_fixture
     _, merchant_number = new_card(owner)
     for _ in range(2):
         donor, account, _ = make()
@@ -53,18 +56,54 @@ def main():
         assert req(public + '/qr.svg')[0] == 503
     card, number = new_card(buyer)
     auth = '/network/payments/' + pid + '/authorize-card'
-    body = {'card_number': number, 'amount_minor': '2500'}
+    reveal = '/cards/' + card + '/reveal'
+    challenge_route = reveal + '/challenge'
+    _, _, buyer_login = buyer_fixture
+    assert req(challenge_route, {})[0] == 401
+    assert req(challenge_route, {}, owner)[0] == 404
+    assert 'cvv' not in ok('/cards/' + card, token=buyer)['card']
+    assert all('cvv' not in item and 'number' not in item for item in ok('/cards', token=buyer)['items'])
+    assert req(reveal, {}, buyer)[0] == 422
+    challenge = ok(challenge_route, {}, buyer)
+    assert set(challenge) == {'challenge_id', 'method', 'expires_in'} and challenge['method'] == 'password'
+    proof = {'challenge_id': challenge['challenge_id'], 'credential': buyer_login['password']}
+    assert req(reveal, {**proof, 'challenge_id': key()}, buyer)[0] == 404
+    assert req(reveal, proof, owner)[0] == 404
+    other_session = ok('/auth/login', buyer_login)['token']
+    assert req(reveal, proof, other_session)[0] == 404
+    assert req(reveal, {**proof, 'credential': 'incorrect-fixture-password'}, buyer)[0] == 403
+    request = urllib.request.Request(BASE + '/api/v1' + reveal, data=json.dumps(proof).encode(), headers={
+        'Content-Type': 'application/json', 'Authorization': 'Bearer ' + buyer
+    })
+    with urllib.request.urlopen(request, timeout=20) as response:
+        assert response.headers['Cache-Control'] == 'no-store'
+        assert response.status == 200
+        disclosed = json.load(response)
+    assert set(disclosed) == {'cvv'} and re.fullmatch(r'[0-9]{3}', disclosed['cvv'])
+    assert req(reveal, proof, buyer)[0] == 404
+    body = {'card_number': number, 'amount_minor': '2500', 'cvv': disclosed['cvv']}
+    wrong_cvv = '001' if disclosed['cvv'] == '000' else '000'
+    rejected = (409, {'error': 'payment_unavailable'})
+    start = int(ok('/me', token=buyer)['accounts'][0]['balance_minor'])
     assert req(auth, body)[0] == 401
-    assert req(auth, body, owner)[0] == 409
-    assert req(auth, {**body, 'card_number': '4111111111111111'}, buyer)[0] == 409
+    assert req(auth, body, owner) == rejected
+    assert req(auth, {**body, 'card_number': '4111111111111111'}, buyer) == rejected
+    assert req(auth, {k: v for k, v in body.items() if k != 'cvv'}, buyer)[0] == 422
+    assert req(auth, {**body, 'cvv': wrong_cvv}, buyer) == rejected
+    assert req(auth, {**body, 'cvv': '１２３'}, buyer) == rejected
     assert req(auth, {**body, 'amount_minor': '1'}, buyer)[0] == 400
     ok('/cards/' + card + '/status', {'status': 'frozen', 'version': 1}, buyer)
-    assert req(auth, body, buyer)[0] == 409
+    assert req(challenge_route, {}, buyer)[0] == 404
+    assert req(auth, body, buyer) == rejected
     ok('/cards/' + card + '/status', {'status': 'active', 'version': 2}, buyer)
-    start = int(ok('/me', token=buyer)['accounts'][0]['balance_minor'])
+    assert ok(public)['status'] == 'pending'
+    assert int(ok('/me', token=buyer)['accounts'][0]['balance_minor']) == start
+    with connect() as db:
+        assert db.execute("SELECT count(*) FROM payment_actions WHERE payment_id=? AND action<>'created'", (pid,)).fetchone()[0] == 0
     with ThreadPoolExecutor(2) as workers:
         calls = list(workers.map(lambda _: ok(auth, body, buyer), range(2)))
     assert sorted(x['replayed'] for x in calls) == [False, True]
+    assert req(auth, {**body, 'cvv': wrong_cvv}, buyer) == rejected
     assert ok(public)['status'] == 'authorized'
     assert int(ok('/me', token=buyer)['accounts'][0]['balance_minor']) == start - 2500
     assert req('/network/payments/' + pid + '/capture', token=buyer, method='POST')[0] == 404
@@ -80,7 +119,7 @@ def main():
     expired_auth = '/network/payments/' + expired + '/authorize-card'
     assert req(expired_auth, body, buyer)[0] == 409
     assert int(ok('/me', token=buyer)['accounts'][0]['balance_minor']) == start - 2500
-    print('PASS: hosted checkout, public status, configured QR, ownership, synthetic card format, amount, lifecycle, atomic payment replay')
+    print('PASS: hosted checkout, public status, configured QR, ownership, simulated CVV/masking, no reserve on rejection, amount, lifecycle, atomic payment replay')
 
 
 if __name__ == '__main__':

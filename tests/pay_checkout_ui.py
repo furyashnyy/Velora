@@ -147,7 +147,7 @@ with sync_playwright() as pw:
                   + panel.content + dummy + '</body>')
     p.add_style_tag(content=asset('style.css'))
     p.add_script_tag(content=f"""
-    const $=id=>document.getElementById(id), errors={{}}, MINI_BANK=true, fastPayLaunch=true; let epoch=1,token='fixture';
+    const $=id=>document.getElementById(id), errors={{}}, MINI_BANK=true; let fastPayLaunch=true, epoch=1,token='fixture';
     const element=(tag,text)=>Object.assign(document.createElement(tag),{{textContent:text??''}});
     const uuid=()=>/^[a-f0-9-]{{36}}$/, money=()=> '25,00', dateLabel=()=> 'Сегодня в 16:00';
     const msg=(id,text='')=>$(id).textContent=text, err=error=>error.message;
@@ -173,6 +173,16 @@ with sync_playwright() as pw:
     layout(p)
     p.screenshot(path=str(out / 'velora-pay-enter-card-mobile.png'), full_page=True)
     p.locator('#payment-number').fill(pan)
+    assert p.locator('#authorize-button').is_disabled()
+    assert p.locator('#payment-cvv').get_attribute('type') == 'password'
+    p.locator('#payment-cvv').fill('073')
+    p.locator('#payment-card-mode').click()
+    assert p.locator('#payment-cvv').input_value() == '' and p.locator('#payment-cvv').is_hidden()
+    p.locator('#payment-card-mode').click()
+    p.locator('#payment-number').fill('40000000000000000')
+    p.locator('#payment-cvv').fill('073')
+    assert p.locator('#authorize-button').is_disabled()
+    p.locator('#payment-number').fill(pan)
     p.evaluate('userConfirmed=false')
     p.locator('#authorize-button').click()
     assert not p.evaluate("calls.some(x=>x[0]==='POST')")
@@ -180,8 +190,9 @@ with sync_playwright() as pw:
     p.locator('#authorize-button').click()
     p.locator('#payment-feedback').wait_for()
     assert p.locator('#payment-number').input_value() == ''
+    assert p.locator('#payment-cvv').input_value() == ''
     assert p.evaluate("calls.find(x=>x[0]==='POST').slice(1)") == [
-        '/network/payments/' + pid + '/authorize-card', {'card_number': pan, 'amount_minor': '2500'}
+        '/network/payments/' + pid + '/authorize-card', {'card_number': pan, 'amount_minor': '2500', 'cvv': '073'}
     ]
     p.evaluate("pay.status='pending';calls.length=0;showFastPayScanner()")
     p.locator('#fast-pay-scan').click()
@@ -196,7 +207,17 @@ with sync_playwright() as pw:
     p.screenshot(path=str(out / 'velora-fast-pay-review-mobile.png'), full_page=True)
     p.locator('#authorize-button').click()
     p.locator('#payment-feedback').wait_for()
-    assert p.evaluate("calls.find(x=>x[0]==='POST')[1]") == '/network/payments/' + pid + '/authorize-fast-pay'
+    assert p.evaluate("calls.find(x=>x[0]==='POST').slice(1)") == [
+        '/network/payments/' + pid + '/authorize-fast-pay', {'card_id': card, 'amount_minor': '2500'}
+    ]
+    p.evaluate("fastPayLaunch=false;pay.status='pending';calls.length=0;lookupCheckout(pay.id)")
+    p.locator('#payment-review').wait_for()
+    assert p.locator('#payment-cvv').is_hidden()
+    p.locator('#authorize-button').click()
+    p.locator('#payment-feedback').wait_for()
+    assert p.evaluate("calls.find(x=>x[0]==='POST').slice(1)") == [
+        '/network/payments/' + pid + '/authorize', {'card_id': card, 'amount_minor': '2500'}
+    ]
     assert not errors, errors
     browser.close()
-print('PASS: mobile hosted checkout, QR UI, untrusted QR rejection, explicit confirm, typed card and Telegram saved card paths')
+print('PASS: mobile hosted checkout, QR UI, untrusted QR rejection, explicit confirm, typed, standard saved and Fast Pay card paths')

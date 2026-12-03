@@ -85,7 +85,7 @@ pub async fn list(pool:&SqlitePool,t:&[u8])->Result<Value>{let mut tx=pool.begin
 pub async fn detail(pool:&SqlitePool,t:&[u8],pid:Uuid)->Result<Value>{let mut tx=pool.begin().await?;let u=actor(&mut tx,t).await?;let raw:Option<String>=sqlx::query_scalar(include_str!("../queries/payment_detail.sql")).bind(u).bind(pid.to_string()).fetch_optional(&mut *tx).await?;tx.commit().await?;serde_json::from_str(&raw.ok_or(Error::NotFound)?).map_err(|_|Error::Invalid)}
 
 /// Resolve a VelCard within its owner's authenticated checkout and authorize atomically.
-pub async fn authorize_number(pool:&SqlitePool,t:&[u8],pid:Uuid,number:&str,expected:i64)->Result<Value>{
+pub async fn authorize_number(pool:&SqlitePool,t:&[u8],pid:Uuid,number:&str,cvv:&str,expected:i64)->Result<Value>{
     let number=crate::card_transfers::normalize_number(number).ok_or(Error::CardUnavailable)?;
     let mut tx=writer(pool).await?;
     let u=actor(&mut tx,t).await?;
@@ -93,6 +93,8 @@ pub async fn authorize_number(pool:&SqlitePool,t:&[u8],pid:Uuid,number:&str,expe
         "SELECT vc.id FROM virtual_card_numbers n JOIN virtual_cards vc ON vc.id=n.card_id WHERE n.number=? AND vc.owner_id=?")
         .bind(number).bind(&u).fetch_optional(&mut *tx).await?.ok_or(Error::CardUnavailable)?;
     let card=Uuid::parse_str(&card).map_err(|_|Error::Invalid)?;
+    // Check credentials even for a replay, before any payment/ledger mutation.
+    crate::card_cvv::verify(&mut tx, card, cvv).await?;
     let v=step_in_tx(&mut tx,Some(&u),&pid.to_string(),"authorize",Some(card),Some(expected)).await?;
     tx.commit().await?;
     Ok(v)

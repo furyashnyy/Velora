@@ -52,6 +52,252 @@
     }
   },
   "paths": {
+    "/cards/{id}/reveal/challenge": {
+      "post": {
+        "summary": "Start short-lived verification for a simulated card",
+        "description": "Requires the card owner’s authenticated session and an active simulated card. Never returns card credentials. The server selects a fresh authenticator code, current password, or a code sent to the verified email of a passwordless account.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Single-use verification challenge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "challenge_id",
+                    "method",
+                    "expires_in"
+                  ],
+                  "properties": {
+                    "challenge_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "method": {
+                      "type": "string",
+                      "enum": [
+                        "password",
+                        "totp",
+                        "email"
+                      ]
+                    },
+                    "expires_in": {
+                      "type": "integer",
+                      "const": 300
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session is absent or invalid"
+          },
+          "403": {
+            "description": "No eligible verification method"
+          },
+          "404": {
+            "description": "No eligible card owned by this session"
+          },
+          "429": {
+            "description": "Verification rate limit"
+          },
+          "503": {
+            "description": "Required verification method is temporarily unavailable"
+          }
+        }
+      }
+    },
+    "/cards/{id}/reveal": {
+      "post": {
+        "summary": "Explicitly reveal a simulated card verification code",
+        "description": "Returns the simulated CVV only after successful reauthentication using a live challenge bound to the card, its owner and the same session. Successful challenges cannot be replayed. Never returned by card detail or list.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "challenge_id",
+                  "credential"
+                ],
+                "properties": {
+                  "challenge_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "credential": {
+                    "type": "string",
+                    "maxLength": 128,
+                    "writeOnly": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Owner-only CVV",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "cvv": {
+                      "type": "string",
+                      "pattern": "^[0-9]{3}$",
+                      "description": "Velora-only simulated verification code. Preserve leading zeroes."
+                    }
+                  },
+                  "required": [
+                    "cvv"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session is absent or invalid"
+          },
+          "404": {
+            "description": "Card or challenge unavailable; includes invalid, mismatched and already used challenge"
+          },
+          "429": {
+            "description": "Reveal rate limit"
+          },
+          "403": {
+            "description": "Verification failed or unavailable to this account"
+          }
+        }
+      }
+    },
+    "/network/payments/{id}/authorize-card": {
+      "post": {
+        "summary": "Authorize a Velora Pay invoice by entering a simulated card",
+        "description": "Velora FictiPAN-17 numbers only; the authenticated buyer must own the card and must enter its valid simulated CVV before any reservation. Never enter real card data. Saved-card and Fast Pay flows are separate.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "card_number": {
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  "cvv": {
+                    "type": "string",
+                    "pattern": "^[0-9]{3}$",
+                    "description": "Velora-only simulated verification code. Preserve leading zeroes."
+                  },
+                  "amount_minor": {
+                    "$ref": "#/components/schemas/MoneyMinor"
+                  }
+                },
+                "required": [
+                  "card_number",
+                  "cvv",
+                  "amount_minor"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Authorization or idempotent replay"
+          },
+          "400": {
+            "description": "Invalid amount or other invalid action"
+          },
+          "401": {
+            "description": "Session is absent or invalid"
+          },
+          "409": {
+            "description": "Card credentials or invoice unavailable"
+          },
+          "422": {
+            "description": "Missing or invalid body"
+          },
+          "429": {
+            "description": "Authorization rate limit"
+          }
+        }
+      }
+    },
     "/central-banks": {
       "post": {
         "summary": "Register a simulated currency and its central bank",

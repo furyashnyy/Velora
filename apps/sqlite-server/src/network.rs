@@ -56,12 +56,16 @@ if !matches!(action.as_str(),"capture"|"cancel"|"refund"){return Err(bad("invali
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct NumberAuthorization { card_number: String, amount_minor: String }
+pub(crate) struct NumberAuthorization { card_number: String, cvv: String, amount_minor: String }
 
 pub(crate) async fn authorize_number(State(app):State<App>,Path(id):Path<Uuid>,h:HeaderMap,Json(b):Json<NumberAuthorization>)->Api<Json<Value>> {
     let hash = session_hash(&h)?;
     limit(&app,&h,"payment_card_number",20).await?;
-    Ok(Json(core::network::authorize_number(&app.db,&hash,id,&b.card_number,amount(&b.amount_minor)?).await?))
+    let result = core::network::authorize_number(&app.db,&hash,id,&b.card_number,&b.cvv,amount(&b.amount_minor)?).await;
+    match result {
+        Err(core::Error::CardUnavailable) => Err(conflict("payment_unavailable")),
+        other => Ok(Json(other?)),
+    }
 }
 
 #[derive(Deserialize)]

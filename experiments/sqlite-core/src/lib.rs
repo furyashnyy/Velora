@@ -16,6 +16,7 @@ pub mod inbox;
 pub mod settlement;
 pub mod business;
 pub mod card_transfers;
+pub mod card_cvv;
 pub mod requests;
 pub mod network;
 pub mod payment_fees;
@@ -49,6 +50,7 @@ async fn open_database(path:&Path,create:bool)->Result<SqlitePool>{
     let pool=SqlitePoolOptions::new().max_connections(2).connect_with(opts).await?;
     if !create {let n:i64=sqlx::query_scalar("SELECT count(*) FROM sqlite_schema WHERE type='table' AND name IN ('writer_gate','_sqlx_migrations','users','accounts')").fetch_one(&pool).await?;if n!=4{pool.close().await;return Err(Error::Invalid);}}
     sqlx::migrate!("./migrations").run(&pool).await?;
+    card_cvv::init_key(&pool).await?;
     Ok(pool)
 }
 async fn writer(pool: &SqlitePool) -> Result<Transaction<'_, Sqlite>> {

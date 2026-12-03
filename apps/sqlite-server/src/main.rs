@@ -369,6 +369,8 @@ let password_slots=bounded_env("VELORA_PASSWORD_SLOTS",1,1,8)?;
     .route("/assets/pay-checkout.css",get(pay_checkout::css))
     .route("/api/v1/pay/checkout/{id}",get(pay_checkout::detail))
     .route("/api/v1/pay/checkout/{id}/qr.svg",get(pay_checkout::qr))
+    .route("/api/v1/cards/{id}/reveal/challenge",post(products::card_reveal_challenge))
+    .route("/api/v1/cards/{id}/reveal",post(products::card_reveal))
     .route("/api/v1/network/payments/{id}/authorize-card",post(network::authorize_number))
     .route("/api/v1/network/payments/{id}/authorize-fast-pay",post(network::authorize_fast_pay))
     .route("/merchant",get(network::merchant_page))
