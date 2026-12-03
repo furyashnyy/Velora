@@ -127,16 +127,41 @@ with sync_playwright() as pw:
     control = p.get_by_role('button', name='Сменить ракурс золотых карт Velora')
     expect(stage).to_have_attribute('data-in-view','')
     expect(stage.locator('.gate-card')).to_have_count(4)
+    canonical_pay = re.search(r'd="([^"]+)" fill="currentColor"/><path d="([^"]+)" fill="currentColor"',
+                              (web/'products.js').read_text().split('function cardNetworkMark',1)[1]).groups()
+    faces = stage.locator('.gate-card-face')
+    assert faces.evaluate_all(
+        '''(faces, canonical) => faces.every(face => {
+            const issuer = face.querySelector('.gate-card-issuer');
+            const lockup = face.querySelector('.gate-card-network');
+            const paths = [...lockup.querySelectorAll('svg path')].map(path => path.getAttribute('d'));
+            return issuer.textContent === 'velora.' && lockup.textContent === 'Velora Pay' &&
+              paths.length === 2 && paths.every((path,index) => path === canonical[index]) &&
+              issuer.offsetParent === face && issuer.offsetLeft < face.clientWidth * .12 &&
+              issuer.offsetTop < face.clientHeight * .15 && lockup.offsetLeft > issuer.offsetLeft &&
+              lockup.offsetTop > face.clientHeight * .6;
+        })''', list(canonical_pay))
+    p.screenshot(path=out/'merchant-card-brand-settled-mobile.png',full_page=True,animations='disabled')
     delays = stage.locator('.gate-card-face').evaluate_all(
         'faces => faces.map(face => getComputedStyle(face).animationDelay)')
     assert len(set(delays)) == 4, delays
     p.emulate_media(reduced_motion='reduce')
     assert set(stage.locator('.gate-card-face').evaluate_all(
         'faces => faces.map(face => getComputedStyle(face).animationName)')) == {'none'}
+    for index in range(4):
+        control.tap()
+        selected = stage.locator('.gate-card').nth(index)
+        expect(selected).to_have_attribute('data-front','')
+        for mark in selected.locator('.gate-card-issuer, .gate-card-network').all():
+            art_box = stage.bounding_box()
+            mark_box = mark.bounding_box()
+            assert mark_box['x'] >= art_box['x'] - 1
+            assert mark_box['y'] >= art_box['y'] - 1
+            assert mark_box['x'] + mark_box['width'] <= art_box['x'] + art_box['width'] + 1
+            assert mark_box['y'] + mark_box['height'] <= art_box['y'] + art_box['height'] + 1
     control.tap()
-    expect(stage.locator('.gate-card').nth(0)).to_have_attribute('data-front','')
-    control.tap()
-    expect(stage.locator('.gate-card').nth(1)).to_have_attribute('data-front','')
+    control.tap()  # second card raised against the remaining stack for the screenshot
+    p.screenshot(path=out/'merchant-card-brand-selected-mobile.png',full_page=True,animations='disabled')
     p.emulate_media(reduced_motion='no-preference')
     p.screenshot(path=str(out/'merchant-login-mobile.png'),full_page=True,animations='disabled')
 
@@ -166,6 +191,8 @@ with sync_playwright() as pw:
     desktop.get_by_role('button', name='Сменить ракурс золотых карт Velora').focus()
     desktop.keyboard.press('Enter')
     expect(art.locator('.gate-card').nth(0)).to_have_attribute('data-front','')
+    expect(art.locator('.gate-card-hint')).to_have_css('outline-style','solid')
+    desktop.screenshot(path=out/'merchant-card-brand-selected-desktop.png',full_page=True,animations='disabled')
     desktop.close()
     p.locator('#login-email').fill('demo@example.test')
     p.locator('#login-password').fill('fixture_password_123')

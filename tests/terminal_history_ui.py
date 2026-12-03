@@ -1,5 +1,6 @@
 """Real terminal UI assets with a read-only mocked device history."""
 import os
+import re
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -49,6 +50,26 @@ def run(browser, mobile):
     assert len(set(scene.locator('.pos-scene-card').evaluate_all(
         'cards => cards.map(card => card.style.getPropertyValue("--x") || getComputedStyle(card).getPropertyValue("--x"))'
     ))) == 4
+    canonical_pay = re.search(r'd="([^"]+)" fill="currentColor"/><path d="([^"]+)" fill="currentColor"',
+                              (WEB/'products.js').read_text().split('function cardNetworkMark',1)[1]).groups()
+    all_cards = page.locator('.pos-card-scene .pos-scene-card')
+    expect(all_cards).to_have_count(12)
+    assert all_cards.evaluate_all(
+        '''(cards, canonical) => cards.every(card => {
+            const issuer = card.querySelector('.pos-card-issuer');
+            const lockup = card.querySelector('.pos-card-network');
+            const paths = [...lockup.querySelectorAll('svg path')].map(path => path.getAttribute('d'));
+            return issuer.textContent === 'velora.' && lockup.textContent === 'Velora Pay' &&
+              paths.length === 2 && paths.every((path,index) => path === canonical[index]);
+        })''', list(canonical_pay))
+    assert scene.locator('.pos-scene-card').evaluate_all(
+        '''cards => cards.every(card => {
+            const issuer = card.querySelector('.pos-card-issuer');
+            const lockup = card.querySelector('.pos-card-network');
+            return issuer.offsetParent === card && issuer.offsetLeft < card.clientWidth * .12 &&
+              issuer.offsetTop < card.clientHeight * .15 && lockup.offsetLeft > issuer.offsetLeft &&
+              lockup.offsetTop > card.clientHeight * .6;
+        })''')
     page.emulate_media(reduced_motion='reduce')
     assert scene.locator('.pos-scene-card').first.evaluate('node => getComputedStyle(node).animationName') == 'none'
     page.emulate_media(reduced_motion='no-preference')
