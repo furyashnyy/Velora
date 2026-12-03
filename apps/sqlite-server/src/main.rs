@@ -92,20 +92,30 @@ async fn limit(app:&App,h:&HeaderMap,key:&str,max:i64)->Api<()>{let u=actor(app,
 #[derive(Deserialize)]#[serde(deny_unknown_fields)]struct Credentials{username:String,password:String}
 #[derive(Deserialize)]#[serde(deny_unknown_fields)]struct LoginCredentials{username:String,password:String,code:Option<String>}
 #[derive(Deserialize)]#[serde(deny_unknown_fields)]struct TransferQuote{from_id:Uuid,card_number:String,amount_minor:String}
-#[derive(Deserialize)]#[serde(deny_unknown_fields)]struct Transfer{quote_id:Uuid}
+#[derive(Deserialize)]#[serde(deny_unknown_fields)]struct Transfer{quote_id:Uuid,#[serde(default)] confirm_burn:bool}
 async fn register(State(app):State<App>,Json(c):Json<Credentials>)->Api<Json<Value>>{let _p=password_permit(&app)?;Ok(Json(core::auth::register_user(&app.db,&c.username,c.password).await?))}
 async fn login(State(app):State<App>,Json(c):Json<LoginCredentials>)->Api<Json<Value>>{let _p=password_permit(&app)?;Ok(Json(core::auth::login(&app.db,app.mfa_key.as_ref(),&c.username,c.password,c.code.as_deref()).await?))}
 async fn logout(State(app):State<App>,h:HeaderMap)->Api<Json<Value>>{if !core::logout(&app.db,&session_hash(&h)?).await?{return Err(unauthorized());}ok()}
 async fn me(State(app):State<App>,h:HeaderMap)->Api<Json<Value>>{Ok(Json(core::reads::accounts(&app.db,&session_hash(&h)?).await?))}
 async fn history(State(app):State<App>,h:HeaderMap)->Api<Json<Value>>{Ok(Json(core::reads::history(&app.db,&session_hash(&h)?).await?))}
 async fn catalog(State(app):State<App>)->Api<Json<Value>>{Ok(Json(core::reads::catalog(&app.db).await?))}
+fn currency_burn_enabled()->bool{std::env::var("VELORA_CURRENCY_BURN").is_ok_and(|v|v.trim()=="1")}
 async fn transfer_quote(State(app):State<App>,h:HeaderMap,Json(t):Json<TransferQuote>)->Api<Json<Value>>{
     limit(&app,&h,"transfer-quote",12).await?;
     throttle(&app,"transfer-quote:all",300).await?;
+    if core::currency_burn::targets(&t.card_number) {
+        if !currency_burn_enabled(){return Err(bad("recipient_unavailable"));}
+        let n=t.amount_minor.parse::<i64>().ok().filter(|n|*n>0&&t.amount_minor.bytes().all(|b|b.is_ascii_digit())).ok_or_else(||bad("invalid_amount"))?;
+        return Ok(Json(core::currency_burn::quote(&app.db,&session_hash(&h)?,t.from_id,n).await?));
+    }
     Ok(Json(core::card_transfers::quote(&app.db,&session_hash(&h)?,t.from_id,&t.card_number,amount(&t.amount_minor)?).await?))
 }
 async fn transfer(State(app):State<App>,h:HeaderMap,Json(t):Json<Transfer>)->Api<Json<Value>>{
     limit(&app,&h,"transfer",60).await?;
+    if t.confirm_burn {
+        if !currency_burn_enabled(){return Err(bad("recipient_unavailable"));}
+        return Ok(Json(core::currency_burn::confirm(&app.db,&session_hash(&h)?,idem(&h)?,t.quote_id).await?));
+    }
     let v=core::card_transfers::send(&app.db,&session_hash(&h)?,idem(&h)?,t.quote_id).await?;
     Ok(Json(json!({"id":v.id,"status":"settled","replayed":v.replayed})))
 }
@@ -114,6 +124,7 @@ fn bank_html(app: &App) -> String {
     let html=include_str!("../../web/bank.html");
     let html=if oidc::enabled(app){html.replace("id=\"oidc-login\" hidden","id=\"oidc-login\"")}else{html.to_owned()};
     let html=if email::recovery_enabled(app){html.replace("id=\"owner-recovery-tab\" hidden","id=\"owner-recovery-tab\"")}else{html};
+    let html=if currency_burn_enabled(){html.replace("id=\"transfer-burn-shortcut\" hidden","id=\"transfer-burn-shortcut\"")}else{html};
     let html=service_hosts::rewrite_links(app,html);
     match &app.landing_host { Some(host)=>html.replace("href=\"/\"",&format!("href=\"https://{host}/\"")), None=>html }
 }

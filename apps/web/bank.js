@@ -10,7 +10,7 @@ function pendingCheckoutId(){let saved='';try{saved=sessionStorage.getItem('velo
 let currentAccountUsername='';
 function setCurrentAccountUsername(value){currentAccountUsername=typeof value==='string'?value.trim():'';if(typeof syncCardHolders==='function')syncCardHolders();const avatar=$('profile-initial');if(avatar)avatar.textContent=[...currentAccountUsername].slice(0,2).join('').toLocaleUpperCase()||'—';}
 function dateLabel(s){const d=new Date(s);return Number.isNaN(d.getTime())?s:new Intl.DateTimeFormat(window.VeloraI18n?window.VeloraI18n.locale():'ru-RU',{dateStyle:'medium',timeStyle:'short'}).format(d)}
-const errors={smtp_unavailable:'Сервис отправки почты временно недоступен. Повторите позже.',tariff_changed:'Тариф изменился. Обновите условия.',company_name_taken:'Название уже занято.',invalid_company_name:'Некорректное название компании.',unauthorized:'Неверные данные или сессия истекла.',invalid_credentials_format:'Имя: 3–32 латинских строчных символа, цифры или _. Пароль: от 12 символов.',username_unavailable:'Это имя недоступно.',starter_fund_exhausted:'Стартовый фонд исчерпан.',insufficient_funds:'Недостаточно средств.',recipient_unavailable:'Карта или банк для зачисления недоступны. Проверьте номер и валюту, затем обновите перевод.',same_account:'Нельзя переводить на тот же счёт.',idempotency_conflict:'Ключ операции уже использован с другими данными.',rate_limited:'Слишком много попыток. Повторите через минуту.',busy:'Сервер занят. Повторите позже.',invalid_amount:'Некорректная сумма.',database_error:'Ошибка сервера. Проверьте историю перед новым переводом.',network_error:'Нет ответа сервера. Повторите тот же запрос.',account_not_found:'Счёт недоступен.',email_unavailable:'На этот email уже есть аккаунт.',account_frozen:'Аккаунт заморожен перед удалением. Отмените удаление, чтобы снова пользоваться банком.',confirmation_mismatch:'Фраза подтверждения введена неверно.',password_incorrect:'Неверный пароль.',mfa_required:'Введите код двухфакторной защиты.',mfa_invalid:'Код двухфакторной защиты не подошёл.',mfa_unavailable:'Двухфакторная защита временно недоступна.'};
+const errors={smtp_unavailable:'Сервис отправки почты временно недоступен. Повторите позже.',tariff_changed:'Тариф изменился. Обновите условия.',company_name_taken:'Название уже занято.',invalid_company_name:'Некорректное название компании.',unauthorized:'Неверные данные или сессия истекла.',invalid_credentials_format:'Имя: 3–32 латинских строчных символа, цифры или _. Пароль: от 12 символов.',username_unavailable:'Это имя недоступно.',starter_fund_exhausted:'Стартовый фонд исчерпан.',insufficient_funds:'Недостаточно средств.',insufficient_bank_reserves:'Недостаточно свободного резерва банка.',recipient_unavailable:'Карта или банк для зачисления недоступны. Проверьте номер и валюту, затем обновите перевод.',same_account:'Нельзя переводить на тот же счёт.',idempotency_conflict:'Ключ операции уже использован с другими данными.',rate_limited:'Слишком много попыток. Повторите через минуту.',busy:'Сервер занят. Повторите позже.',invalid_amount:'Некорректная сумма.',database_error:'Ошибка сервера. Проверьте историю перед новым переводом.',network_error:'Нет ответа сервера. Повторите тот же запрос.',account_not_found:'Счёт недоступен.',email_unavailable:'На этот email уже есть аккаунт.',account_frozen:'Аккаунт заморожен перед удалением. Отмените удаление, чтобы снова пользоваться банком.',confirmation_mismatch:'Фраза подтверждения введена неверно.',password_incorrect:'Неверный пароль.',mfa_required:'Введите код двухфакторной защиты.',mfa_invalid:'Код двухфакторной защиты не подошёл.',mfa_unavailable:'Двухфакторная защита временно недоступна.'};
 function msg(id,text='',error=false){$(id).textContent=text;$(id).classList.toggle('error',error)}
 async function api(path,method='GET',body,key){const h={};if(token&&token!=='cookie')h.Authorization='Bearer '+token;if(body)h['Content-Type']='application/json';if(key)h['Idempotency-Key']=key;const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),path.startsWith('/auth/email/')||path==='/security/step-up'?35000:15000);let r,data;try{r=await fetch('/api/v1'+path,{method,headers:h,body:body?JSON.stringify(body):undefined,cache:'no-store',credentials:MINI_BANK?'omit':'same-origin',signal:controller.signal,redirect:'error'});data=await r.json()}catch(e){const error=new Error(e.name==='AbortError'?'request_timeout':e instanceof SyntaxError?'database_error':'network_error');error.requestId=r?.headers?.get?.('x-request-id')||'';throw error}finally{clearTimeout(timeout)}if(!r.ok){const error=new Error(data.error||'database_error');error.status=r.status;error.requestId=r.headers?.get?.('x-request-id')||'';throw error}return data;}
 function err(e){const message=errors[e.message]||(e.message==='request_timeout'?'Сервер не ответил вовремя.':'Операция не выполнена.');return message+(typeof e.requestId==='string'&&/^[a-f0-9-]{36}$/i.test(e.requestId)?' · ID: '+e.requestId:'')}
@@ -39,7 +39,7 @@ function show(view){if(typeof mfaView==='function')mfaView(view);if(view==='acco
   if(!active)bankAnimations.get(panel)?.cancel();
 });if(typeof loadEngagementView==='function')loadEngagementView(view);if(typeof loadInvestmentsView==='function')loadInvestmentsView(view);if(typeof loadSupportView==='function')loadSupportView(view);if(typeof loadManagementView==='function')loadManagementView(view);if(typeof loadMonetaryView==='function')loadMonetaryView(view);if(typeof loadEconomyView==='function')loadEconomyView(view);if(typeof loadFxView==='function')loadFxView(view);if(typeof loadProductView==='function')loadProductView(view);if(typeof loadNetworkView==='function')loadNetworkView(view);if(typeof loadRegulationView==='function')loadRegulationView(view);}
 function row(parent,title,sub,amount,positive=false){const div=document.createElement('div');div.className='row';const icon=document.createElement('span');icon.className='row-symbol';icon.setAttribute('aria-hidden','true');icon.textContent=title==='Стартовый грант'?'+':title==='Исходящий перевод'?'↗':title==='Входящий перевод'?'↙':title.slice(0,1).toUpperCase();const a=document.createElement('div');a.className='row-info';const b=document.createElement('span');b.textContent=title;const sm=document.createElement('small');sm.textContent=sub;a.append(b,sm);const c=document.createElement('strong');c.textContent=amount;if(positive)c.className='positive';div.append(icon,a,c);parent.append(div);}
-function historyLabel(x){const n=BigInt(x.amount_minor);return ({admin_balance_credit:'Административное пополнение',admin_balance_debit:'Административное списание',insurance_premium:'Страховая премия',insurance_payout:'Страховая выплата',share_distribution:'Выплата по долям',money_request:'Оплата запроса',grant:'Стартовый грант',daily_grant:'Ежедневный грант',rtgs:'Банковский перевод',company_fee:'Регистрация компании',company_capital:'Взнос в капитал',company_contribution:'Пополнение компании',company_payment:'Выплата компании',bank_application_fee:'Сбор за заявку банка',bank_capital_hold:'Резерв капитала',bank_collateral_hold:'Резерв залога',fx_hold:'Резерв заявки',fx_release:'Освобождение резерва',fx_trade:'Обмен валют',savings_open:'Открытие вклада',savings_close:'Возврат вклада',savings_interest:'Проценты по вкладу',loan_issue:'Выдача кредита',loan_principal:'Погашение долга',loan_interest:'Проценты по кредиту',cashback:'Кешбэк',atm_withdraw:'Снятие в виртуальный кошелёк',atm_deposit:'Возврат из виртуального кошелька',share_primary:'Первичное размещение долей',share_secondary:'Сделка с долями',shop_purchase:'Покупка в магазине',job_pay:'Оплата задания',payment_hold:'Резерв оплаты',payment_release:'Освобождение резерва',payment_refund:'Возврат покупки',bank_capital_release:'Возврат капитала',bank_collateral_release:'Возврат залога'})[x.type]||(n>0n?'Входящий перевод':'Исходящий перевод');}
+function historyLabel(x){const n=BigInt(x.amount_minor);return ({admin_balance_credit:'Административное пополнение',admin_balance_debit:'Административное списание',currency_burn:'Сжигание виртуальной валюты',insurance_premium:'Страховая премия',insurance_payout:'Страховая выплата',share_distribution:'Выплата по долям',money_request:'Оплата запроса',grant:'Стартовый грант',daily_grant:'Ежедневный грант',rtgs:'Банковский перевод',company_fee:'Регистрация компании',company_capital:'Взнос в капитал',company_contribution:'Пополнение компании',company_payment:'Выплата компании',bank_application_fee:'Сбор за заявку банка',bank_capital_hold:'Резерв капитала',bank_collateral_hold:'Резерв залога',fx_hold:'Резерв заявки',fx_release:'Освобождение резерва',fx_trade:'Обмен валют',savings_open:'Открытие вклада',savings_close:'Возврат вклада',savings_interest:'Проценты по вкладу',loan_issue:'Выдача кредита',loan_principal:'Погашение долга',loan_interest:'Проценты по кредиту',cashback:'Кешбэк',atm_withdraw:'Снятие в виртуальный кошелёк',atm_deposit:'Возврат из виртуального кошелька',share_primary:'Первичное размещение долей',share_secondary:'Сделка с долями',shop_purchase:'Покупка в магазине',job_pay:'Оплата задания',payment_hold:'Резерв оплаты',payment_release:'Освобождение резерва',payment_refund:'Возврат покупки',bank_capital_release:'Возврат капитала',bank_collateral_release:'Возврат залога'})[x.type]||(n>0n?'Входящий перевод':'Исходящий перевод');}
 function homeTransactionIcon(row,item,amount){
  const badge=row?.querySelector('.row-symbol');if(!badge)return;
  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
@@ -526,8 +526,30 @@ function syncTransferAccounts(items){
  transferSourceBalance();
 }
 function chooseTransferSource(id){if(transferAccounts.some(a=>a.id===id)){$('transfer-source').value=id;transferSourceBalance();}}
+const burnDestination='00000000000000001';
+function burnMinor(raw){
+ const s=raw.trim().replace(',','.');
+ if(!/^\d{1,17}(\.\d{1,2})?$/.test(s))return null;
+ const [i,f='']=s.split('.'),n=BigInt(i)*100n+BigInt(f.padEnd(2,'0'));
+ return n>0n&&n<=9223372036854775807n?String(n):null;
+}
+function transferReviewMode(burn){
+ $('payment-confirm-heading').textContent=burn?'Подтвердите сжигание':'Проверьте перевод';
+ $('payment-confirm-amount-label').textContent=burn?'Будет сожжено':'Получатель получит';
+ $('payment-confirm-recipient-label').textContent=burn?'Назначение':'Карта получателя';
+ $('payment-confirm-bank-field').hidden=burn;
+ $('payment-confirm-note').textContent=burn?'Только виртуальные средства. Возврат невозможен. Запрос действителен 5 минут.':'Проверьте карту и банк. Запрос действителен 5 минут.';
+ $('send').textContent=burn?'Сжечь без возврата':'Отправить';
+}
+$('transfer-burn-shortcut').onclick=()=>{
+ if(busy||pending)return;
+ $('recipient').value=burnDestination;
+ $('recipient').dispatchEvent(new Event('input',{bubbles:true}));
+ $('sum').focus();
+ msg('transfer-message','Вводите только сумму виртуальной валюты, которую хотите сжечь.');
+};
 function confirmTransferOption(){
- if(!pending)return;
+ if(!pending||pending.burn)return;
  const option=pending.options.find(x=>x.quote_id===$('payment-confirm-bank').value);
  pending.body=option?{quote_id:option.quote_id}:null;
  $('send').disabled=!option;
@@ -541,7 +563,7 @@ for(const id of ['recipient','sum','transfer-source'])$(id).addEventListener('in
 });
 $('transfer-form').onsubmit=async e=>{
  e.preventDefault();if(!account||busy||pending)return;
- const input=$('recipient').value,number=input.replace(/[ -]/g,''),n=minor($('sum').value),from_id=$('transfer-source').value;
+ const input=$('recipient').value,number=input.replace(/[ -]/g,''),n=(number===burnDestination?burnMinor:minor)($('sum').value),from_id=$('transfer-source').value;
  const invalid=!n?['sum','Введите сумму перевода.']:!/^0[0-9]{16}$/.test(number)?['recipient','Введите 17 цифр номера виртуальной карты Velora.']:!from_id?['transfer-source','Выберите счёт для списания.']:null;
  if(invalid){const [field,message]=invalid;$(field).setAttribute('aria-invalid','true');msg('transfer-message',message,true);$(field).focus();return;}
  if(!globalThis.crypto?.randomUUID){msg('transfer-message','Для перевода требуется HTTPS или localhost.',true);return;}
@@ -549,16 +571,25 @@ $('transfer-form').onsubmit=async e=>{
  try{
   const r=await api('/transfers/quote','POST',{from_id,card_number:number,amount_minor:n});
   if(ep!==epoch)return;
-  if($('recipient').value!==input||minor($('sum').value)!==n||$('transfer-source').value!==from_id){msg('transfer-message','Реквизиты изменились. Проверьте ещё раз.',true);return;}
-  if(!r.options?.length)throw Error('recipient_unavailable');
-  pending={options:r.options,amount:r.amount_minor,currency:r.currency.replace(/^SIM:/,''),last:r.last_four,key:crypto.randomUUID(),attempted:false,body:null};
-  const choices=r.options.map(x=>new Option(x.bank_name,x.quote_id));
-  if(choices.length>1)choices.unshift(new Option('Выберите банк зачисления','',true,true));
-  $('payment-confirm-bank').replaceChildren(...choices);
-  $('payment-confirm-bank').disabled=false;
-  confirmTransferOption();
+  if($('recipient').value!==input||(number===burnDestination?burnMinor:minor)($('sum').value)!==n||$('transfer-source').value!==from_id){msg('transfer-message','Реквизиты изменились. Проверьте ещё раз.',true);return;}
+  const burn=r.kind==='currency_burn';
+  if(burn!==(number===burnDestination)||(burn?!uuid().test(r.quote_id):!r.options?.length))throw Error('recipient_unavailable');
+  transferReviewMode(burn);
+  pending={options:r.options,amount:r.amount_minor,currency:r.currency.replace(/^SIM:/,''),last:r.last_four,key:crypto.randomUUID(),attempted:false,body:null,burn};
+  if(burn){
+    pending.body={quote_id:r.quote_id,confirm_burn:true};
+    $('send').disabled=false;
+    $('payment-confirm-bank').replaceChildren();
+    $('summary').textContent=money(pending.amount)+' '+pending.currency+' · без возврата';
+  }else{
+    const choices=r.options.map(x=>new Option(x.bank_name,x.quote_id));
+    if(choices.length>1)choices.unshift(new Option('Выберите банк зачисления','',true,true));
+    $('payment-confirm-bank').replaceChildren(...choices);
+    $('payment-confirm-bank').disabled=false;
+    confirmTransferOption();
+  }
   $('payment-confirm-amount').textContent=money(pending.amount)+' '+pending.currency;
-  $('payment-confirm-recipient').textContent='•••• '+pending.last;
+  $('payment-confirm-recipient').textContent=burn?'Сжигание виртуальной валюты':'•••• '+pending.last;
   $('payment-confirm-fee').textContent=money(r.fee_minor)+' '+pending.currency;
   const source=transferAccounts.find(a=>a.id===from_id);
   $('payment-confirm-source').textContent=source?transferBankName(source)+' · '+homeCurrency(source):pending.currency;
@@ -566,14 +597,15 @@ $('transfer-form').onsubmit=async e=>{
  }catch(error){if(ep===epoch)msg('transfer-message',err(error),true);}
  finally{if(ep===epoch){busy=false;$('review').disabled=false;$('transfer-form').removeAttribute('aria-busy');}}
 };
-$('cancel').onclick=()=>{if(busy||pending?.attempted)return;pending=null;$('confirm-box').hidden=true;$('transfer-form').hidden=false;$('payment-confirm-bank').replaceChildren();$('recipient').focus();};
+$('cancel').onclick=()=>{if(busy||pending?.attempted)return;if(pending?.burn)$('recipient').value=burnDestination;pending=null;transferReviewMode(false);$('confirm-box').hidden=true;$('transfer-form').hidden=false;$('payment-confirm-bank').replaceChildren();$('recipient').focus();};
 $('send').onclick=async()=>{
  if(!pending?.body||busy)return;
  const ep=epoch,p=pending;busy=true;p.attempted=true;$('send').disabled=true;$('cancel').disabled=true;$('payment-confirm-bank').disabled=true;
  try{
-  await api('/transfers','POST',p.body,p.key);
+  const r=await api('/transfers','POST',p.body,p.key);
   if(ep!==epoch)return;
-  msg('transfer-message','Перевод проведён.');pending=null;$('confirm-box').hidden=true;$('transfer-form').hidden=false;$('transfer-form').reset();$('payment-confirm-bank').replaceChildren();transferSourceBalance();await refresh();
+  if(p.burn&&r.status!=='burned')throw Error('database_error');
+  msg('transfer-message',p.burn?'Сожжено '+money(r.amount_minor)+' '+p.currency+' · всего '+money(r.total_burned_minor)+' '+p.currency+'.':'Перевод проведён.');pending=null;transferReviewMode(false);$('confirm-box').hidden=true;$('transfer-form').hidden=false;$('transfer-form').reset();$('payment-confirm-bank').replaceChildren();transferSourceBalance();await refresh();
  }catch(e){
   if(ep!==epoch)return;
   msg('transfer-message',err(e),true);

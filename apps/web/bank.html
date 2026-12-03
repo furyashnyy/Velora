@@ -188,7 +188,7 @@
         <label class="vtransfer-field"><span>Кому</span><small>Номер виртуальной карты Velora</small><input id="recipient" aria-label="Номер виртуальной карты Velora" required inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="24" placeholder="00000 0000 0000 0000"></label>
         <label class="vtransfer-field"><span>Со счёта</span><small>Выберите счёт для списания</small><select id="transfer-source" aria-label="Счёт списания" required></select></label>
       </div>
-      <div class="vtransfer-footer"><p class="vpay-note">Без комиссии · только виртуальные средства</p>
+      <div class="vtransfer-footer"><p class="vpay-note">Без комиссии · только виртуальные средства<br><button class="text-btn" type="button" id="transfer-burn-shortcut" hidden>Сжечь валюту</button></p>
         <button class="primary vpay-primary" id="review">Проверить перевод <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
       </div>
     </form>
@@ -197,15 +197,15 @@
         <h3 id="payment-confirm-heading" tabindex="-1">Проверьте перевод</h3>
         <ol class="vtransfer-steps" aria-label="Шаги перевода"><li>1. Реквизиты</li><li aria-current="step">2. Проверка</li></ol>
       </header>
-      <div class="vtransfer-amount vtransfer-review-amount"><small>Получатель получит</small><strong id="payment-confirm-amount">—</strong></div>
+      <div class="vtransfer-amount vtransfer-review-amount"><small id="payment-confirm-amount-label">Получатель получит</small><strong id="payment-confirm-amount">—</strong></div>
       <dl class="vtransfer-review">
-        <div><dt>Карта получателя</dt><dd id="payment-confirm-recipient">—</dd></div>
+        <div><dt id="payment-confirm-recipient-label">Карта получателя</dt><dd id="payment-confirm-recipient">—</dd></div>
         <div><dt>Со счёта</dt><dd id="payment-confirm-source">—</dd></div>
         <div><dt>Комиссия</dt><dd id="payment-confirm-fee">—</dd></div>
       </dl>
-      <label class="vtransfer-field"><span>Банк зачисления</span><select id="payment-confirm-bank"></select></label>
+      <label class="vtransfer-field" id="payment-confirm-bank-field"><span>Банк зачисления</span><select id="payment-confirm-bank"></select></label>
       <p id="summary" class="sr-only" aria-live="polite"></p>
-      <div class="vtransfer-footer"><p class="vpay-note">Проверьте карту и банк. Запрос действителен 5 минут.</p>
+      <div class="vtransfer-footer"><p class="vpay-note" id="payment-confirm-note">Проверьте карту и банк. Запрос действителен 5 минут.</p>
         <div class="vtransfer-review-actions"><button class="vpay-cancel" id="cancel" type="button">Назад</button><button class="primary vpay-primary" id="send" type="button">Отправить</button></div>
       </div>
     </div>

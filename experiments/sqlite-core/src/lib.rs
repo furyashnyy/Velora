@@ -17,6 +17,7 @@ pub mod settlement;
 pub mod business;
 pub mod card_transfers;
 pub mod card_cvv;
+pub mod currency_burn;
 pub mod requests;
 pub mod network;
 pub mod payment_fees;

@@ -44,7 +44,7 @@ WITH receiver AS (
 )
 SELECT id,account_id,book,name FROM eligible WHERE rn=1 ORDER BY name,id"#;
 
-async fn transfer_actor(tx: &mut Transaction<'_, Sqlite>, token: &[u8]) -> Result<String> {
+pub(crate) async fn transfer_actor(tx: &mut Transaction<'_, Sqlite>, token: &[u8]) -> Result<String> {
     let owner = actor(tx, token).await?;
     let allowed: i64 = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users u WHERE u.id=? AND u.deletion_requested_at IS NULL AND u.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM admin_suspensions s WHERE s.user_id=u.id))")
         .bind(&owner).fetch_one(&mut **tx).await?;
@@ -87,6 +87,9 @@ pub async fn send(pool: &SqlitePool, token: &[u8], idem: Uuid, quote_id: Uuid) -
     let (idem, quote_id) = (idem.to_string(), quote_id.to_string());
     let mut tx = writer(pool).await?;
     let owner = transfer_actor(&mut tx, token).await?;
+    let burned: i64 = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM currency_burn_receipts WHERE actor=? AND idem=?)")
+        .bind(&owner).bind(&idem).fetch_one(&mut *tx).await?;
+    if burned != 0 { return Err(Error::IdempotencyConflict); }
     let prior: Option<(String, String)> = sqlx::query_as("SELECT id,quote_id FROM card_transfer_receipts WHERE actor=? AND idem=?")
         .bind(&owner).bind(&idem).fetch_optional(&mut *tx).await?;
     if let Some((id, prior_quote)) = prior {

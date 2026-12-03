@@ -8,13 +8,13 @@
     },
     {
       "path": ".env.example",
-      "bytes": 20443,
-      "sha256": "c9a56ad47382faa9690b8c17becc5354a3e68b9ace4a20461b6f62a079061434"
+      "bytes": 20616,
+      "sha256": "5ed5c0e575cc37fdfab62ac4c9bbc23cd9723e3bcdf41af8c4aa1c496aa54895"
     },
     {
       "path": ".git",
-      "bytes": 86,
-      "sha256": "4e066434f6d31ab03bd922db3ad30108227614276a9768ed7832b7603d6d1e1e"
+      "bytes": 80,
+      "sha256": "a7a623ae5bba6fa2845d1cfdb6cb7180fc9b5b04fc069803c79144e94d0bd02b"
     },
     {
       "path": ".gitattributes",
@@ -373,8 +373,8 @@
     },
     {
       "path": "apps/sqlite-server/src/main.rs",
-      "bytes": 41113,
-      "sha256": "4dc403e1aed98ee519be8ee73cd3dbf6f7de97e46de766d40381c604c47bb7eb"
+      "bytes": 41999,
+      "sha256": "9ee06db4e1f1f0145e6544d6c963f8f50bb61b87f25611f435822a912a16d528"
     },
     {
       "path": "apps/sqlite-server/src/maintenance.rs",
@@ -513,13 +513,13 @@
     },
     {
       "path": "apps/web/bank.html",
-      "bytes": 128592,
-      "sha256": "b08d8057c18ca40af7ff84c24c0db1a8bc1a380037b1b03beb8d19443e06e3fb"
+      "bytes": 128831,
+      "sha256": "fc402569ca50463cea8adc2e1235ec1ef132258075b39331f25536c47f440d9e"
     },
     {
       "path": "apps/web/bank.js",
-      "bytes": 83466,
-      "sha256": "d158ef153c46ec81a2dcedda47ab99ff21dbb5a5f84212861b26fb3c9651ffea"
+      "bytes": 85942,
+      "sha256": "054de4f3035af9f6000f2a38b28fe52b757708317d133d62f0dff8c7943d14d8"
     },
     {
       "path": "apps/web/developers.css",
@@ -758,8 +758,8 @@
     },
     {
       "path": "compose.yaml",
-      "bytes": 2773,
-      "sha256": "9157050d79c1adc68a28f6abedcc1ffb9895a4ead15d8bafc7e0020a3224f4fb"
+      "bytes": 2828,
+      "sha256": "b91fb5a2bb160ddbec34ec30253f3d02066f649e67c7114e9188d9a5dc636536"
     },
     {
       "path": "crates/money/Cargo.toml",
@@ -805,6 +805,11 @@
       "path": "docs/COOLIFY.md",
       "bytes": 14626,
       "sha256": "7e14caafca39d608ebb46061161c90c5804a3942b679d85f30746882bf615e8b"
+    },
+    {
+      "path": "docs/CURRENCY-BURN.md",
+      "bytes": 3419,
+      "sha256": "79f291caa023f08fa1838fa34acd51ddc53d08773528236d41d34724a66747d3"
     },
     {
       "path": "docs/CURRENCY-REGISTRY.md",
@@ -1567,6 +1572,11 @@
       "sha256": "4e79f84a3a6536dc483e97dade9082b14540236925df13438dc00c3d25afbe44"
     },
     {
+      "path": "experiments/sqlite-core/migrations/0047_currency_burn.sql",
+      "bytes": 5897,
+      "sha256": "93065661730044911feee17f94b29f5c4b0b3593b04594a23b793a1936d614f5"
+    },
+    {
       "path": "experiments/sqlite-core/queries/account_deletion_status.sql",
       "bytes": 552,
       "sha256": "1d51ea6e7c35ca335baeed23245e913a550c47a685a36789619991716eb36808"
@@ -1908,8 +1918,13 @@
     },
     {
       "path": "experiments/sqlite-core/src/card_transfers.rs",
-      "bytes": 7052,
-      "sha256": "89a7296eedfab3af076fdb20a233f7bb8740b10f17c073c2040e586ca32968e1"
+      "bytes": 7309,
+      "sha256": "4994fa7786b5c2766906b3dfbda8c6ee02a0a0683bcce4fe9fe4b7c423d1a9ed"
+    },
+    {
+      "path": "experiments/sqlite-core/src/currency_burn.rs",
+      "bytes": 5722,
+      "sha256": "3ad2194e7aaeee944a3480aecb4cdf03982e8ba24e75d6e04d5a20c0a7e296bf"
     },
     {
       "path": "experiments/sqlite-core/src/devices.rs",
@@ -1948,8 +1963,8 @@
     },
     {
       "path": "experiments/sqlite-core/src/lib.rs",
-      "bytes": 10200,
-      "sha256": "87ae5b117e8dfb1dbf098602bb5cef377f08df2d551393be1ab28efbcd7ebde9"
+      "bytes": 10223,
+      "sha256": "497e8a703ee65a677e9f6d6574b62a0795ff04ed5d07289f7be4317853a60c49"
     },
     {
       "path": "experiments/sqlite-core/src/maintenance.rs",
@@ -2445,6 +2460,11 @@
       "path": "tests/companies_smoke.py",
       "bytes": 1726,
       "sha256": "bbe3bdd66ce5ccb61ef670832843ddb1e310d273cf485119453dab84bd706c15"
+    },
+    {
+      "path": "tests/currency_burn_live.py",
+      "bytes": 8902,
+      "sha256": "fdb5fcad31a2d5d1bcd4c99d94443ee111d056dc251f5cb34b0599890970a26e"
     },
     {
       "path": "tests/currency_registry_ui.py",
