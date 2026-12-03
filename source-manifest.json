@@ -453,8 +453,8 @@
     },
     {
       "path": "apps/sqlite-server/src/telegram.rs",
-      "bytes": 19580,
-      "sha256": "180f948be2efefa15c7288891e8391df1d78e8ccd51c133e92422a3d506c2820"
+      "bytes": 20779,
+      "sha256": "daa923952b8f4d15508a169c7933db0f74ac308efba9a9d3b350a0d2af3b4636"
     },
     {
       "path": "apps/sqlite-server/src/workspace.rs",

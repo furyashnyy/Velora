@@ -1,5 +1,4 @@
 use super::*;
-use axum::extract::Path;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Confirm { telegram_id:String }
@@ -22,7 +21,8 @@ fn private_message(update:&Value) -> Option<(i64,&str)> {
 }
 async fn reply(app:&App,id:i64,text:&str) -> Api<String> {
     let mut words=text.split_whitespace(); let cmd=words.next().unwrap_or("");
-    if matches!(cmd,"/owner"|"/owner_status"|"/owner_schema"|"/owner_jobs") { return owner::console(app,id,cmd).await; }
+    if cmd=="/owner" { return Ok(owner_workspace_message(owner::permitted(id),owner::admin_url(app).is_some()).into()); }
+    if matches!(cmd,"/owner_status"|"/owner_schema"|"/owner_jobs") { return owner::console(app,id,cmd).await; }
     if cmd=="/id"{return Ok(format!("Ваш Telegram ID: {id}\nАдминистративный доступ: {}",if owner::permitted(id){"разрешён"}else{"не разрешён"}));}
     if cmd=="/start" || cmd=="/help" {
         return Ok("Velora — симуляция банка.\n\nОстатки, уведомления и Mini App — кнопками ниже.\nТолько вымышленные деньги, никаких реальных счетов.\n\nКоманда /id покажет ваш Telegram ID и наличие административного доступа.\nНикогда не отправляйте пароли и настоящие реквизиты.".into());
@@ -53,7 +53,18 @@ async fn reply(app:&App,id:i64,text:&str) -> Api<String> {
         if let Some(a)=v["accounts"].as_array(){for x in a {if let (Some(c),Some(n))=(x["currency"].as_str(),x["amount_minor"].as_str().and_then(|s|s.parse::<i128>().ok())){lines.push(format!("{}: {}{}.{:02}",c.trim_start_matches("SIM:"),if n<0{"−"}else{""},n.unsigned_abs()/100,n.unsigned_abs()%100));}}}
         return Ok(lines.join("\n"));
     }
-    Ok("Velora — симуляция банка.\n\nОстатки, уведомления, Mini App и админ-панель доступны кнопками.\n\nНикогда не отправляйте пароли и настоящие реквизиты.".into())
+    Ok("Velora — симуляция банка.\n\nОстатки, уведомления и Mini App доступны кнопками.\n\nНикогда не отправляйте пароли и настоящие реквизиты.".into())
+}
+fn owner_workspace_message(permitted:bool,has_mini:bool)->&'static str {
+    match (permitted,has_mini) {
+        (false,_)=>"Команда недоступна.",
+        (true,false)=>"Администрирование доступно в Mini App. Сначала настройте адрес Mini App на сервере.",
+        (true,true)=>"Откройте новую панель владельца кнопкой «Администрирование» в Mini App.",
+    }
+}
+fn owner_workspace_button(permitted:bool,url:Option<String>)->Option<Value> {
+    if !permitted { return None; }
+    url.map(|url|json!({"text":"Администрирование","web_app":{"url":url}}))
 }
 fn menu_markup(app:&App,id:i64)->Value {
     let mut rows=vec![
@@ -62,7 +73,7 @@ fn menu_markup(app:&App,id:i64)->Value {
     ];
     if let Some(url)=mini::launch_url(app){rows.push(json!([{"text":"Открыть Velora","web_app":{"url":url}}]));}
     if let Some(url)=mini::fast_pay_url(app){rows.push(json!([{"text":"Velora Fast Pay · Сканировать QR","web_app":{"url":url}}]));}
-    if owner::permitted(id){rows.push(json!([{"text":"Админ-панель","callback_data":"a:menu"}]));if let Some(url)=owner::admin_url(app){rows.push(json!([{"text":"Администрирование · Mini App","web_app":{"url":url}}]));}}
+    if let Some(button)=owner_workspace_button(owner::permitted(id),owner::admin_url(app)){rows.push(json!([button]));}
     json!({"inline_keyboard":rows})
 }
 fn app_markup(app:&App)->Value {
@@ -166,8 +177,8 @@ pub(crate) fn spawn(app:App) {
                         "v:balance"=>(reply(&app,id,"/balance").await.unwrap_or_else(|_|"Команда временно недоступна.".into()),menu_markup(&app,id)),
                         "v:notifications"=>(reply(&app,id,"/notifications").await.unwrap_or_else(|_|"Команда временно недоступна.".into()),menu_markup(&app,id)),
                         "v:help"=>(reply(&app,id,"/help").await.unwrap_or_else(|_|"Команда временно недоступна.".into()),menu_markup(&app,id)),
-                        "a:close"=>(owner::panel(&app,id,"close").await.unwrap_or_else(|_|("Панель недоступна.".into(),json!({})))),
-                        a if a.starts_with("a:")=>owner::panel(&app,id,&a[2..]).await.unwrap_or_else(|_|("Раздел недоступен. Попробуйте ещё раз.".into(),menu_markup(&app,id))),
+                        // Old inline admin buttons are navigation only now. Never dispatch their former actions.
+                        a if a.starts_with("a:")=>(owner_workspace_message(owner::permitted(id),owner::admin_url(&app).is_some()).into(),menu_markup(&app,id)),
                         _=>("Кнопка устарела. Откройте меню заново.".into(),menu_markup(&app,id)),
                     };
                     let answer:String=answer.chars().take(4000).collect();
@@ -225,6 +236,16 @@ mod transport_tests {
         assert_eq!(normalized_command("/help@VeloraBot","velorabot").as_deref(),Some("/help"));
         assert_eq!(normalized_command("/link@VeloraBot abc","velorabot").as_deref(),Some("/link abc"));
         assert!(normalized_command("/help@AnotherBot","velorabot").is_none());
+    }
+    #[test] fn owner_workspace_requires_access_and_configured_mini_app(){
+        let url="https://bank.example.test/mini?view=admin".to_owned();
+        assert!(owner_workspace_button(false,Some(url.clone())).is_none());
+        assert!(owner_workspace_button(true,None).is_none());
+        let button=owner_workspace_button(true,Some(url.clone())).unwrap();
+        assert_eq!(button["web_app"]["url"],url);
+        assert!(button.get("callback_data").is_none());
+        assert_eq!(owner_workspace_message(false,true),"Команда недоступна.");
+        assert!(owner_workspace_message(true,false).contains("настройте"));
     }
 }
 
