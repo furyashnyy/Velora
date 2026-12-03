@@ -31,7 +31,8 @@ impl Surface {
                 path == "/test" || id.is_some_and(|id| id.len() == 36 && Uuid::parse_str(id).is_ok())
             }
             Self::Developers => matches!(path, "/api-specification.json" | "/openapi.json"),
-            Self::Merchant | Self::Terminal => false,
+            Self::Terminal => path == "/manage",
+            Self::Merchant => false,
         }
     }
 
@@ -175,7 +176,8 @@ fn allowed(surface: Surface, method: &Method, path: &str) -> bool {
                 | "/api/v1/auth/browser/logout" | "/api/v1/me")
             || (path == "/api/v1/companies" && matches!(*method, Method::GET | Method::HEAD))
             || merchant_api(method, path),
-        Surface::Terminal => matches!(path, "/assets/terminal.css" | "/assets/terminal.js"
+        Surface::Terminal => matches!(path, "/assets/terminal.css" | "/assets/terminal.js" | "/assets/terminal-sale.js"
+            | "/api/v1/device/web/session" | "/api/v1/device/web/invoice"
             | "/assets/terminal-receipt.css" | "/assets/terminal-receipt.js"
             | "/assets/terminal-devpad.css" | "/assets/terminal-devpad.js") || path == "/api/v1/auth/login"
             || path == "/api/v1/auth/logout" || path == "/api/v1/device/info"

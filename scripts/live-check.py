@@ -23,7 +23,7 @@ def stop(proc):
         except subprocess.TimeoutExpired:proc.kill();proc.wait()
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--confirm-disposable',action='store_true',required=True);p.add_argument('--binary',type=Path,default=ROOT/'target/debug/velora-server');p.add_argument('--test',action='append',choices=NAMES);p.add_argument('--require-all',action='store_true',help='require full suite; cannot be combined with --test');a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--confirm-disposable',action='store_true',required=True);p.add_argument('--binary',type=Path,default=ROOT/'target/debug/velora-server');p.add_argument('--test',action='append',choices=NAMES+['terminal_sale_live.py']);p.add_argument('--require-all',action='store_true',help='require full suite; cannot be combined with --test');a=p.parse_args()
     if a.require_all and a.test:p.error('--require-all cannot be combined with --test')
     if not a.binary.is_file():p.error('build the SQLite server first; no live tests executed')
     bin=a.binary.resolve();env={k:v for k,v in os.environ.items() if k in ('PATH','HOME','LANG','LC_ALL','SYSTEMROOT','SSL_CERT_FILE','SSL_CERT_DIR')};env.update(APP_ENV='development',VELORA_PASSWORD_SLOTS='1',TELEGRAM_BOT_TOKEN='',TELEGRAM_OWNER_IDS='',TELEGRAM_MINI_ORIGIN='')
@@ -39,6 +39,8 @@ def main():
             base=f'http://127.0.0.1:{port}';child=env|dict(SQLITE_PATH=str(path),APP_BIND=f'127.0.0.1:{port}',ALLOWED_HOSTS=f'127.0.0.1:{port}',TEST_BASE_URL=base,VELORA_MFA_KEY=secrets.token_hex(32))
             child.update(VELORA_DISPOSABLE_SQLITE=str(path),VELORA_DISPOSABLE_NONCE=nonce)
             # Two bounded Argon2 slots are necessary for the concurrent MFA replay assertion.
+            if name=='terminal_sale_live.py':
+                child.update({k:os.environ[k] for k in ('CHROMIUM_PATH','VELORA_SCREENSHOTS') if k in os.environ})
             if name=='mfa_smoke.py':child['VELORA_PASSWORD_SLOTS']='2'
             child.update({k:'1' for k in re.findall(r'ALLOW_DISPOSABLE_[A-Z_]+',(ROOT/'tests'/name).read_text())});child['REQUIRE_FUNDED_APPLICATION']='1'
             proc=None

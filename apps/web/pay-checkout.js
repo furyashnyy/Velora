@@ -131,7 +131,9 @@
       if (!byId('expires').hidden) byId('expires').textContent = 'Действует до ' + expires.toLocaleString('ru-RU', {dateStyle:'medium', timeStyle:'short'});
       byId('card-link').href = bank.href;
       byId('methods').hidden = p.status !== 'pending';
-      byId('fast-pay').hidden = !p.fast_pay;
+      const showQr = p.status === 'pending' && p.fast_pay === true;
+      byId('fast-pay').hidden = !showQr;
+      if (showQr && !byId('qr').hasAttribute('src') && byId('qr-retry').hidden) loadQr();
       pending = ['pending','authorized'].includes(p.status);
       byId('refresh').hidden = !pending && !(hold.verification && ['captured','refunded'].includes(p.status)) && !(settled && !displayedAmount);
     } catch {
@@ -149,12 +151,9 @@
     byId('qr-help').textContent = 'Загружаем QR…';
     byId('qr').src = endpoint + '/qr.svg';
   }
-  byId('qr-details').addEventListener('toggle', e => {
-    if (e.currentTarget.open && !byId('qr').hasAttribute('src')) loadQr();
-  });
   byId('qr').addEventListener('load', () => {
     byId('qr').hidden = false;
-    byId('qr-help').textContent = 'Наведите камеру на код и подтвердите сумму в Velora.';
+    byId('qr-help').textContent = 'Отсканируйте код в Velora и проверьте сумму.';
   });
   byId('qr').addEventListener('error', () => {
     byId('qr').hidden = true; byId('qr').removeAttribute('src');

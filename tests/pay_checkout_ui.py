@@ -79,14 +79,13 @@ with sync_playwright() as pw:
     p.goto(hosted)
     p.locator('#methods').wait_for()
     assert p.locator('#card-link').get_attribute('href') == pinfo['bank_url']
-    assert p.locator('#qr').get_attribute('src') is None
+    p.locator('#qr-retry').wait_for()
     layout(p)
     p.screenshot(path=str(out / 'velora-pay-checkout-mobile.png'), full_page=True)
     p.set_viewport_size({'width': 1366, 'height': 844})
     assert p.locator('.summary').bounding_box()['x'] < p.locator('#methods').bounding_box()['x']
     p.screenshot(path=str(out / 'velora-pay-checkout-desktop.png'), full_page=True)
     p.set_viewport_size({'width': 390, 'height': 844})
-    p.locator('#qr-details summary').click()
     p.locator('#qr-retry').wait_for()
     assert p.locator('#qr').is_hidden()
     failures['qr'] = False

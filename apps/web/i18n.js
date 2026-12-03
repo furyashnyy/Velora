@@ -1422,6 +1422,33 @@ Object.assign(D, {
   Object.assign(D, {'Вернуться к продавцу':'Return to merchant'});
   Object.assign(D, {'Проверьте почту':'Check your email','Введите шестизначный код из письма.':'Enter the six-digit code from your email.','Почта нужна для восстановления доступа. Мы отправим шестизначный код.':'Email is needed to recover access. We will send a six-digit code.','Изменить почту или отправить код снова':'Change email or resend code'});
   Object.assign(D, {'Все счета в валюте':'All accounts in this currency','Все счета':'All accounts','Баланс отдельно по каждому счёту':'Balance per account','Изменить почту':'Change email','Отправить код повторно':'Resend code'});
+  Object.assign(D,{
+    'QR-сканер':'QR scanner','Сканировать заново':'Scan again','Другие способы':'Other options',
+    'Сканировать QR Velora Fast Pay':'Scan a Velora Fast Pay QR code',
+    'Введите ID счёта от продавца, чтобы проверить заказ.':'Enter the invoice ID from the merchant to review the order.',
+    'Сканировать QR':'Scan QR','Открыть заказ в Telegram':'Open order in Telegram',
+    'Продолжить в Telegram':'Continue in Telegram','Продолжить в Telegram по команде':'Continue in Telegram with a command',
+    'Скопировать команду':'Copy command','Команда скопирована.':'Command copied.',
+    'Скопируйте команду вручную.':'Copy the command manually.',
+    'Отправьте эту команду в личный чат бота Velora. Откройте счёт в Mini App и подтвердите сумму.':'Send this command in your private chat with the Velora bot. Open the invoice in the Mini App and confirm the amount.',
+    'Проверьте продавца и сумму. Fast Pay подтверждается в Telegram.':'Review the merchant and amount. Confirm Fast Pay in Telegram.',
+    'Счёт недоступен для оплаты.':'This invoice cannot be paid.','Проверяем счёт…':'Checking invoice…',
+    'Fast Pay для этого счёта недоступен.':'Fast Pay is unavailable for this invoice.',
+    'Распознаём QR…':'Reading QR code…',
+    'Не удалось подтвердить вход через Telegram. Повторите вход в той же вкладке банка.':'Telegram sign-in could not be verified. Try again in the same bank tab.',
+    'Подтверждение Telegram недоступно или истекло. Начните вход снова в этой вкладке.':'Telegram verification is unavailable or expired. Start sign-in again in this tab.',
+    'Браузер не сохранил сессию банка. Повторите вход в этой вкладке.':'Your browser did not retain the bank session. Sign in again in this tab.',
+    'Telegram подтвердил вход. Обновите страницу банка, чтобы загрузить счёт.':'Telegram verified your sign-in. Reload the bank to load your account.'
+  });
+  for(const [ru,en] of [
+    ['Съёмка отменена или камера недоступна.','Capture was cancelled or the camera is unavailable.'],
+    ['Это не QR Velora Fast Pay.','This is not a Velora Fast Pay QR code.'],
+    ['Сканер Telegram недоступен.','The Telegram scanner is unavailable.'],
+    ['Этот браузер не поддерживает распознавание QR.','This browser cannot read QR codes.'],
+    ['Изображение слишком большое.','This image is too large.'],
+    ['Нужен один QR Velora Fast Pay.','Use one Velora Fast Pay QR code.'],
+    ['Не удалось прочитать QR.','The QR code could not be read.']
+  ])D[ru+' Введите ID счёта от продавца, чтобы проверить заказ.']=en+' Enter the invoice ID from the merchant to review the order.';
   const ATTRS = ['placeholder', 'aria-label', 'title', 'alt'];
   const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'CODE', 'PRE']);
 
@@ -1486,6 +1513,7 @@ Object.assign(D, {
   }
 
   function walkNode(node) {
+    if (node.parentElement?.closest('[translate="no"]') || node.nodeType===1 && node.getAttribute('translate')==='no') return;
     if (node.nodeType === 3) { applyText(node); return; }
     if (node.nodeType !== 1 || SKIP.has(node.nodeName)) return;
     for (const name of ATTRS) if (node.hasAttribute(name)) applyAttr(node, name);

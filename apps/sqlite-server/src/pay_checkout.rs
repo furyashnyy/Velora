@@ -1,6 +1,6 @@
 use super::*;
 use axum::extract::Path as RoutePath;
-use qrcode::{Color, QrCode};
+use qrcode::{Color, EcLevel, QrCode};
 use std::fmt::Write as _;
 
 const QR_PREFIX: &str = "velora-fast-pay:v1:";
@@ -36,16 +36,23 @@ pub(crate) async fn detail(State(app): State<App>, RoutePath(id): RoutePath<Uuid
 }
 
 fn render_qr(id: Uuid) -> Result<String, qrcode::types::QrError> {
-    let code = QrCode::new(format!("{QR_PREFIX}{id}").as_bytes())?;
+    let code = QrCode::with_error_correction_level(format!("{QR_PREFIX}{id}").as_bytes(), EcLevel::H)?;
     let width = code.width();
     let side = width + 8;
-    let mut path = String::new();
-    for (i, c) in code.to_colors().into_iter().enumerate() {
-        if c == Color::Dark {
-            let _ = write!(path, "M{} {}h1v1h-1z", i % width + 4, i / width + 4);
+    let mut finders = String::new();
+    let mut modules = String::new();
+    for (i, color) in code.to_colors().into_iter().enumerate() {
+        if color == Color::Dark {
+            let (x, y) = (i % width, i / width);
+            let finder = (x < 7 && (y < 7 || y >= width - 7)) || (y < 7 && x >= width - 7);
+            let path = if finder { &mut finders } else { &mut modules };
+            let _ = write!(path, "M{} {}h1v1h-1z", x + 4, y + 4);
         }
     }
-    Ok(format!(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {side} {side}" width="{side}" height="{side}" shape-rendering="crispEdges"><rect width="{side}" height="{side}" fill="white"/><path d="{path}"/></svg>"#))
+    // This fixed v1 payload has no central alignment pattern. Reserve a 7-module
+    // square for the VelCard mark, leaving all three finders and the margin intact.
+    let inset = (side - 7) / 2;
+    Ok(format!(r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {side} {side}" width="{side}" height="{side}" shape-rendering="crispEdges"><rect width="{side}" height="{side}" fill="white"/><path d="{finders}"/><path d="{modules}" fill="#253d5b"/><svg x="{inset}" y="{inset}" width="7" height="7" viewBox="0 0 30 30"><rect width="30" height="30" fill="white"/><path d="M2 7h6l6 10 6-10h7L16 25h-5Z" fill="#244975" shape-rendering="geometricPrecision"/></svg></svg>"##))
 }
 
 pub(crate) async fn qr(State(app): State<App>, RoutePath(id): RoutePath<Uuid>) -> Api<impl IntoResponse> {

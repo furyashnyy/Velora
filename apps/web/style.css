@@ -2773,3 +2773,33 @@ body:has(#initial-password[open]) #dashboard aside nav{display:none}
 #password-setup-form>p{margin:0}
 #password-setup-submit{min-height:48px;border-radius:99px;background:var(--text);color:var(--bg)}
 #initial-password :is(input,button):focus-visible{outline:2px solid var(--text);outline-offset:3px}
+
+body.bank .vx-home-revolut .vx-actions:has(#home-fast-pay:not([hidden])){
+  grid-template-columns:repeat(5,minmax(0,1fr));
+}
+body.bank .vx-actions:has(#home-fast-pay:not([hidden])) .vx-action{
+  min-height:48px;min-width:44px;align-content:start;
+}
+@media(max-width:479px){
+  body.bank .vx-home-revolut .vx-actions:has(#home-fast-pay:not([hidden])){
+    grid-template-columns:repeat(6,minmax(0,1fr));gap:12px 4px;
+  }
+  .vx-actions:has(#home-fast-pay:not([hidden])) .vx-action{grid-column:span 2}
+  .vx-actions:has(#home-fast-pay:not([hidden])) .vx-action:nth-child(4){
+    grid-column:2 / span 2;
+  }
+}
+#home-fast-pay[hidden]{display:none}
+#home-fast-pay>span:last-child{white-space:nowrap}
+#home-qr-dialog{max-height:80dvh;overflow:auto}
+#home-qr-dialog .bank-receipt-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#home-qr-dialog .bank-receipt-heading h2{font-size:1.12rem;margin:0}
+#home-qr-dialog form,#home-qr-review:not([hidden]){display:grid;gap:10px;margin-top:14px}
+#home-qr-dialog button{min-height:44px}
+#home-qr-merchant{margin:0;overflow-wrap:anywhere}
+#home-qr-amount{margin:0;font-size:1.6rem;font-weight:700;font-variant-numeric:tabular-nums}
+#home-qr-status:empty{display:none}
+#home-qr-retry{margin-top:6px}
+#home-qr-options summary{cursor:pointer;padding:12px 0}
+#home-qr-review[hidden]~#home-qr-options summary{display:none}
+#home-qr-command{overflow-wrap:anywhere;user-select:all}

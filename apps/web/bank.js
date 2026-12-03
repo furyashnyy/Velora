@@ -331,7 +331,7 @@ async function refresh(opts={}){
   await Promise.all([balance,recent,catalog,companies]);
   if(active()){if(er)er.hidden=!homeFailed;if(typeof refreshInboxBadge==='function')refreshInboxBadge();}
 }
-function reset(){closeHistoryReceipt();setCurrentAccountUsername('');resetHomeWallets();clearSession();configureSecurity(false);delete $('balance').dataset.minor;$('balance').textContent='—';$('who').textContent='';if($('home-who'))$('home-who').textContent='';syncHomeAvatar('');$('account-id').textContent='';msg('profile-copy-message');$('reserved-balance').hidden=true;for(const id of ['recent','history','currencies','institutions'])$(id).replaceChildren();if(typeof resetMfa==='function')resetMfa();if(typeof resetDeletion==='function')resetDeletion();if(typeof resetWorkspace==='function')resetWorkspace();if(typeof resetPlanning==='function')resetPlanning();if(typeof resetReports==='function')resetReports();if(typeof resetExtensions==='function')resetExtensions();if(typeof resetAtm==='function')resetAtm();if(typeof resetAccess==='function')resetAccess();if(typeof resetEngagement==='function')resetEngagement();if(typeof resetInvestments==='function')resetInvestments();if(typeof resetSupport==='function')resetSupport();if(typeof resetManagement==='function')resetManagement();if(typeof resetMonetary==='function')resetMonetary();if(typeof resetEconomy==='function')resetEconomy();if(typeof resetFx==='function')resetFx();if(typeof resetRegulation==='function')resetRegulation();if(typeof resetNetwork==='function')resetNetwork();if(typeof resetProducts==='function')resetProducts();epoch++;token='';account=null;pending=null;busy=false;quote=null;formation=null;historyItems=[];contactsEpoch=-1;contactsLoaded=0;historyFilter='all';for(const id of ['home-contacts','payment-contacts','history-summary'])$(id).replaceChildren();for(const id of ['history-search','payments-search','catalog-search','inbox-search']){$(id).value='';$(id).dispatchEvent(new Event('input'));}document.querySelectorAll('[data-history-filter]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.historyFilter==='all')));$('search').value='';$('company-form').reset();$('company-form').hidden=false;$('company-confirm').hidden=true;$('company-review').disabled=true;$('company-send').disabled=false;$('company-cancel').disabled=false;msg('company-message');$('dashboard').hidden=true;$('auth').hidden=MINI_BANK;$('password').value='';$('login-mfa').value='';$('transfer-form').reset();$('transfer-form').removeAttribute('aria-busy');for(const id of ['recipient','sum','transfer-source'])$(id).removeAttribute('aria-invalid');syncTransferAccounts([]);$('payment-confirm-bank').replaceChildren();for(const id of ['payment-confirm-amount','payment-confirm-recipient','payment-confirm-fee','summary'])$(id).textContent='';$('review').disabled=false;$('confirm-box').hidden=true;$('transfer-form').hidden=false;$('cancel').disabled=false;$('send').disabled=false;msg('transfer-message');msg('status');registering=false;if(typeof authOpen==='function'){authOpen('welcome');authApplyLang();}if(typeof afterLogout==='function')afterLogout();if(MINI_BANK)miniGate('Сессия банка завершена. Вернитесь в Velora для входа.');}
+function reset(){if($('home-qr-dialog')?.open)$('home-qr-dialog').close();closeHistoryReceipt();setCurrentAccountUsername('');resetHomeWallets();clearSession();configureSecurity(false);delete $('balance').dataset.minor;$('balance').textContent='—';$('who').textContent='';if($('home-who'))$('home-who').textContent='';syncHomeAvatar('');$('account-id').textContent='';msg('profile-copy-message');$('reserved-balance').hidden=true;for(const id of ['recent','history','currencies','institutions'])$(id).replaceChildren();if(typeof resetMfa==='function')resetMfa();if(typeof resetDeletion==='function')resetDeletion();if(typeof resetWorkspace==='function')resetWorkspace();if(typeof resetPlanning==='function')resetPlanning();if(typeof resetReports==='function')resetReports();if(typeof resetExtensions==='function')resetExtensions();if(typeof resetAtm==='function')resetAtm();if(typeof resetAccess==='function')resetAccess();if(typeof resetEngagement==='function')resetEngagement();if(typeof resetInvestments==='function')resetInvestments();if(typeof resetSupport==='function')resetSupport();if(typeof resetManagement==='function')resetManagement();if(typeof resetMonetary==='function')resetMonetary();if(typeof resetEconomy==='function')resetEconomy();if(typeof resetFx==='function')resetFx();if(typeof resetRegulation==='function')resetRegulation();if(typeof resetNetwork==='function')resetNetwork();if(typeof resetProducts==='function')resetProducts();epoch++;token='';account=null;pending=null;busy=false;quote=null;formation=null;historyItems=[];contactsEpoch=-1;contactsLoaded=0;historyFilter='all';for(const id of ['home-contacts','payment-contacts','history-summary'])$(id).replaceChildren();for(const id of ['history-search','payments-search','catalog-search','inbox-search']){$(id).value='';$(id).dispatchEvent(new Event('input'));}document.querySelectorAll('[data-history-filter]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.historyFilter==='all')));$('search').value='';$('company-form').reset();$('company-form').hidden=false;$('company-confirm').hidden=true;$('company-review').disabled=true;$('company-send').disabled=false;$('company-cancel').disabled=false;msg('company-message');$('dashboard').hidden=true;$('auth').hidden=MINI_BANK;$('password').value='';$('login-mfa').value='';$('transfer-form').reset();$('transfer-form').removeAttribute('aria-busy');for(const id of ['recipient','sum','transfer-source'])$(id).removeAttribute('aria-invalid');syncTransferAccounts([]);$('payment-confirm-bank').replaceChildren();for(const id of ['payment-confirm-amount','payment-confirm-recipient','payment-confirm-fee','summary'])$(id).textContent='';$('review').disabled=false;$('confirm-box').hidden=true;$('transfer-form').hidden=false;$('cancel').disabled=false;$('send').disabled=false;msg('transfer-message');msg('status');registering=false;if(typeof authOpen==='function'){authOpen('welcome');authApplyLang();}if(typeof afterLogout==='function')afterLogout();if(MINI_BANK)miniGate('Сессия банка завершена. Вернитесь в Velora для входа.');}
 let authScreen='welcome',authEmail='',authPassword='',authLang='ru';try{authLang=localStorage.getItem('velora-lang')||'ru'}catch{}
 if(!['en','ru'].includes(authLang))authLang='ru';
 const AUTH_I18N={
@@ -446,8 +446,8 @@ async function authEnter(data){
   const checkoutId=pendingCheckoutId();
   const requested=checkoutId||fastPayLaunch?'checkout':location.pathname==='/atm'?'atm':location.pathname==='/merchant'?'network':location.hash.slice(1);show(VIEW_TITLES[requested]?requested:'overview',{replace:true});
   await refresh({me});
-  if(fastPayLaunch&&typeof showFastPayScanner==='function')showFastPayScanner();
-  if(checkoutId&&typeof lookupCheckout==='function'){document.body.classList.add('hosted-checkout');try{sessionStorage.removeItem('velora.pending_checkout')}catch{}$('payment-id').value=checkoutId;await lookupCheckout(checkoutId,{byNumber:true});}
+  if(fastPayLaunch&&homeQrPhone()&&typeof showFastPayScanner==='function')showFastPayScanner();
+  if(checkoutId&&typeof lookupCheckout==='function'){document.body.classList.add('hosted-checkout');try{sessionStorage.removeItem('velora.pending_checkout')}catch{}$('payment-id').value=checkoutId;await lookupCheckout(checkoutId,{byNumber:!fastPayLaunch,scanned:fastPayLaunch});}
   if(typeof openRequestFragment==='function')openRequestFragment();
 }
 let oidcPending=false;
@@ -455,15 +455,34 @@ const LOGOUT_PENDING='velora.web.logout-pending';
 function logoutPending(value){try{if(value===undefined)return localStorage.getItem(LOGOUT_PENDING)==='1';if(value)localStorage.setItem(LOGOUT_PENDING,'1');else localStorage.removeItem(LOGOUT_PENDING);}catch{}return false;}
 async function finishOidc(code){
   oidcPending=true;
-  try{await api('/auth/telegram/finish','POST',{code:code||null});token='cookie';const me=await api('/me');oidcPending=false;logoutPending(false);history.replaceState(null,'','/bank');return authEnter({token:'cookie',me});}
-  catch(e){token='';if(['mfa_required','mfa_invalid'].includes(e.message)){authOpen('mfa');authError(err(e));return false;}oidcPending=false;history.replaceState(null,'','/bank');authOpen('welcome');authError(window.VeloraI18n?.t('Вход через Telegram не выполнен. Проверьте привязку и подтверждение email.')||'Вход через Telegram не выполнен. Проверьте привязку и подтверждение email.');return false;}
+  try{
+    await api('/auth/telegram/finish','POST',{code:code||null});
+  }catch(e){
+    token='';
+    if(['mfa_required','mfa_invalid'].includes(e.message)){authOpen('mfa');authError(err(e));return false;}
+    oidcPending=false;history.replaceState(null,'','/bank');authOpen('welcome');
+    authError(e.status===401?'Подтверждение Telegram недоступно или истекло. Начните вход снова в этой вкладке.':err(e));
+    return false;
+  }
+  // The one-time grant was consumed. Subsequent reads use the bank cookie.
+  oidcPending=false;token='cookie';logoutPending(false);history.replaceState(null,'','/bank');
+  let me;
+  try{
+    try{me=await api('/me');}
+    catch(e){if(!['network_error','request_timeout'].includes(e.message))throw e;me=await api('/me');}
+  }catch(e){
+    token='';authOpen('welcome');
+    authError(e.status===401?'Браузер не сохранил сессию банка. Повторите вход в этой вкладке.':'Telegram подтвердил вход. Обновите страницу банка, чтобы загрузить счёт.');
+    return false;
+  }
+  return authEnter({token:'cookie',me});
 }
 async function restoreSession(){
   if(MINI_BANK)return restoreMiniBank();
   if(logoutPending()){try{await api('/auth/browser/logout','POST',{});logoutPending(false);}catch{authError('Не удалось завершить предыдущий выход. Обновите страницу для повторной попытки.');return false;}}
   const oidc=new URLSearchParams(location.search).get('telegram');
   if(oidc==='ready')return finishOidc();
-  if(oidc==='error'){history.replaceState(null,'','/bank');authOpen('welcome');authError('Вход через Telegram не выполнен. Проверьте привязку и подтверждение email.');return false;}
+  if(oidc==='error'){history.replaceState(null,'','/bank');authOpen('welcome');authError('Не удалось подтвердить вход через Telegram. Повторите вход в той же вкладке банка.');return false;}
   let saved='';try{saved=localStorage.getItem(SESSION_KEY)||sessionStorage.getItem(SESSION_KEY)||''}catch{}
   token=saved||'cookie';
   let me;try{me=await api('/me')}catch(e){token='';if(e.message==='unauthorized')clearSession();else msg('auth-error',err(e),true);return false;}
@@ -1002,3 +1021,126 @@ function installBankScrollIndicator(){
   body.classList.add('bank-scroll-ready');queue();
 }
 installBankScrollIndicator();
+
+function homeQrPhone(){
+  const ua=navigator.userAgent;
+  const phone=/iPhone|iPod/i.test(ua)||(/Android/i.test(ua)&&(navigator.userAgentData?.mobile??/Mobile/i.test(ua)));
+  if(!phone)return false;
+  if(!MINI_BANK)return true;
+  const platform=window.Telegram?.WebApp?.platform;
+  return ['android','android_x','ios','weba','webk','web'].includes(platform);
+}
+(function homeQrScanner(){
+  const opener=$('home-fast-pay'),dialog=$('home-qr-dialog');
+  if(!opener||!dialog||!homeQrPhone())return;
+  opener.hidden=false;
+  const file=$('home-qr-photo'),status=$('home-qr-status'),review=$('home-qr-review');
+  const retry=$('home-qr-retry'),input=$('home-qr-id'),command=$('home-qr-command');
+  const options=$('home-qr-options'),commandRoute=$('home-qr-command-route'),copy=$('home-qr-handoff');
+  const fallback='Введите ID счёта от продавца, чтобы проверить заказ.';
+  let serial=0,order='';
+  const active=(n,e)=>dialog.open&&!!token&&serial===n&&epoch===e;
+  function clearReview(){
+    serial++;
+    order='';review.hidden=true;options.open=true;commandRoute.hidden=true;copy.hidden=true;retry.textContent='Сканировать QR';
+    const chat=$('home-qr-chat');chat.hidden=true;chat.removeAttribute('href');
+    command.hidden=true;command.textContent='';
+    $('home-qr-instructions').hidden=true;$('home-qr-merchant').textContent='';$('home-qr-amount').textContent='';
+  }
+  async function openOrder(id){
+    clearReview();
+    const n=serial,e=epoch;
+    if(!id){status.textContent='Это не QR Velora Fast Pay. '+fallback;return;}
+    input.value=id;
+    if(MINI_BANK){
+      dialog.close();show('checkout');$('payment-id').value=id;
+      await lookupCheckout(id,{scanned:true});
+      return;
+    }
+    status.textContent='Проверяем счёт…';
+    try{
+      const p=await api('/network/payments/'+id);
+      if(!active(n,e))return;
+      if(p.id!==id||p.status!=='pending'){status.textContent='Счёт недоступен для оплаты.';return;}
+      order=id;$('home-qr-merchant').textContent=p.merchant;
+      $('home-qr-amount').textContent=checkoutDisplayAmount(p);
+      review.hidden=false;
+      const chat=$('home-qr-chat');
+      retry.textContent='Сканировать заново';
+      $('home-qr-merchant').focus({preventScroll:true});
+      if(!p.fast_pay){status.textContent='Fast Pay для этого счёта недоступен.';return;}
+      status.textContent='';options.open=false;copy.hidden=false;
+      if(typeof p.fast_pay_chat==='string'){
+        const link=new URL(p.fast_pay_chat);
+        if(link.origin==='https://t.me'&&!link.username&&!link.password&&!link.hash&&
+           /^\/[A-Za-z0-9_]{5,32}$/.test(link.pathname)&&link.search==='?start=pay_'+id){
+          chat.href=link.href;chat.hidden=false;
+        }
+      }
+      commandRoute.hidden=!chat.hidden;
+    }catch(error){if(active(n,e))status.textContent=err(error);}
+  }
+  function capture(){
+    clearReview();input.value='';
+    const n=serial,e=epoch,tg=window.Telegram?.WebApp;
+    status.textContent=fallback;
+    if(MINI_BANK){
+      if(tg?.isVersionAtLeast?.('6.4')&&typeof tg.showScanQrPopup==='function'){
+        try{
+          tg.showScanQrPopup({text:'Наведите камеру на QR Velora Fast Pay'},text=>{
+            if(active(n,e))void openOrder(fastPayPaymentId(text));
+            return true;
+          });
+          return;
+        }catch{}
+      }
+      status.textContent='Сканер Telegram недоступен. '+fallback;return;
+    }
+    if(!window.isSecureContext||typeof window.BarcodeDetector!=='function'||typeof createImageBitmap!=='function'){
+      status.textContent='Этот браузер не поддерживает распознавание QR. '+fallback;return;
+    }
+    file.value='';file.click();
+  }
+  file.oncancel=()=>{status.textContent='Съёмка отменена или камера недоступна. '+fallback;};
+  file.onchange=async()=>{
+    const photo=file.files?.[0],n=++serial,e=epoch;
+    if(!photo){status.textContent=fallback;return;}
+    if(photo.size>20*1024*1024){status.textContent='Изображение слишком большое. '+fallback;return;}
+    let frame;
+    try{
+      status.textContent='Распознаём QR…';
+      frame=await createImageBitmap(photo);
+      const hits=await new BarcodeDetector({formats:['qr_code']}).detect(frame);
+      if(!active(n,e))return;
+      const ids=[...new Set(hits.map(hit=>fastPayPaymentId(hit.rawValue)).filter(Boolean))];
+      if(ids.length===1)await openOrder(ids[0]);
+      else status.textContent='Нужен один QR Velora Fast Pay. '+fallback;
+    }catch{if(active(n,e))status.textContent='Не удалось прочитать QR. '+fallback;}
+    finally{frame?.close();file.value='';}
+  };
+  opener.onclick=()=>{
+    if(!token||dialog.open)return;
+    dialog.showModal();capture();
+  };
+  retry.onclick=capture;
+  input.oninput=()=>{clearReview();status.textContent='';};
+  $('home-qr-form').onsubmit=event=>{
+    event.preventDefault();
+    const text=input.value.trim();
+    void openOrder(uuid().test(text)?text.toLowerCase():fastPayPaymentId(text));
+  };
+  commandRoute.onclick=()=>{
+    options.open=true;command.textContent='/pay '+order;command.hidden=false;
+    $('home-qr-instructions').hidden=false;copy.focus();
+  };
+  copy.onclick=async()=>{
+    if(!order)return;
+    const value='/pay '+order;
+    command.textContent=value;command.hidden=false;$('home-qr-instructions').hidden=false;
+    try{await navigator.clipboard.writeText(value);if(command.textContent===value)status.textContent='Команда скопирована.';}
+    catch{status.textContent='Скопируйте команду вручную.';}
+  };
+  $('home-qr-close').onclick=()=>dialog.close();
+  dialog.addEventListener('close',()=>{clearReview();input.value='';file.value='';status.textContent='';});
+  window.addEventListener('pagehide',()=>{if(dialog.open)dialog.close();});
+})();

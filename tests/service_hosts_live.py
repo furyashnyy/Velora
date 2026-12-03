@@ -117,6 +117,11 @@ def main():
         assert r(TERMINAL,'GET','/assets/terminal.css')[0]==200
         assert r(TERMINAL,'GET','/assets/terminal.js')[0]==200
         assert r(TERMINAL,'GET','/terminal/register')[0]==404
+        assert r(TERMINAL,'GET','/manage')[0]==200
+        assert r(BANK,'GET','/terminal/manage')[1]=='https://'+TERMINAL+'/manage'
+        assert r(TERMINAL,'GET','/api/v1/device/web/session')[0]==401
+        assert r(PAY,'GET','/api/v1/device/web/session')[0]==404
+        assert r(MERCHANT,'GET','/api/v1/device/web/session')[0]==404
         assert b'data-terminal-dev="false"' in terminal
         for part in ('receipt','devpad'):
             for ext in ('js','css'):

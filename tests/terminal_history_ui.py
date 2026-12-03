@@ -26,7 +26,7 @@ def run(browser, mobile):
     def respond(route):
         path = urlsplit(route.request.url).path
         if not path.startswith('/api/'):
-            name = 'terminal.html' if path == '/' else path.rsplit('/', 1)[-1]
+            name = 'terminal-management.html' if path == '/' else path.rsplit('/', 1)[-1]
             assert name.startswith('terminal') or name == 'interaction.css'
             mime = {'.html': 'text/html', '.css': 'text/css', '.js': 'application/javascript'}[Path(name).suffix]
             route.fulfill(content_type=mime, body=(WEB / name).read_bytes())

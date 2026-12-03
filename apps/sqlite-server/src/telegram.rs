@@ -19,6 +19,26 @@ fn private_message(update:&Value) -> Option<(i64,&str)> {
     if date>now.saturating_add(60) || now.saturating_sub(date)>600 {return None;}
     Some((id,m.get("text")?.as_str()?))
 }
+static PUBLIC_BOT_NAME:std::sync::OnceLock<String>=std::sync::OnceLock::new();
+
+pub(crate) fn pay_chat_link(id:Uuid)->Option<String>{
+    let username=PUBLIC_BOT_NAME.get()?;
+    Some(format!("https://t.me/{username}?start=pay_{id}"))
+}
+fn pay_command_markup(app:&App,text:&str)->Option<Value>{
+    let base=mini::fast_pay_url(app)?;
+    let mut words=text.split_whitespace();
+    words.next();
+    let (label,url)=match words.next(){
+        None=>("Сканировать QR",base),
+        Some(raw)=>{
+            let id=Uuid::parse_str(raw).ok()?;
+            if raw!=id.to_string() || words.next().is_some(){return None;}
+            ("Открыть счёт",format!("{base}&invoice={id}"))
+        }
+    };
+    Some(json!({"inline_keyboard":[[{"text":label,"web_app":{"url":url}}]]}))
+}
 async fn reply(app:&App,id:i64,text:&str) -> Api<String> {
     let mut words=text.split_whitespace(); let cmd=words.next().unwrap_or("");
     if cmd=="/owner" { return Ok(owner_workspace_message(owner::permitted(id),owner::admin_url(app).is_some()).into()); }
@@ -28,6 +48,9 @@ async fn reply(app:&App,id:i64,text:&str) -> Api<String> {
         return Ok("Velora — симуляция банка.\n\nОстатки, уведомления и Mini App — кнопками ниже.\nТолько вымышленные деньги, никаких реальных счетов.\n\nКоманда /id покажет ваш Telegram ID и наличие административного доступа.\nНикогда не отправляйте пароли и настоящие реквизиты.".into());
     }
     if cmd=="/pay" {
+        if words.next().is_some(){
+            return Ok(if pay_command_markup(app,text).is_some(){"Откройте счёт и проверьте продавца и сумму перед подтверждением."}else{"Не удалось открыть счёт. Проверьте команду или отправьте /pay для сканирования QR."}.into());
+        }
         return Ok(if mini::fast_pay_url(app).is_some(){
             "Откройте сканер, наведите камеру на QR Velora Fast Pay и проверьте сумму и продавца перед подтверждением. Только виртуальные VLR.".into()
         }else{"Сканер Velora Fast Pay пока недоступен.".into()});
@@ -136,7 +159,16 @@ fn normalized_command(text:&str,username:&str)->Option<String> {
     let command=if let Some((cmd,target))=command.split_once('@') {
         if !target.eq_ignore_ascii_case(username){return None;} cmd
     }else{command};
-    Some(match parts.next(){Some(rest)=>format!("{command} {rest}"),None=>command.to_owned()})
+    let argument=parts.next();
+    if command=="/start" {
+        if let Some(invoice)=argument.and_then(|v|v.strip_prefix("pay_")) {
+            if Uuid::parse_str(invoice).is_ok_and(|id|id.to_string()==invoice){
+                return Some(format!("/pay {invoice}"));
+            }
+            return None;
+        }
+    }
+    Some(match argument{Some(rest)=>format!("{command} {rest}"),None=>command.to_owned()})
 }
 pub(crate) fn spawn(app:App) {
     let Some(token)=bot_token() else {return;};
@@ -151,6 +183,9 @@ pub(crate) fn spawn(app:App) {
                 result=>{let error=result.err().unwrap_or(BotFailure::InvalidResponse);tracing::warn!(?error,"Telegram identity check failed");tokio::time::sleep(Duration::from_secs(retry_delay(error,backoff))).await;backoff=(backoff*2).min(60);}
             }
         };
+        if (5..=32).contains(&username.len()) && username.bytes().all(|c|c.is_ascii_alphanumeric() || c==b'_'){
+            let _=PUBLIC_BOT_NAME.set(username.clone());
+        }
         match bot_call(&client,&base,"getWebhookInfo",json!({})).await {
             Ok(v) if v["url"].as_str()==Some("")=>{},
             Ok(_)=>{tracing::error!("Telegram webhook configured; polling disabled (webhook unchanged)");return;},
@@ -207,7 +242,7 @@ pub(crate) fn spawn(app:App) {
                 let answer:String=answer.chars().take(4000).collect();
                 let mut payload=json!({"chat_id":id,"text":answer,"protect_content":std::env::var("TELEGRAM_PROTECT_CONTENT").is_ok_and(|v|v.eq_ignore_ascii_case("true")||v=="1")});
                 let key=text.split_whitespace().next().unwrap_or("");
-                let markup=if matches!(key,"/start"|"/help"|"/id"){Some(menu_markup(&app,id))}else if key=="/app"{Some(if owner::permitted(id){menu_markup(&app,id)}else{app_markup(&app)})}else if key=="/pay"{mini::fast_pay_url(&app).map(|url|json!({"inline_keyboard":[[{"text":"Сканировать QR","web_app":{"url":url}}]]}))}else if key.starts_with("/owner"){Some(menu_markup(&app,id))}else{None};
+                let markup=if matches!(key,"/start"|"/help"|"/id"){Some(menu_markup(&app,id))}else if key=="/app"{Some(if owner::permitted(id){menu_markup(&app,id)}else{app_markup(&app)})}else if key=="/pay"{pay_command_markup(&app,&text)}else if key.starts_with("/owner"){Some(menu_markup(&app,id))}else{None};
                 if let Some(markup)=markup{payload["reply_markup"]=markup;}
                 match bot_call(&client,&base,"sendMessage",payload).await {
                     Ok(_)=>tracing::info!("Telegram reply delivered"),
@@ -231,6 +266,12 @@ mod transport_tests {
         assert_eq!(api_failure(429,&json!({"parameters":{"retry_after":120}})),BotFailure::RateLimit(120));
         assert_eq!(retry_delay(BotFailure::RateLimit(120),2),120);
         assert_eq!(retry_delay(BotFailure::Conflict,2),60);
+    }
+    #[test] fn invoice_start_payload_is_scoped_to_the_same_order(){
+        let id=Uuid::new_v4();
+        assert_eq!(normalized_command(&format!("/start pay_{id}"),"fixturebot"),Some(format!("/pay {id}")));
+        assert!(normalized_command("/start pay_https://example.test/","fixturebot").is_none());
+        assert!(normalized_command(&format!("/start pay_{id} extra"),"fixturebot").is_none());
     }
     #[test] fn scoped_commands(){
         assert_eq!(normalized_command("/help@VeloraBot","velorabot").as_deref(),Some("/help"));

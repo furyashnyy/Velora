@@ -37,6 +37,7 @@ mod pay_test;
 mod pay_hooks;
 mod service_hosts;
 mod pay_checkout;
+mod terminal_web;
 use axum::{Router, Json, extract::{State, Request}, http::{HeaderMap, StatusCode, header}, middleware::{self, Next}, response::{IntoResponse, Response, Html}, routing::{get, post}};
 use serde::Deserialize;
 use serde_json::{Value,json};
@@ -390,6 +391,7 @@ let password_slots=bounded_env("VELORA_PASSWORD_SLOTS",1,1,8)?;
     .route("/assets/pay-checkout.css",get(pay_checkout::css))
     .route("/api/v1/pay/checkout/{id}",get(pay_checkout::detail))
     .route("/api/v1/pay/checkout/{id}/qr.svg",get(pay_checkout::qr))
+    .merge(terminal_web::routes())
     .route("/api/v1/network/terminals/{id}/authorization",get(terminal_authorization::get).post(terminal_authorization::update))
     .route("/api/v1/cards/{id}/reveal/challenge",post(products::card_reveal_challenge))
     .route("/api/v1/cards/{id}/reveal",post(products::card_reveal))

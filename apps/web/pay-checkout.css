@@ -255,3 +255,35 @@ button:disabled { opacity: .65; cursor: wait; }
 .hold-disclosure{display:grid;gap:4px;margin-top:12px;padding:12px 14px;border:1px solid var(--rule);border-radius:12px;font-size:13px;line-height:1.45}
 .hold-disclosure[hidden]{display:none}
 .hold-disclosure p{margin:0}
+
+.hosted { --rule: #363b43; --surface: #1e2229; --dim: #bcc3ca; background: #15181c; }
+.hosted .checkout { overflow: hidden; border: 1px solid var(--rule); border-radius: 24px; }
+.hosted .summary { background: #eef1f4; }
+.hosted .total-line { border-color: #c8ced5; }
+.hosted .methods { background: var(--surface); }
+.hosted .methods h2 { margin-bottom: 22px; font-size: .8rem; color: var(--dim); font-weight: 530; }
+.hosted #fast-pay { text-align: center; }
+.hosted #fast-pay h3 { font-size: 1.3rem; font-weight: 650; letter-spacing: -.045em; }
+.hosted figure { margin: 14px 0 22px; }
+.hosted #qr { width: min(100%, 245px); border-radius: 0; forced-color-adjust: none; }
+.hosted figcaption { margin-top: 12px; }
+.hosted .card-method {
+  display: flex; align-items: center; gap: 12px; min-height: 54px;
+  padding: 12px 16px; border: 1px solid #5e6672; border-radius: 12px;
+  font-weight: 600; text-decoration: none;
+}
+.hosted .card-method:hover { background: var(--soft); }
+.hosted .card-method svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+.hosted .card-method .pay-arrow { width: 16px; margin-left: auto; }
+@media (prefers-color-scheme: light) {
+  .hosted { color-scheme: light; --ink: #161b22; --dim: #485463; --accent: #223951;
+    --surface: #fff; --soft: #edf2f7; --rule: #c6cdd5; background: #f6f7f9; color: var(--ink); }
+}
+@media (max-width: 720px) {
+  .hosted .pay-shell { margin-top: 14px; }
+  .hosted .summary { padding: 18px 20px; }
+  .hosted .summary h1 { font-size: 1.65rem; }
+  .hosted .total-line { margin-top: 12px; padding-top: 12px; }
+  .hosted .summary .refresh { margin-top: 0; }
+  .hosted .methods h2 { margin-bottom: 8px; }
+}

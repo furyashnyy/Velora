@@ -38,8 +38,8 @@ def test_widths(page):
     page.set_viewport_size({'width':390,'height':844})
 with sync_playwright() as p:
     browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox']);page=browser.new_page(viewport={'width':390,'height':844});errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.set_default_timeout(5000)
-    page.set_content(source(web/'terminal.html'));page.add_style_tag(content=(web/'terminal.css').read_text());page.add_style_tag(content=(web/'terminal-receipt.css').read_text());page.add_script_tag(content=(web/'terminal-receipt.js').read_text());page.add_script_tag(content=fixture);page.add_script_tag(content=(web/'terminal.js').read_text());
-    assert page.get_by_role('heading',name='Терминал',exact=True).is_visible() and page.locator('#velora-preloader').count()==0
+    page.set_content(source(web/'terminal-management.html'));page.add_style_tag(content=(web/'terminal.css').read_text());page.add_style_tag(content=(web/'terminal-receipt.css').read_text());page.add_script_tag(content=(web/'terminal-receipt.js').read_text());page.add_script_tag(content=fixture);page.add_script_tag(content=(web/'terminal.js').read_text());
+    assert page.get_by_role('heading',name='Веб-терминал',exact=True).is_visible() and page.locator('#velora-preloader').count()==0
     assert page.locator('.pos-wordmark').inner_text()=='velora.'
     assert page.get_by_text('Корзина',exact=False).count()==0
     assert page.locator('.pos-head').evaluate('(el) => getComputedStyle(el).animationName') == 'none'

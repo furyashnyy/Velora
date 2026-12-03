@@ -85,7 +85,8 @@ function renderPayments(id,items,merchant){const el=$(id);el.replaceChildren();i
 $('merchant-form').onsubmit=async e=>{e.preventDefault();if(!networkQuote||!$('merchant-company').value)return;if(!confirm('Подключить торговую точку? С компании будет списано '+money(networkQuote.merchant_fee_minor)+' VLR.'))return;if(await mutate('/network/merchants',{company_id:$('merchant-company').value,tariff_version:networkQuote.version},$('merchant-submit'),'network-message')){await refresh();await loadNetworkView('network');}};
 $('terminal-form').onsubmit=async e=>{e.preventDefault();if(!networkQuote||!$('terminal-merchant').value)return;if(!confirm('Зарегистрировать терминал? С компании будет списано '+money(networkQuote.terminal_fee_minor)+' VLR.'))return;if(await mutate('/network/terminals',{merchant_id:$('terminal-merchant').value,tariff_version:networkQuote.version,name:$('terminal-name').value.trim()},$('terminal-submit'),'network-message')){$('terminal-name').value='';await refresh();await loadNetworkView('network');}};
 $('invoice-form').onsubmit=async e=>{e.preventDefault();const n=minor($('invoice-amount').value);if(!n||!$('invoice-terminal').value){msg('invoice-message','Проверьте терминал и сумму.',true);return;}if(await mutate('/network/payments',{terminal_id:$('invoice-terminal').value,description:$('invoice-description').value.trim(),amount_minor:n},$('invoice-submit'),'invoice-message')){$('invoice-description').value='';$('invoice-amount').value='';await loadNetworkView('network');}};
-async function lookupCheckout(id,{byNumber=false}={}){const ep=epoch,s=++lookupSeq;reviewedPayment=null;checkoutScreenTitle();setCheckoutCardMode(byNumber);$('payment-review').hidden=true;$('payment-feedback').hidden=true;if(!uuid().test(id)){msg('checkout-message','Проверьте номер счёта.',true);return;}try{const [p,c]=await Promise.all([api('/network/payments/'+id),api('/cards')]);if(ep!==epoch||s!==lookupSeq)return;if(p.status!=='pending'){showPaymentFeedback(p);msg('checkout-message',checkoutHold(p).active?'':paymentLabels[p.status]||p.status);return;}reviewedPayment=p;checkoutScreenTitle(p);checkoutReviewHold(p);$('checkout-merchant').textContent=p.merchant+' · '+p.terminal;$('checkout-amount').textContent=checkoutDisplayAmount(p);$('checkout-description').textContent=p.description;$('checkout-expiry').textContent='До '+dateLabel(p.expires_at);fillOptions('payment-card',c.items.filter(x=>x.status==='active'&&x.currency==='SIM:VLR'&&x.network==='velora'&&new Date(x.expires_at)>new Date()).map(x=>[x.id,(x.bank_name?.trim()||'VelCard')+' · •••• '+x.last_four]));$('payment-review').hidden=false;setCheckoutCardMode(byNumber);msg('checkout-message',byNumber||$('payment-card').value?'':'Сначала выпустите или разморозьте виртуальную карту.');}catch(error){if(ep===epoch&&s===lookupSeq)msg('checkout-message',err(error),true);}}
+let scannedMiniInvoice=null;
+async function lookupCheckout(id,{byNumber=false,scanned=false}={}){scannedMiniInvoice=MINI_BANK&&scanned?id:null;const ep=epoch,s=++lookupSeq;reviewedPayment=null;checkoutScreenTitle();setCheckoutCardMode(byNumber);$('payment-review').hidden=true;$('payment-feedback').hidden=true;if(!uuid().test(id)){msg('checkout-message','Проверьте номер счёта.',true);return;}try{const [p,c]=await Promise.all([api('/network/payments/'+id),api('/cards')]);if(ep!==epoch||s!==lookupSeq)return;if(scanned&&p.fast_pay===false&&p.status==='pending'){msg('checkout-message','Fast Pay для этого счёта недоступен.',true);return;}if(p.status!=='pending'){showPaymentFeedback(p);msg('checkout-message',checkoutHold(p).active?'':paymentLabels[p.status]||p.status);return;}reviewedPayment=p;checkoutScreenTitle(p);checkoutReviewHold(p);$('checkout-merchant').textContent=p.merchant+' · '+p.terminal;$('checkout-amount').textContent=checkoutDisplayAmount(p);$('checkout-description').textContent=p.description;$('checkout-expiry').textContent='До '+dateLabel(p.expires_at);fillOptions('payment-card',c.items.filter(x=>x.status==='active'&&x.currency==='SIM:VLR'&&x.network==='velora'&&new Date(x.expires_at)>new Date()).map(x=>[x.id,(x.bank_name?.trim()||'VelCard')+' · •••• '+x.last_four]));$('payment-review').hidden=false;setCheckoutCardMode(byNumber);msg('checkout-message',byNumber||$('payment-card').value?'':'Сначала выпустите или разморозьте виртуальную карту.');}catch(error){if(ep===epoch&&s===lookupSeq)msg('checkout-message',err(error),true);}}
 $('lookup-payment').onsubmit=e=>{e.preventDefault();lookupCheckout($('payment-id').value.trim());};
 $('payment-id').oninput=()=>{lookupSeq++;reviewedPayment=null;checkoutScreenTitle();setCheckoutCardMode(false);$('payment-review').hidden=true;$('payment-feedback').hidden=true;};
 function showPaymentFeedback(p){
@@ -98,6 +99,7 @@ function showPaymentFeedback(p){
 }
 function setCheckoutCardMode(byNumber) {
   checkoutByNumber=byNumber;
+  $('payment-card-mode').hidden=!!scannedMiniInvoice;
   $('payment-number').required=byNumber;
   $('payment-cvv').required=byNumber;
   $('payment-number-label').hidden=!byNumber;
@@ -130,7 +132,7 @@ $('authorize-payment').onsubmit=async e=>{
   syncCheckoutCard();
   if(!p||$('authorize-button').disabled)return;
   if(!confirm(checkoutConsent(p)))return;
-  const typed=checkoutByNumber,ep=epoch,btn=$('authorize-button'),suffix=typed?'/authorize-card':MINI_BANK&&fastPayLaunch?'/authorize-fast-pay':'/authorize';
+  const typed=checkoutByNumber,ep=epoch,btn=$('authorize-button'),suffix=typed?'/authorize-card':MINI_BANK&&(fastPayLaunch||p.id===scannedMiniInvoice)?'/authorize-fast-pay':'/authorize';
   const params=typed?{card_number:number,amount_minor:p.amount_minor,cvv}:{card_id:card,amount_minor:p.amount_minor};
   $('payment-number').value='';$('payment-cvv').value='';
   btn.classList.add('pay-processing');
@@ -170,7 +172,7 @@ function showFastPayScanner(){
         if(!id){status.textContent='Это не QR Velora Fast Pay. Попробуйте ещё раз.';return true;}
         status.textContent='Проверяем счёт…';
         $('payment-id').value=id;
-        lookupCheckout(id).finally(()=>{if(ep===epoch)status.textContent='';});
+        lookupCheckout(id,{scanned:true}).finally(()=>{if(ep===epoch)status.textContent='';});
         return true;
       });
     }catch{status.textContent='Не удалось открыть сканер. Введите номер счёта вручную.';}

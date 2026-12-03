@@ -22,7 +22,7 @@ def run(browser, width):
     def route_handler(route):
         path = urlsplit(route.request.url).path
         if not path.startswith('/api/'):
-            name = 'terminal.html' if path == '/' else path.rsplit('/', 1)[-1]
+            name = 'terminal-management.html' if path == '/' else path.rsplit('/', 1)[-1]
             mime = {'.html':'text/html', '.css':'text/css', '.js':'application/javascript'}
             route.fulfill(content_type=mime[Path(name).suffix], body=(WEB / name).read_bytes())
             return

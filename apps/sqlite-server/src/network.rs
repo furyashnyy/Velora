@@ -43,6 +43,9 @@ Ok(Json(result))
 }
 pub(crate) async fn detail(State(app):State<App>,Path(id):Path<Uuid>,h:HeaderMap)->Api<Json<Value>> {
 let mut result=core::network::detail(&app.db,&session_hash(&h)?,id).await?;
+let available=result["status"]=="pending" && mini::fast_pay_url(&app).is_some();
+result["fast_pay"]=json!(available);
+if available{result["fast_pay_chat"]=json!(telegram::pay_chat_link(id));}
 let path=format!("/pay/{id}");
 result["checkout_url"]=json!(crate::service_hosts::pay_url(&app,&path).unwrap_or(path));
 Ok(Json(result))

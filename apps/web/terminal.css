@@ -215,3 +215,22 @@ textarea{resize:vertical}
 .pos-invoice-mode button[aria-pressed=true]{background:var(--primary);color:var(--on-primary)}
 .pos-capture-amount{display:grid;gap:5px;margin:12px 0}
 .pos-capture-amount .muted{margin:0}
+
+.sale-shell {
+  width: min(calc(100% - 32px), 480px);
+  margin: clamp(36px, 12vh, 140px) auto;
+}
+.sale .sale-panel {
+  padding: clamp(24px, 5vw, 40px);
+  border: 1px solid #393e46;
+  border-radius: 22px;
+  background: #202329;
+}
+.sale h1 { font-size: clamp(26px, 5vw, 34px); letter-spacing: -.055em; }
+.sale .sale-panel form { gap: 14px; margin-top: 24px; }
+.sale #pair .muted { margin-top: 10px; }
+.sale #register-name { margin: 0 0 10px; overflow-wrap: anywhere; }
+.sale .pos-amount-field { border: 1px solid #505661; background: #17191e; }
+.sale .primary { min-height: 48px; background: #deebff; color: #15253d; }
+.sale #message:not(:empty) { margin-top: 16px; color: #e2cbac; }
+.sale #restore { margin-top: 12px; }

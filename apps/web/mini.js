@@ -141,7 +141,9 @@
   try{
    const saved=await stored();if(!saved||saved.token!==token)return false;
    sessionStorage.setItem('velora.mini.handoff',JSON.stringify({init_data:initData,id:telegramId}));
-   location.replace('/mini/bank'+(fastPayMode?'?fast=1':''));return true;
+   const invoice=new URLSearchParams(location.search).get('invoice')||'';
+   const valid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(invoice);
+   location.replace('/mini/bank'+(fastPayMode?'?fast=1'+(valid?'&checkout='+invoice:''):''));return true;
   }catch{return false;}
  }
  async function enterHome(state){

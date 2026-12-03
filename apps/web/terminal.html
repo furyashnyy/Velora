@@ -4,218 +4,38 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#191c1f">
-  <title>Веб-терминал · Velora Pay</title>
+  <title>Веб-касса · Velora Pay</title>
   <link rel="stylesheet" href="/assets/interaction.css">
   <link rel="stylesheet" href="/assets/terminal.css">
-  <link rel="stylesheet" href="/assets/terminal-receipt.css">
-  <link rel="stylesheet" href="/assets/terminal-devpad.css">
-  <script defer src="/assets/terminal-receipt.js"></script>
-  <script defer src="/assets/terminal-devpad.js"></script>
-  <script defer src="/assets/terminal.js"></script>
+  <script defer src="/assets/terminal-sale.js"></script>
 </head>
-<body class="pos" data-terminal-dev="false">
-  <header class="pos-header">
-    <div class="pos-frame pos-header-inner">
-      <div class="pos-brand" aria-label="Velora Pay"><span class="pos-wordmark" aria-hidden="true">velora<span>.</span></span><span class="pos-product" aria-hidden="true">Pay</span></div>
-      <span class="pos-sandbox">Симуляция</span>
-    </div>
-  </header>
-  <main class="pos-frame pos-layout">
-    <header class="pos-head">
-      <h1>Веб-терминал</h1>
-      <p class="muted">Управление счетами и онлайн-оплатой Velora</p>
-    </header>
-    <div class="pos-tabs" role="group" aria-label="Режим работы">
-      <button id="device-tab" type="button" aria-controls="device-panel" aria-pressed="true">Терминал</button>
-      <button id="owner-tab" type="button" aria-controls="owner-panel" aria-pressed="false">Подключение</button>
-    </div>
-    <noscript><p class="pos-message error">Для работы кассы включите JavaScript.</p></noscript>
-    <p id="pos-message" class="pos-message" role="status" aria-live="polite"></p>
-
-    <section id="device-panel" aria-labelledby="device-tab">
-      <div id="device-login" class="pos-grid pos-entry">
-        <div class="panel pos-entry-form">
-          <p class="pos-kicker">Веб-интеграция</p>
-          <h2>Подключить кассу</h2>
-          <p class="muted">Введите ключ веб-кассы. Его выдаёт владелец магазина в разделе «Подключение».</p>
-          <form id="device-form">
-            <label>Ключ кассы<input id="device-key" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" required placeholder="vpos_…" maxlength="69"></label>
-            <button class="primary" type="submit">Подключить</button>
-          </form>
-        </div>
-        <aside class="panel pos-guide pos-entry-guide">
-          <div class="pos-card-scene" aria-hidden="true">
-            <span class="pos-scene-line"></span>
-            <span class="pos-scene-card"><b class="pos-card-issuer">velora.</b><i></i><span class="pos-card-network"><svg viewBox="0 0 30 24" fill="none" aria-hidden="true" focusable="false"><path d="M2 4h6l6 10L20 4h7L16 22h-5L2 4Z" fill="currentColor"/><path d="M25 14h4l-3.5 6h-4l3.5-6Z" fill="currentColor"/></svg><span>Velora Pay</span></span></span>
-            <span class="pos-scene-card"><b class="pos-card-issuer">velora.</b><i></i><span class="pos-card-network"><svg viewBox="0 0 30 24" fill="none" aria-hidden="true" focusable="false"><path d="M2 4h6l6 10L20 4h7L16 22h-5L2 4Z" fill="currentColor"/><path d="M25 14h4l-3.5 6h-4l3.5-6Z" fill="currentColor"/></svg><span>Velora Pay</span></span></span>
-            <span class="pos-scene-card"><b class="pos-card-issuer">velora.</b><i></i><span class="pos-card-network"><svg viewBox="0 0 30 24" fill="none" aria-hidden="true" focusable="false"><path d="M2 4h6l6 10L20 4h7L16 22h-5L2 4Z" fill="currentColor"/><path d="M25 14h4l-3.5 6h-4l3.5-6Z" fill="currentColor"/></svg><span>Velora Pay</span></span></span>
-            <span class="pos-scene-card"><b class="pos-card-issuer">velora.</b><i></i><span class="pos-card-network"><svg viewBox="0 0 30 24" fill="none" aria-hidden="true" focusable="false"><path d="M2 4h6l6 10L20 4h7L16 22h-5L2 4Z" fill="currentColor"/><path d="M25 14h4l-3.5 6h-4l3.5-6Z" fill="currentColor"/></svg><span>Velora Pay</span></span></span>
-          </div>
-          <p class="pos-kicker">Справка</p><h2>Как принять оплату</h2>
-          <ol>
-            <li>Создайте счёт с суммой и назначением.</li>
-            <li>Отправьте покупателю ссылку на оплату.</li>
-            <li>После подтверждения спишите резерв.</li>
-          </ol>
-          <p class="muted">Платежи проходят только внутри симулятора. Не вводите данные реальных карт.</p>
-        </aside>
+<body class="sale" data-terminal-dev="false">
+  <header class="pos-header"><div class="pos-frame pos-header-inner">
+    <div class="pos-brand" aria-label="Velora Pay"><span class="pos-wordmark">velora.</span><span class="pos-product">Pay</span></div>
+    <span class="pos-sandbox">Веб-терминал</span>
+  </div></header>
+  <main class="sale-shell">
+    <section class="panel sale-panel">
+      <noscript>Для работы кассы включите JavaScript.</noscript>
+      <div id="pair" hidden>
+        <h1>Подключить кассу</h1>
+        <p class="muted">Введите ключ, выданный в Velora Merchant в разделе «Доступ кассы».</p>
+        <form id="pair-form" method="post">
+          <label for="device-key">Ключ кассы</label>
+          <input id="device-key" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="69" required placeholder="vpos_…">
+          <button class="primary" type="submit">Подключить кассу</button>
+        </form>
       </div>
-      <div id="device-work" class="pos-grid" hidden>
-        <div class="pos-stack">
-          <div class="panel">
-            <div class="section-head">
-              <div><p class="muted pos-merchant" id="merchant-name"></p><h2 id="terminal-name"></h2></div>
-              <div class="pos-inline-tools"><button id="terminal-menu" class="soft" type="button" aria-haspopup="dialog">Меню</button><button id="device-exit" class="text-btn" type="button">Отключить</button></div>
-            </div>
-            <p class="pos-live" id="pos-connect-state" role="status"><span aria-hidden="true"></span><b>Касса подключена</b></p>
-            <button type="button" class="text-btn" id="pos-reconnect" hidden>Проверить связь</button>
-            <div class="pos-divider"></div>
-            <form id="invoice-form">
-              <div id="invoice-mode" class="pos-invoice-mode" role="group" aria-label="Режим кассы" hidden>
-                <button id="invoice-mode-sale" class="soft" type="button" aria-pressed="true">Оплата</button>
-                <button id="invoice-mode-auth" class="soft" type="button" aria-pressed="false">Авторизация карты</button>
-              </div>
-              <label class="pos-amount-label"><span id="invoice-amount-label">Введите сумму</span>
-                <span class="pos-amount-field">
-                  <input id="invoice-amount" inputmode="decimal" required placeholder="0,00" maxlength="16" class="pos-amount">
-                  <span id="invoice-currency" class="pos-unit">—</span>
-                </span>
-              </label>
-              <label>Назначение<input id="invoice-desc" required maxlength="120" placeholder="Оплата по счёту"></label>
-              <div class="pos-keypad" id="pos-keypad" role="group" aria-label="Цифровая клавиатура">
-                <button type="button" data-digit="1">1</button><button type="button" data-digit="2">2</button><button type="button" data-digit="3">3</button>
-                <button type="button" data-digit="4">4</button><button type="button" data-digit="5">5</button><button type="button" data-digit="6">6</button>
-                <button type="button" data-digit="7">7</button><button type="button" data-digit="8">8</button><button type="button" data-digit="9">9</button>
-                <button type="button" data-digit="," aria-label="Запятая">,</button><button type="button" data-digit="0">0</button><button type="button" data-digit="back" aria-label="Удалить последнюю цифру">⌫</button>
-              </div>
-              <p id="invoice-mode-note" class="muted" hidden>Покупатель подтверждает максимальную сумму. Итоговое списание не может её превышать.</p>
-              <button id="invoice-submit" type="submit" class="primary"><span id="invoice-submit-label">К оплате</span> <span aria-hidden="true">→</span></button>
-            </form>
-            <button id="invoice-retry" hidden class="soft" type="button">Повторить тот же запрос</button>
-            <p class="muted" id="invoice-key" hidden></p>
-          </div>
-          <div id="payment-card" class="panel" hidden>
-            <div class="section-head"><h2>Текущий платёж</h2><button id="payment-refresh" class="text-btn" type="button">Проверить</button></div>
-            <p id="payment-status" class="pos-state" role="status"></p>
-            <p id="payment-amount" class="pos-total"></p>
-            <p id="payment-desc" class="muted"></p>
-            <p id="payment-authorization-note" class="muted" hidden></p>
-            <div class="pos-divider"></div>
-            <p class="muted">Отправьте покупателю ссылку. Он также может ввести ID счёта в веб-банке.</p>
-            <code id="payment-id" class="pos-code"></code>
-            <div class="pos-actions">
-              <button id="copy-checkout-link" class="soft" type="button">Копировать ссылку</button>
-              <button id="copy-payment" class="soft" type="button">Копировать ID</button>
-            </div>
-            <div id="capture-amount-box" class="pos-capture-amount" hidden>
-              <label>Итоговая сумма списания<input id="capture-amount" inputmode="decimal" autocomplete="off" maxlength="16" placeholder="0,00" aria-describedby="capture-amount-note"></label>
-              <p id="capture-amount-note" class="muted"></p>
-            </div>
-            <div class="pos-actions">
-              <button id="capture" class="primary" type="button" disabled>Списать резерв</button>
-              <button id="cancel-payment" class="soft" type="button" disabled>Отменить</button>
-            </div>
-            <button id="receipt" class="text-btn" type="button" hidden>Печатный чек</button>
-          </div>
-        </div>
-        <div class="panel pos-history" id="pos-history" tabindex="-1">
-          <div class="section-head"><h2>Последние платежи</h2><button id="history-refresh" class="text-btn" type="button">Обновить</button></div>
-          <label class="pos-history-filter">Поиск по истории кассы
-            <input id="history-search" type="search" maxlength="120" placeholder="Назначение, сумма или ID счёта" autocomplete="off">
-          </label>
-          <div id="payment-list" class="pos-list"></div>
-          <div class="pos-history-atmosphere"><div class="pos-card-scene" aria-hidden="true">
-            <span class="pos-scene-line"></span>
-            <span class="pos-scene-card"><b class="pos-card-issuer">velora.</b><i></i><span class="pos-card-network"><svg viewBox="0 0 30 24" fill="none" aria-hidden="true" focusable="false"><path d="M2 4h6l6 10L20 4h7L16 22h-5L2 4Z" fill="currentColor"/><path d="M25 14h4l-3.5 6h-4l3.5-6Z" fill="currentColor"/></svg><span>Velora Pay</span></span></span>
-            <span class="pos-scene-card"><b class="pos-card-issuer">velora.</b><i></i><span class="pos-card-network"><svg viewBox="0 0 30 24" fill="none" aria-hidden="true" focusable="false"><path d="M2 4h6l6 10L20 4h7L16 22h-5L2 4Z" fill="currentColor"/><path d="M25 14h4l-3.5 6h-4l3.5-6Z" fill="currentColor"/></svg><span>Velora Pay</span></span></span>
-            <span class="pos-scene-card"><b class="pos-card-issuer">velora.</b><i></i><span class="pos-card-network"><svg viewBox="0 0 30 24" fill="none" aria-hidden="true" focusable="false"><path d="M2 4h6l6 10L20 4h7L16 22h-5L2 4Z" fill="currentColor"/><path d="M25 14h4l-3.5 6h-4l3.5-6Z" fill="currentColor"/></svg><span>Velora Pay</span></span></span>
-            <span class="pos-scene-card"><b class="pos-card-issuer">velora.</b><i></i><span class="pos-card-network"><svg viewBox="0 0 30 24" fill="none" aria-hidden="true" focusable="false"><path d="M2 4h6l6 10L20 4h7L16 22h-5L2 4Z" fill="currentColor"/><path d="M25 14h4l-3.5 6h-4l3.5-6Z" fill="currentColor"/></svg><span>Velora Pay</span></span></span>
-          </div></div>
-        </div>
+      <div id="sale" hidden>
+        <p id="register-name" class="muted"></p>
+        <h1><label for="amount">Сумма к оплате</label></h1>
+        <form id="sale-form" method="post">
+          <div class="pos-amount-field"><input class="pos-amount" id="amount" inputmode="decimal" autocomplete="off" maxlength="14" placeholder="0,00" required aria-describedby="currency"><span id="currency" class="pos-unit"></span></div>
+          <button id="submit-sale" class="primary" type="submit">Принять оплату</button>
+        </form>
       </div>
-    </section>
-
-    <section id="owner-panel" aria-labelledby="owner-tab" hidden>
-      <div id="owner-login" class="pos-grid pos-entry">
-        <div class="panel pos-entry-form">
-          <p class="pos-kicker">Управление веб-интеграциями</p>
-          <h2>Вход владельца</h2>
-          <p class="muted">Войдите под аккаунтом владельца магазина, чтобы управлять ключами касс.</p>
-          <form id="owner-form">
-            <label>Имя пользователя<input id="owner-name" autocomplete="username" required maxlength="32"></label>
-            <label>Пароль<input id="owner-password" type="password" autocomplete="current-password" required maxlength="128"></label>
-            <button class="primary" type="submit">Войти</button>
-          </form>
-        </div>
-        <aside class="panel pos-guide pos-entry-guide">
-          <div class="pos-card-scene" aria-hidden="true">
-            <span class="pos-scene-line"></span>
-            <span class="pos-scene-card"><b class="pos-card-issuer">velora.</b><i></i><span class="pos-card-network"><svg viewBox="0 0 30 24" fill="none" aria-hidden="true" focusable="false"><path d="M2 4h6l6 10L20 4h7L16 22h-5L2 4Z" fill="currentColor"/><path d="M25 14h4l-3.5 6h-4l3.5-6Z" fill="currentColor"/></svg><span>Velora Pay</span></span></span>
-            <span class="pos-scene-card"><b class="pos-card-issuer">velora.</b><i></i><span class="pos-card-network"><svg viewBox="0 0 30 24" fill="none" aria-hidden="true" focusable="false"><path d="M2 4h6l6 10L20 4h7L16 22h-5L2 4Z" fill="currentColor"/><path d="M25 14h4l-3.5 6h-4l3.5-6Z" fill="currentColor"/></svg><span>Velora Pay</span></span></span>
-            <span class="pos-scene-card"><b class="pos-card-issuer">velora.</b><i></i><span class="pos-card-network"><svg viewBox="0 0 30 24" fill="none" aria-hidden="true" focusable="false"><path d="M2 4h6l6 10L20 4h7L16 22h-5L2 4Z" fill="currentColor"/><path d="M25 14h4l-3.5 6h-4l3.5-6Z" fill="currentColor"/></svg><span>Velora Pay</span></span></span>
-            <span class="pos-scene-card"><b class="pos-card-issuer">velora.</b><i></i><span class="pos-card-network"><svg viewBox="0 0 30 24" fill="none" aria-hidden="true" focusable="false"><path d="M2 4h6l6 10L20 4h7L16 22h-5L2 4Z" fill="currentColor"/><path d="M25 14h4l-3.5 6h-4l3.5-6Z" fill="currentColor"/></svg><span>Velora Pay</span></span></span>
-          </div>
-          <p class="pos-kicker">Справка</p><h2>Первое подключение</h2>
-          <ol>
-            <li>Зарегистрируйте магазин и терминал в кабинете продавца.</li>
-            <li>Выберите терминал и выпустите ключ.</li>
-            <li>Введите ключ во вкладке «Терминал» или используйте его на сервере своего сайта.</li>
-          </ol>
-        </aside>
-      </div>
-      <div id="owner-work" class="pos-grid" hidden>
-        <div class="panel">
-          <div class="section-head"><h2>Ключи веб-касс</h2><button id="owner-exit" class="text-btn" type="button">Выйти</button></div>
-          <label class="pos-register-field">Терминал<select id="terminal-select"></select></label>
-          <p class="muted" id="credential-state">Выберите терминал.</p>
-          <div class="pos-actions pos-key-actions">
-            <button id="issue-key" class="primary" type="button" disabled>Выпустить ключ</button>
-            <button id="revoke-key" class="soft" type="button" disabled>Отозвать</button>
-          </div>
-          <div id="new-key-box" hidden class="pos-key-box">
-            <h3>Новый ключ веб-кассы</h3>
-            <p class="muted">Показывается один раз. Храните ключ на сервере своей интеграции.</p>
-            <textarea id="new-key" readonly rows="3" aria-label="Новый ключ"></textarea>
-            <div class="pos-actions">
-              <button id="copy-key" class="soft" type="button">Копировать</button>
-              <button id="hide-key" class="text-btn" type="button">Скрыть</button>
-            </div>
-          </div>
-        </div>
-        <aside class="panel pos-guide">
-          <p class="pos-kicker">Справка</p><h2>Права веб-кассы</h2>
-          <p class="muted">Касса создаёт счета, видит собственные платежи, списывает резерв и отменяет платежи. Ключ действует 30 дней и не открывает доступ к личным счетам, картам или возвратам.</p>
-        </aside>
-      </div>
+      <p id="message" role="status" aria-live="polite">Проверяем подключение…</p>
+      <button id="restore" class="soft" type="button" hidden>Повторить проверку</button>
     </section>
   </main>
-  <dialog id="pos-menu" class="pos-menu" aria-labelledby="pos-menu-title">
-    <div class="section-head"><h2 id="pos-menu-title">Меню терминала</h2><button class="soft" id="pos-menu-close" type="button">Закрыть</button></div>
-    <div class="pos-menu-actions" id="pos-menu-main">
-      <button class="primary" data-pos-menu="amount" type="button">Принять оплату</button>
-      <button class="soft" data-pos-menu="history" type="button">История операций</button>
-      <button class="soft" data-pos-menu="service" type="button">Служебные операции</button>
-    </div>
-    <div id="pos-menu-service" class="pos-stack" hidden>
-      <button class="soft" data-pos-menu="back" type="button">← В меню</button>
-      <h3>Операции кассы</h3>
-      <button class="soft" data-pos-menu="history" type="button">Журнал платежей</button>
-      <button class="soft" data-pos-menu="link" type="button">Проверить связь</button>
-      <button class="soft" data-pos-menu="info" type="button">О веб-кассе</button>
-      <button class="soft" data-pos-menu="dev" type="button" hidden>Режим разработчика</button>
-    </div>
-    <div id="device-info" hidden>
-      <dl><dt>Магазин</dt><dd id="info-merchant"></dd><dt>Терминал</dt><dd id="info-terminal"></dd><dt>Валюта</dt><dd id="info-currency"></dd><dt>Связь с Velora</dt><dd id="info-link"></dd></dl>
-      <button class="primary" data-pos-menu="service" type="button">Готово</button>
-    </div>
-  </dialog>
-  <dialog id="pos-dev-panel" class="pos-menu" aria-labelledby="pos-dev-title">
-    <div class="section-head"><h2 id="pos-dev-title">Режим разработчика</h2><button class="soft" id="pos-dev-close" type="button">Закрыть</button></div>
-    <div id="pos-dev-tools" hidden></div>
-  </dialog>
-  <dialog id="pos-result-window" class="pos-menu pos-result-window" aria-label="Результат операции">
-    <section id="pos-result" hidden aria-label="Результат операции"></section>
-  </dialog>
-  <section id="print-receipt" hidden aria-label="Демонстрационный чек"></section>
-</body>
-</html>
+</body></html>
