@@ -99,32 +99,67 @@ function populateCardFront(v,c,preview=false){
   v.append(top,readout,bottom);
   return v;
 }
-function flipCard(c){
+function flipCard(c,{interactive=true}={}){
   const theme=['azure','midnight','lilac'].includes(c.design)?c.design:'azure';
-  const pan=cardNumber(c),exp=cardExpiry(c.expires_at);
-  const wrap=element('div',undefined,'card-flip-wrap'),inner=element('div',undefined,'card-flip-inner');
-  inner.tabIndex=0;inner.setAttribute('role','button');inner.setAttribute('aria-expanded','false');
-  inner.setAttribute('aria-label','Открыть данные карты');
-  const front=element('div',undefined,'card-preview card-face-front '+theme);
-  populateCardFront(front,c);
-  const back=element('div',undefined,'card-preview card-face-back card-realistic-back '+theme);
-  const bHead=element('div',undefined,'card-back-head');
-  bHead.append(element('small','FictiPAN-17 · НЕ НАСТОЯЩАЯ КАРТА'));
-  const grid=element('div',undefined,'card-copy-grid');
-  grid.append(copyRow('Срок',exp,exp));
-  back.append(bHead,pan.raw?copyRow('Номер карты',pan.grouped,pan.raw):element('code',pan.masked),grid);
-  const setOpen=open=>{
-    wrap.classList.toggle('is-flipped',open);inner.setAttribute('aria-expanded',String(open));
-    if(!open&&back.contains(document.activeElement))inner.focus();
-    back.inert=!open;front.inert=open;
+  const pan=cardNumber(c),exp=cardExpiry(c.expires_at),canReveal=interactive&&!!pan.raw;
+  const wrap=element('div',undefined,'card-flip-wrap'),inner=element('div',undefined,'card-flip-inner card-single-side');
+  inner.id='card-detail-face';
+  let open=false,motion=null;
+  function showFace(){
+    if(!open){
+      const front=element('div',undefined,'card-preview card-face-front card-single-face '+theme);
+      populateCardFront(front,c);
+      const toggle=canReveal?element('button',undefined,'card-face-toggle'):null;
+      if(toggle){
+        toggle.type='button';
+        toggle.setAttribute('aria-label','Показать реквизиты карты');
+        toggle.setAttribute('aria-controls',inner.id);
+        toggle.setAttribute('aria-expanded','false');
+        toggle.onclick=()=>setOpen(true);
+      }
+      inner.replaceChildren(...(toggle?[front,toggle]:[front]));
+      return;
+    }
+    const back=element('div',undefined,'card-preview card-single-face card-detail-reverse card-realistic-back '+theme);
+    back.append(element('strong','Реквизиты VelCard','card-reverse-title'),copyRow('Номер карты',pan.grouped,pan.raw));
+    const footer=element('div',undefined,'card-reverse-footer');
+    const note=element('p',undefined,'card-reverse-note');
+    note.append(element('strong','SIMULATION ONLY'),element('small','CVV не предусмотрен.'));
+    footer.append(copyRow('Срок',exp,exp),note);
+    back.append(footer);
+    inner.replaceChildren(back);
+  }
+  function setOpen(next,{animate=true,focus=true}={}){
+    if(open===next||!canReveal)return;
+    const hadFocus=inner.contains(document.activeElement);
+    motion?.cancel();
+    open=next;
+    // Keep only the visible side in the DOM. A positive scale at all times
+    // means nested transforms and old WebViews cannot mirror or cull either face.
+    showFace();
     const reveal=$('card-detail-reveal');
-    inner.setAttribute('aria-label',open?'Перевернуть карту':'Открыть данные карты');
-    if(reveal&&wrap.closest('#card-detail-card')){reveal.setAttribute('aria-expanded',String(open));if(open&&document.activeElement===reveal)inner.focus();reveal.hidden=open;}
-  };
-  back.inert=true;
-  inner.onclick=e=>{if(e.target.closest('button'))return;setOpen(!wrap.classList.contains('is-flipped'));};
-  inner.onkeydown=e=>{if(e.target!==inner)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();setOpen(!wrap.classList.contains('is-flipped'));}};
-  inner.append(front,back);wrap.append(inner);return wrap;
+    if(reveal&&wrap.closest('#card-detail-card')){
+      reveal.setAttribute('aria-expanded',String(open));
+      reveal.textContent=open?'Скрыть реквизиты':'Реквизиты карты';
+      if(focus&&hadFocus)reveal.focus({preventScroll:true});
+    }
+    const side=inner.querySelector('.card-single-face');
+    if(animate&&typeof side.animate==='function'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+      motion=side.animate([{scale:'.84 1',opacity:.8},{scale:'1 1',opacity:1}],
+        {duration:185,easing:'cubic-bezier(.2,.72,.24,1)'});
+    }
+  }
+  wrap.toggleDetails=()=>setOpen(!open);
+  wrap.hideDetails=()=>setOpen(false,{animate:false,focus:false});
+  inner.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&open){e.preventDefault();e.stopPropagation();setOpen(false);}
+  });
+  showFace();wrap.append(inner);return wrap;
+}
+function closeCardDetails(){
+  cardSeq++;
+  const stage=$('card-detail-card'),current=stage.querySelector('.card-flip-wrap');
+  current?.hideDetails();
 }
 function cardVisual(c){
   const theme=['azure','midnight','lilac'].includes(c.design)?c.design:'azure';
@@ -311,18 +346,23 @@ async function loadCardDetail(){
   const stage=$('card-detail-card');
   if(cached){
     $('card-detail-title').textContent='Карта ···· '+cardNumber(cached).last;
-    const preview=flipCard(cached);
-    preview.inert=true;
-    stage.replaceChildren(preview);
+    stage.replaceChildren(flipCard(cached,{interactive:false}));
   }else stage.replaceChildren(element('p','Загрузка…','muted'));
-  const reveal=$('card-detail-reveal');reveal.hidden=false;reveal.disabled=true;reveal.textContent='Реквизиты карты';reveal.setAttribute('aria-expanded','false');
+  const reveal=$('card-detail-reveal');reveal.hidden=false;reveal.disabled=true;reveal.onclick=null;reveal.textContent='Реквизиты карты';reveal.setAttribute('aria-expanded','false');reveal.setAttribute('aria-controls','card-detail-face');
   $('card-detail-meta').replaceChildren();$('card-detail-actions').replaceChildren();$('card-detail-history').replaceChildren();msg('card-detail-message');
   try{
     const r=await api('/cards/'+activeCardId);if(e!==epoch||s!==cardSeq)return;
     const c=r.card;
     $('card-detail-title').textContent='Карта ···· '+cardNumber(c).last;
-    $('card-detail-card').replaceChildren(flipCard(c));
-    reveal.disabled=false;reveal.onclick=()=>{const inner=$('card-detail-card').querySelector('.card-flip-inner');if(inner)inner.click();};
+    const card=flipCard(c);
+    stage.replaceChildren(card);
+    reveal.disabled=!cardNumber(c).raw;
+    reveal.onclick=card.toggleDetails;
+    reveal.onkeydown=event=>{
+      if(event.key==='Escape'&&reveal.getAttribute('aria-expanded')==='true'){
+        event.preventDefault();event.stopPropagation();card.hideDetails();
+      }
+    };
     const meta=$('card-detail-meta');
     for(const [label,value] of [['Банк-эмитент',cardIssuer(c)],['Держатель карты',holderName()],['Платёжная система',cardNetwork(c.network).label],['Валюта',c.multicurrency?'Мультивалютное зачисление':cardCurrency(c)+' · '+cardNetwork(c.network).label],['Статус',cardStatus(c)],['Действует до',new Date(c.expires_at).toLocaleDateString(window.VeloraI18n?window.VeloraI18n.locale():'ru-RU')]]){
       const row=element('div',undefined,'card-meta-row');row.append(element('span',label),element('strong',value));meta.append(row);

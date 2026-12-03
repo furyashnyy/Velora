@@ -2549,3 +2549,61 @@ body.bank #dashboard .vtransfer-footer .vpay-primary:not(:disabled):hover{backgr
   .vpay-transfer #confirm-box:not([hidden]){animation:vtransfer-review-in 190ms cubic-bezier(.22,1,.36,1) both}
   @keyframes vtransfer-review-in{from{opacity:.48;translate:6px 0}to{opacity:1;translate:0 0}}
 }
+
+/* VelCard details use one mounted 2-D face. Filters on ancestors and the
+   Telegram/WebKit compositor can no longer flatten or mirror a 3-D flip. */
+.vc-screen .card-flip-wrap:has(.card-single-side){perspective:none}
+.vc-screen .card-flip-inner.card-single-side{
+  position:relative;display:grid;grid-template:auto/minmax(0,1fr);
+  transform:none;transform-style:flat;transition:none!important;cursor:default
+}
+.vc-screen .card-single-side .card-preview.card-single-face{
+  grid-area:1/1;position:absolute;inset:0;width:100%;margin:0!important;
+  max-width:none!important;backface-visibility:visible;-webkit-backface-visibility:visible;
+  transform:none!important
+}
+.vc-screen .card-face-toggle{
+  position:absolute;z-index:3;inset:0;width:100%;height:100%;padding:0;
+  background:transparent;border:0;border-radius:17px;color:inherit
+}
+.vc-screen .card-face-toggle:focus-visible{
+  outline:2px solid color-mix(in srgb,var(--text) 88%,var(--surface));outline-offset:3px
+}
+@media (hover:hover) and (pointer:fine){
+  .vc-screen .card-single-side:has(.card-face-toggle:hover) .card-single-face{box-shadow:inset 0 0 0 1px var(--velcard-rule),0 12px 30px #0004}
+}
+.vc-screen .card-single-side .card-detail-reverse{
+  display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:clamp(7px,2.4vw,16px);
+  align-items:center;min-height:0;padding:clamp(11px,3.8vw,22px)!important;
+  overflow:hidden;color:var(--card-ink)
+}
+.vc-screen .card-detail-reverse::after{display:none}
+.vc-screen .card-detail-reverse .card-reverse-title{font-size:clamp(15px,4.4vw,23px);line-height:1.13;letter-spacing:-.03em;color:var(--card-ink)}
+.vc-screen .card-detail-reverse .card-copy-row{
+  width:100%;min-width:0;gap:4px;padding:4px 8px;min-height:44px;
+  background:color-mix(in srgb,var(--card-ink) 9%,var(--velcard-edge));
+  box-shadow:inset 0 0 0 1px var(--velcard-rule);border-radius:8px
+}
+.vc-screen .card-detail-reverse :is(.card-copy-row small,.card-reverse-note small){color:var(--velcard-print);opacity:1}
+.vc-screen .card-detail-reverse .card-copy-row small{
+  display:block;margin-block-end:3px;font-size:clamp(9px,2.8vw,11px);text-transform:none;
+  line-height:1.25;letter-spacing:0
+}
+.vc-screen .card-detail-reverse .card-copy-row code{
+  display:block;color:var(--card-ink);font-size:clamp(12px,3.7vw,17px);
+  letter-spacing:0;font-weight:720;line-height:1.18;font-variant-numeric:tabular-nums
+}
+.vc-screen .card-detail-reverse .card-copy-btn{
+  margin-inline-start:auto;min-width:44px;min-height:44px;color:var(--card-ink)
+}
+.vc-screen .card-detail-reverse .card-copy-btn:focus-visible{
+  outline:2px solid var(--card-ink);outline-offset:1px
+}
+.vc-screen .card-reverse-footer{display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1fr);align-items:end;gap:8px}
+.vc-screen .card-reverse-note{display:grid;gap:3px;justify-items:end;margin:0;text-align:end}
+.vc-screen .card-reverse-note strong{color:var(--card-ink);font-size:clamp(8px,2.8vw,12px);letter-spacing:.065em;white-space:nowrap}
+.vc-screen .card-reverse-note small{font-size:clamp(9px,2.8vw,11px);line-height:1.2}
+@media(max-width:360px){
+  .vc-screen .card-single-side .card-detail-reverse{gap:6px;padding:10px!important}
+  .vc-screen .card-detail-reverse .card-copy-row{padding:3px 6px}
+}

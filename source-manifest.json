@@ -498,8 +498,8 @@
     },
     {
       "path": "apps/web/bank.js",
-      "bytes": 81368,
-      "sha256": "08f98d4aeea5431c59ce133841ea13e1b2112b073ae0b93b70e6ed7fcc60c9b3"
+      "bytes": 81478,
+      "sha256": "7425135d93194cd128e2c0655136770800d4e86dbfd33db01e09613e02af2833"
     },
     {
       "path": "apps/web/developers.css",
@@ -533,8 +533,8 @@
     },
     {
       "path": "apps/web/i18n.js",
-      "bytes": 107617,
-      "sha256": "336ea4a4295758a214b85b1cecae3ce0a700b6f8512f6ccc71d51b95048c4896"
+      "bytes": 107848,
+      "sha256": "ba844384c28469bc8213258c03dfa58bcbd78ef0cc40f04af85aeda41fceb04b"
     },
     {
       "path": "apps/web/interaction.css",
@@ -658,8 +658,8 @@
     },
     {
       "path": "apps/web/products.js",
-      "bytes": 31379,
-      "sha256": "a55de9ab272952eada29c43f697446526e25cbf57706584dda54428c72682416"
+      "bytes": 32732,
+      "sha256": "bbfb92d9c750101f601cc9e6b611d6892f574340f201ec6910a798ff37cecfbc"
     },
     {
       "path": "apps/web/regulation.js",
@@ -673,8 +673,8 @@
     },
     {
       "path": "apps/web/style.css",
-      "bytes": 213049,
-      "sha256": "335c1d3981f8859242d7e7b6f5c8fd2edf0eadc49637379bfb771be850543ac9"
+      "bytes": 216296,
+      "sha256": "1aaad8eb2bae2a55e222ff1349adadd4dfe23a49529c0565b7ea378c442775e4"
     },
     {
       "path": "apps/web/support.js",
@@ -2325,6 +2325,11 @@
       "path": "tests/card_carousel_pointer_ui.py",
       "bytes": 10217,
       "sha256": "5819ba7015b20dc933c5fc6940f8fd71c1dd1927df972577a96e375bfa86ee1f"
+    },
+    {
+      "path": "tests/card_details_flip_ui.py",
+      "bytes": 5730,
+      "sha256": "51196575272ab6113b9795ee3a7cf9816938dece7574ca0db70a90f195c411d9"
     },
     {
       "path": "tests/card_transfers_smoke.py",

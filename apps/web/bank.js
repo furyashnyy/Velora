@@ -678,6 +678,7 @@ show=function(view,opts){
   const tileVisual=tile&&tile.querySelector('.card-preview');
   const origin=tileVisual&&(enteringCard?tileVisual:stage).getBoundingClientRect();
   if(enteringCard)cardListScroll=MINI_BANK?document.body.scrollTop:window.scrollY;
+  if(previous==='card-detail'&&view!=='card-detail'&&typeof closeCardDetails==='function')closeCardDetails();
   document.body.dataset.view=view;
   legacyShow(view);syncNav(view);
   if(token&&view!==previous){
