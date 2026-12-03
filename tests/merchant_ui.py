@@ -152,6 +152,8 @@ with sync_playwright() as pw:
         control.tap()
         selected = stage.locator('.gate-card').nth(index)
         expect(selected).to_have_attribute('data-front','')
+        assert stage.locator('.gate-card').evaluate_all(
+            'cards => cards.map(card => Number(getComputedStyle(card).zIndex))') == [1, 2, 3, 4]
         for mark in selected.locator('.gate-card-issuer, .gate-card-network').all():
             art_box = stage.bounding_box()
             mark_box = mark.bounding_box()
@@ -160,7 +162,7 @@ with sync_playwright() as pw:
             assert mark_box['x'] + mark_box['width'] <= art_box['x'] + art_box['width'] + 1
             assert mark_box['y'] + mark_box['height'] <= art_box['y'] + art_box['height'] + 1
     control.tap()
-    control.tap()  # second card raised against the remaining stack for the screenshot
+    control.tap()  # second card highlighted without changing the order of the fan
     p.screenshot(path=out/'merchant-card-brand-selected-mobile.png',full_page=True,animations='disabled')
     p.emulate_media(reduced_motion='no-preference')
     p.screenshot(path=str(out/'merchant-login-mobile.png'),full_page=True,animations='disabled')
@@ -191,6 +193,11 @@ with sync_playwright() as pw:
     desktop.get_by_role('button', name='Сменить ракурс золотых карт Velora').focus()
     desktop.keyboard.press('Enter')
     expect(art.locator('.gate-card').nth(0)).to_have_attribute('data-front','')
+    assert art.locator('.gate-card').evaluate_all('''cards => {
+        const layers = cards.map(card => Number(getComputedStyle(card).zIndex));
+        const centers = cards.map(card => { const r = card.getBoundingClientRect(); return r.left + r.width / 2; });
+        return layers.every((layer,i) => layer === i+1) && centers.every((x,i) => i === 0 || x > centers[i-1]);
+    }''')
     expect(art.locator('.gate-card-hint')).to_have_css('outline-style','solid')
     desktop.screenshot(path=out/'merchant-card-brand-selected-desktop.png',full_page=True,animations='disabled')
     desktop.close()

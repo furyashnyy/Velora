@@ -97,14 +97,16 @@ dialog::backdrop{background:#0009}
 .gate-card-array{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
 .gate-card{
   --x:0%;--y:0%;--angle:0deg;--fall:20px;--delay:0ms;
-  --move-x:0px;--move-y:0px;--move-r:0deg;--select-x:0px;--select-y:0px;--select-r:0deg;
-  position:absolute;display:block;width:min(52%,290px);aspect-ratio:1.586;
-  transform:translate(calc(var(--x) + var(--move-x) + var(--select-x)),calc(var(--y) + var(--move-y) + var(--select-y))) rotate(calc(var(--angle) + var(--move-r) + var(--select-r)));
+  --move-x:0px;--move-y:0px;--move-r:0deg;--select-y:0px;
+  position:absolute;display:block;width:min(46%,286px);aspect-ratio:1.586;
+  transform-origin:50% 104%;
+  transform:translate(calc(var(--x) + var(--move-x)),calc(var(--y) + var(--move-y) + var(--select-y))) rotate(calc(var(--angle) + var(--move-r)));
 }
-.gate-card:nth-child(1){--x:-48%;--y:-8%;--angle:-20deg;--fall:37px;--delay:0ms}
-.gate-card:nth-child(2){--x:-19%;--y:-17%;--angle:-9deg;--fall:30px;--delay:70ms}
-.gate-card:nth-child(3){--x:15%;--y:-12%;--angle:7deg;--fall:24px;--delay:133ms}
-.gate-card:nth-child(4){--x:45%;--y:5%;--angle:17deg;--fall:20px;--delay:196ms}
+/* A shared low pivot makes an arc; selection never changes the overlap order. */
+.gate-card:nth-child(1){z-index:1;--x:-31%;--y:3%;--angle:-23deg;--fall:37px;--delay:0ms}
+.gate-card:nth-child(2){z-index:2;--x:-11%;--y:-12%;--angle:-8deg;--fall:30px;--delay:70ms}
+.gate-card:nth-child(3){z-index:3;--x:11%;--y:-12%;--angle:7deg;--fall:24px;--delay:133ms}
+.gate-card:nth-child(4){z-index:4;--x:31%;--y:1%;--angle:22deg;--fall:20px;--delay:196ms}
 .gate-card-face{
   position:relative;display:block;width:100%;height:100%;
   border-radius:clamp(7px,1.4vw,15px);overflow:hidden;
@@ -115,9 +117,7 @@ dialog::backdrop{background:#0009}
 .gate-card-network{position:absolute;right:9%;bottom:10%;display:flex;align-items:center;gap:3px;color:#3e3425;white-space:nowrap;font-size:clamp(9px,1.2vw,15px);font-weight:720;letter-spacing:-.035em;line-height:1.1}
 .gate-card-network svg{width:clamp(13px,1.65vw,23px);height:auto;flex:none}
 .gate-card-face i{position:absolute;right:13%;top:44%;width:14%;aspect-ratio:1.28;border:1px solid #665c45;border-radius:clamp(2px,.5vw,5px);background:linear-gradient(90deg,transparent 28%,#756745 29% 33%,transparent 34% 64%,#756745 65% 69%,transparent 70%),linear-gradient(0deg,#c9bd9f 38%,#756745 39% 43%,#c9bd9f 44% 69%,#756745 70% 74%,#c9bd9f 75%)}
-.gate-card-control[data-selected]:active .gate-card[data-front]{--select-y:-10px}
-.gate-card[data-front]{z-index:5;--select-x:3px;--select-y:-15px;--select-r:-5deg}
-.gate-card[data-front] .gate-card-face{box-shadow:0 14px 40px #0009,inset 0 0 0 1px #fff3d4b8}
+.gate-card[data-front] .gate-card-face{box-shadow:0 12px 30px #0008,inset 0 0 0 1px #fff3d4b8}
 .gate-story>p.gate-legend{display:grid;gap:4px;max-width:none;margin:0;color:#e5d7c5;font-size:clamp(15px,2vw,20px);font-weight:620;letter-spacing:-.02em}
 .gate-story .gate-legend small{position:static;color:#b1a99c;font-size:12px;font-weight:500;letter-spacing:0}
 .gate-form{background:var(--bg);padding-inline:clamp(20px,5vw,48px)}
@@ -129,19 +129,18 @@ dialog::backdrop{background:#0009}
 .gate-form .message:empty{display:none}
 @media (prefers-reduced-motion:no-preference){
  .gate-card{transition:transform .28s cubic-bezier(.2,.73,.28,1)}
+ .gate-card[data-front]{--select-y:-4px}
+ .gate-card-control[data-selected]:active .gate-card[data-front]{--select-y:-2px}
  .gate-art[data-in-view] .gate-card-face{animation:merchant-card-in .54s cubic-bezier(.2,.73,.28,1) var(--delay) both}
  @keyframes merchant-card-in{from{translate:0 var(--fall);rotate:10deg;opacity:0}}
- .gate:has(.gate-form input:focus) .gate-card:nth-child(1){--x:-52%;--angle:-22deg}
- .gate:has(.gate-form input:focus) .gate-card:nth-child(2){--x:-21%;--angle:-11deg}
- .gate:has(.gate-form input:focus) .gate-card:nth-child(3){--x:16%;--angle:9deg}
- .gate:has(.gate-form input:focus) .gate-card:nth-child(4){--x:49%;--angle:20deg}
+ .gate:has(.gate-form input:focus) .gate-card:nth-child(1){--x:-33%;--angle:-24deg}
+ .gate:has(.gate-form input:focus) .gate-card:nth-child(4){--x:33%;--angle:23deg}
 }
 @media(max-width:620px){
  .gate{grid-template-columns:1fr;grid-template-rows:auto 1fr}
  .gate-story{display:grid;min-height:0;grid-template-rows:auto auto auto;gap:4px;padding:13px 15px 11px;border:0;border-bottom:1px solid #30291f}
  .gate-art{display:block;height:clamp(125px,39vw,166px)}
  .gate-card{width:min(40%,145px)}
- .gate-card[data-front]{--select-y:-10px}
  .gate-story>p.gate-legend{gap:0;line-height:1.32}
  .gate-legend>span{display:none}
  .gate-story .gate-legend small{display:block;font-size:11px}
