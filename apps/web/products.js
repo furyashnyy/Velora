@@ -4,8 +4,8 @@ Object.assign(errors,{card_not_found:'Карта не найдена.',card_limi
 function element(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
 function action(text,fn){const b=element('button',text,'soft');b.type='button';b.onclick=fn;return b;}
 const CARD_NETWORKS={
-  velora:{label:'Velora Pay',currencies:[['SIM:VLR','VLR · Велор']],note:'Основная сеть Velora. Расчёты в VLR.'},
-  nova:{label:'Nova Rail',currencies:[['SIM:NVA','NVA · Новара']],note:'Сеть Nova Rail. Нужен счёт в NVA.'},
+  velora:{label:'Velora Pay',currencies:[['SIM:VLR','VLR · Велора']],note:'Основная сеть Velora. Расчёты в VLR.'},
+  nova:{label:'Nova Rail',currencies:[['SIM:NVA','NVA · Назар']],note:'Сеть Nova Rail. Нужен счёт в NVA.'},
   elion:{label:'Elion Link',currencies:[['SIM:ELN','ELN · Элион']],note:'Сеть Elion Link. Нужен счёт в ELN.'}
 };
 function resetProducts(){hideCardFace();productSeq++;movementSeq++;cardSeq++;bankQuote=null;productCompanies=[];productPending={};activeCardId=null;cardsCache=[];if($('card-pager')){$('card-pager').replaceChildren();$('card-pager').hidden=true;$('card-count').textContent='';$('card-list').setAttribute('aria-busy','false');}for(const id of ['card-list','card-detail-card','card-detail-meta','card-detail-actions','card-detail-history','bank-list','license-list','bank-tariff','company-movements','move-company']){const n=$(id);if(n)n.replaceChildren();}for(const id of ['card-message','card-new-message','card-detail-message','bank-message','move-message'])msg(id);for(const id of ['card-form','bank-form','company-move-form']){const n=$(id);if(n)n.reset();}if($('company-move-form'))$('company-move-form').hidden=true;if($('bank-review'))$('bank-review').disabled=true;if($('issue-card'))$('issue-card').disabled=false;if($('move-submit'))$('move-submit').disabled=false;if($('card-preview'))$('card-preview').className='card-preview azure';if($('move-recipient-label'))$('move-recipient-label').hidden=true;}

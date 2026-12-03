@@ -13,8 +13,8 @@
     },
     {
       "path": ".git",
-      "bytes": 80,
-      "sha256": "a7a623ae5bba6fa2845d1cfdb6cb7180fc9b5b04fc069803c79144e94d0bd02b"
+      "bytes": 85,
+      "sha256": "58f3a8447a7c5180d274b2fa485d5e697ab3d6f664eaba7e6a2ac057374853f3"
     },
     {
       "path": ".gitattributes",
@@ -518,8 +518,8 @@
     },
     {
       "path": "apps/web/bank.js",
-      "bytes": 86172,
-      "sha256": "5f8a5dc637c9efe9f21057894bb07ee41e202291e33f2f702b7ab17925628bb3"
+      "bytes": 87641,
+      "sha256": "9f5620e7aedd7afa5e67512d306a504073ed8cdc78869c4b4dbe35c086b35a15"
     },
     {
       "path": "apps/web/developers.css",
@@ -553,8 +553,8 @@
     },
     {
       "path": "apps/web/i18n.js",
-      "bytes": 108060,
-      "sha256": "79daa620f5034effdf1143b424f4c215031fcc0f60ec725805e711190f7c056c"
+      "bytes": 107981,
+      "sha256": "09bc0c9b2c9858f6d3d0b4eb5e5a02700b264f40d278a5123f07ae602e46ff17"
     },
     {
       "path": "apps/web/interaction.css",
@@ -679,7 +679,7 @@
     {
       "path": "apps/web/products.js",
       "bytes": 37782,
-      "sha256": "4dc392caf1e72e328099e2f6a2123256198c5b75af677b15b877447fb3c97f0a"
+      "sha256": "6a4b445f647e8c3c45f5f6cec1a849f2e95b2f68c4b8f2559a526633653c642a"
     },
     {
       "path": "apps/web/regulation.js",
@@ -693,8 +693,8 @@
     },
     {
       "path": "apps/web/style.css",
-      "bytes": 223871,
-      "sha256": "99642d62e597ce6f59d0726c4b4c94f0b1e73623f703ad014693b289035709e9"
+      "bytes": 224210,
+      "sha256": "e5ce1a05fa8d84a83ba2f8b621822a4f6aeec34d50b3083b784f39a2ded01bd4"
     },
     {
       "path": "apps/web/support.js",
@@ -1580,6 +1580,11 @@
       "path": "experiments/sqlite-core/migrations/0048_initial_telegram_password.sql",
       "bytes": 1578,
       "sha256": "6be7e5944faaf2691bf6293c57ca771311b1f7fa79fdef4c7592fa2dc631d2c5"
+    },
+    {
+      "path": "experiments/sqlite-core/migrations/0049_builtin_currency_names.sql",
+      "bytes": 1314,
+      "sha256": "a6220cad5d052c24b1df8b68d9d3bbe9468ceeeef3b8bff96ed0825defc91d02"
     },
     {
       "path": "experiments/sqlite-core/queries/account_deletion_status.sql",
@@ -2477,6 +2482,11 @@
       "sha256": "52e73d296b9966ec6740b14bf2a3c9faf3dd57bfc78edae81cb1e7990f749e63"
     },
     {
+      "path": "tests/currency_signs_ui.py",
+      "bytes": 6600,
+      "sha256": "2ac9a0918fff03b8f846152fab0cc2863214f5b912c991e387c00c89b915b8e9"
+    },
+    {
       "path": "tests/demo_shop_retirement_smoke.py",
       "bytes": 2299,
       "sha256": "5e8b84f3845b992aa41e3e181ebd62b267f215131f8f8bf12719c06c59f0c143"
@@ -2548,8 +2558,8 @@
     },
     {
       "path": "tests/issuer_authorization_management_ui.py",
-      "bytes": 4880,
-      "sha256": "e39c0bf35f9a2700db95b921462d75ee4346b14d352c162c1e7d9936fc1716b8"
+      "bytes": 4878,
+      "sha256": "14efbcaa0eb6cf4193bca7b28321573158346e149df3517277ece890431f8c53"
     },
     {
       "path": "tests/issuer_authorization_smoke.py",
@@ -2867,6 +2877,11 @@
       "sha256": "a79839f4a938747a8ddd5e03edda6074bfb33b05456db980d12d041562b00614"
     },
     {
+      "path": "tests/sqlite_builtin_currency_names_test.py",
+      "bytes": 3861,
+      "sha256": "89ec082350f72ef1011ebc8459ef101a3481ce7aa4258865240b672ea2bc9c54"
+    },
+    {
       "path": "tests/sqlite_business_test.py",
       "bytes": 14006,
       "sha256": "c5635d1c8b2fbcfd80df339e04916f34922ec96935631e53c4231a3eb797b4d0"
@@ -2983,8 +2998,8 @@
     },
     {
       "path": "tests/ui_static.py",
-      "bytes": 58510,
-      "sha256": "8927f50fb67c35f2c5e89b677686162f0a118544017158df792c3b9054a68efe"
+      "bytes": 58494,
+      "sha256": "210e075bb61abdb09808ac3cd65dd807f11ca43bd3e077ddfe734db5a3e718e8"
     },
     {
       "path": "tests/workspace_smoke.py",

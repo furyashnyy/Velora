@@ -29,7 +29,7 @@ def run(browser, width):
         calls.push([path,method,body]);
         if(path==='/managed-banks')return {invitations:[],items:[
           {id:'fjord',name:'Фьорд Банк',role:'owner'},
-          {id:'novara',name:'Новара',role:'analyst'},
+          {id:'novara',name:'Назар',role:'analyst'},
           {id:'snow',name:'Снежный Банк',role:'owner'}
         ]};
         const [, , bank, op]=path.split('/');

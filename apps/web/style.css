@@ -874,6 +874,9 @@ body.dark .danger-zone h2,body.dark .soft.danger{color:#fca5a5}
 .vx-eyebrow{font-size:12px;font-weight:600;color:rgba(255,255,255,.78);letter-spacing:.01em}
 .vx-hero .vx-eyebrow{margin-top:24px}
 .vx-amount{display:flex;align-items:baseline;justify-content:center;gap:6px;margin:2px 0 0;font-size:clamp(38px,6vw,54px);font-weight:760;letter-spacing:-.05em;line-height:1.06;font-variant-numeric:tabular-nums}
+.currency-mark{display:inline-flex;align-items:center;justify-content:center;width:1em;height:1em;vertical-align:-.08em;flex:none;color:inherit}
+.currency-mark svg{width:100%;height:100%;overflow:visible;fill:none;stroke:currentColor;stroke-width:2.15;stroke-linecap:round;stroke-linejoin:round}
+.vx-amount .currency-mark{font-size:1.4em}
 .vx-amount i{font-style:normal;font-size:14px;font-weight:600;letter-spacing:.03em;opacity:.68;text-transform:uppercase}
 .vx-reserved{margin-top:4px!important;font-size:12px;color:rgba(255,255,255,.72)!important}
 .vx-pill{display:inline-flex;align-items:center;justify-content:center;border-radius:99px;padding:10px 26px;min-height:40px;font-weight:650;font-size:14px;background:#fff;color:#0b1020}

@@ -38,7 +38,7 @@ function show(view){if(typeof mfaView==='function')mfaView(view);if(view==='acco
   if(active&&wasHidden&&!$('dashboard').hidden&&!['cards','card-detail'].includes(view))bankAnimate(panel,[{opacity:.76,transform:'translateY(7px)'},{opacity:1,transform:'none'}],230);
   if(!active)bankAnimations.get(panel)?.cancel();
 });if(typeof loadEngagementView==='function')loadEngagementView(view);if(typeof loadInvestmentsView==='function')loadInvestmentsView(view);if(typeof loadSupportView==='function')loadSupportView(view);if(typeof loadManagementView==='function')loadManagementView(view);if(typeof loadMonetaryView==='function')loadMonetaryView(view);if(typeof loadEconomyView==='function')loadEconomyView(view);if(typeof loadFxView==='function')loadFxView(view);if(typeof loadProductView==='function')loadProductView(view);if(typeof loadNetworkView==='function')loadNetworkView(view);if(typeof loadRegulationView==='function')loadRegulationView(view);}
-function row(parent,title,sub,amount,positive=false){const div=document.createElement('div');div.className='row';const icon=document.createElement('span');icon.className='row-symbol';icon.setAttribute('aria-hidden','true');icon.textContent=title==='Стартовый грант'?'+':title==='Исходящий перевод'?'↗':title==='Входящий перевод'?'↙':title.slice(0,1).toUpperCase();const a=document.createElement('div');a.className='row-info';const b=document.createElement('span');b.textContent=title;const sm=document.createElement('small');sm.textContent=sub;a.append(b,sm);const c=document.createElement('strong');c.textContent=amount;if(positive)c.className='positive';div.append(icon,a,c);parent.append(div);}
+function row(parent,title,sub,amount,positive=false,currency=null){const div=document.createElement('div');div.className='row';const icon=document.createElement('span');icon.className='row-symbol';icon.setAttribute('aria-hidden','true');icon.textContent=title==='Стартовый грант'?'+':title==='Исходящий перевод'?'↗':title==='Входящий перевод'?'↙':title.slice(0,1).toUpperCase();const a=document.createElement('div');a.className='row-info';const b=document.createElement('span');b.textContent=title;const sm=document.createElement('small');sm.textContent=sub;a.append(b,sm);const c=document.createElement('strong');if(currency)withCurrency(c,amount,currency);else if(amount?.nodeType)c.append(amount);else c.textContent=amount;if(positive)c.className='positive';div.append(icon,a,c);parent.append(div);}
 function historyLabel(x){const n=BigInt(x.amount_minor);return ({admin_balance_credit:'Административное пополнение',admin_balance_debit:'Административное списание',currency_burn:'Сжигание виртуальной валюты',insurance_premium:'Страховая премия',insurance_payout:'Страховая выплата',share_distribution:'Выплата по долям',money_request:'Оплата запроса',grant:'Стартовый грант',daily_grant:'Ежедневный грант',rtgs:'Банковский перевод',company_fee:'Регистрация компании',company_capital:'Взнос в капитал',company_contribution:'Пополнение компании',company_payment:'Выплата компании',bank_application_fee:'Сбор за заявку банка',bank_capital_hold:'Резерв капитала',bank_collateral_hold:'Резерв залога',fx_hold:'Резерв заявки',fx_release:'Освобождение резерва',fx_trade:'Обмен валют',savings_open:'Открытие вклада',savings_close:'Возврат вклада',savings_interest:'Проценты по вкладу',loan_issue:'Выдача кредита',loan_principal:'Погашение долга',loan_interest:'Проценты по кредиту',cashback:'Кешбэк',atm_withdraw:'Снятие в виртуальный кошелёк',atm_deposit:'Возврат из виртуального кошелька',share_primary:'Первичное размещение долей',share_secondary:'Сделка с долями',shop_purchase:'Покупка в магазине',job_pay:'Оплата задания',payment_hold:'Резерв оплаты',payment_release:'Освобождение резерва',payment_refund:'Возврат покупки',bank_capital_release:'Возврат капитала',bank_collateral_release:'Возврат залога'})[x.type]||(n>0n?'Входящий перевод':'Исходящий перевод');}
 function homeTransactionIcon(row,item,amount){
  const badge=row?.querySelector('.row-symbol');if(!badge)return;
@@ -68,7 +68,7 @@ function renderHistory(id,items,clearFilters){
  for(const x of items){const n=BigInt(x.amount_minor);
   const day=new Intl.DateTimeFormat(window.VeloraI18n?.locale()||'ru-RU',{dateStyle:'long'}).format(new Date(x.created_at));
   if(id==='history'&&day!==group){group=day;const heading=document.createElement('h3');heading.className='history-day';heading.textContent=day;el.append(heading);}
-  row(el,historyLabel(x),dateLabel(x.created_at),(n>0n?'+':'')+money(x.amount_minor)+' '+(x.currency||'SIM:VLR').replace('SIM:',''),n>0n);
+  row(el,historyLabel(x),dateLabel(x.created_at),(n>0n?'+':'')+money(x.amount_minor),n>0n,x.currency||'SIM:VLR');
   if(id==='recent'||id==='history')homeTransactionIcon(el.lastElementChild,x,n);
  }
 }
@@ -151,6 +151,26 @@ new MutationObserver(filterInbox).observe($('inbox-items'),{childList:true});
 const homeRail=$('home-balance-rail'),homeDots=$('home-balance-dots');
 let homeWallets=[],homeSelected=null,homeSignature='';
 function homeCurrency(a){return (a.currency||'SIM:VLR').replace(/^SIM:/,'');}
+const currencySigns=Object.freeze({
+  VLR:{path:'M4 4l8 16 8-16M7 10h10',name:'Велора'},
+  NVA:{path:'M6 20V4l12 16V4M6 16l12-8',name:'Назар'},
+  ELN:{path:'M18 4H7v16h11M5 10h11M5 14h9',name:'Элион'}
+});
+// Codes are still the textual and accessible value. Only the drawn mark replaces them.
+function currencyMark(raw){
+  const code=String(raw||'').replace(/^SIM:/,'');
+  if(!Object.hasOwn(currencySigns,code))return document.createTextNode(code);
+  const spec=currencySigns[code];
+  const label=document.createElement('span');label.className='currency-mark';label.title=spec.name+' · '+code;label.dataset.currencyCode=code;
+  label.setAttribute('role','img');label.setAttribute('aria-label',label.title);
+  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
+  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('focusable','false');svg.setAttribute('aria-hidden','true');
+  path.setAttribute('d',spec.path);svg.append(path);
+  const text=document.createElement('span');text.className='sr-only';text.textContent=code;
+  label.append(svg,text);return label;
+}
+function withCurrency(target,amount,code){target.replaceChildren(document.createTextNode(amount+' '),currencyMark(code));}
+
 // Aggregate only like currencies; the actual payment source remains account.
 function groupHomeAccounts(accounts,primary){
   const groups=new Map();
@@ -201,8 +221,8 @@ function renderHomeWallets(accounts,primary){
   for(const [index,g] of next.entries()){
     const slide=homeRail.children[index],value=slide.querySelector('.vx-amount span'),reserve=slide.querySelector('.vx-reserved');
     slide.dataset.currency=g.currency;slide.querySelector('.vx-eyebrow').textContent=g.accounts.length>1?'Все счета в валюте':'Личный счёт';
-    writeBalance(value,g.balance);slide.querySelector('.vx-amount i').textContent=homeCurrency(g);reserve.hidden=g.reserved===0n;reserve.textContent=g.reserved===0n?'':'В резерве '+money(g.reserved)+' '+homeCurrency(g);
-    for(const a of g.accounts)row(details,homeCurrency(g)+' · '+a.bank,a.id,money(a.balance_minor)+' '+homeCurrency(g));
+    writeBalance(value,g.balance);slide.querySelector('.vx-amount i').replaceChildren(currencyMark(g.currency));reserve.hidden=g.reserved===0n;if(g.reserved===0n)reserve.textContent='';else withCurrency(reserve,'В резерве '+money(g.reserved),g.currency);
+    for(const a of g.accounts)row(details,homeCurrency(g)+' · '+a.bank,a.id,money(a.balance_minor),false,g.currency);
   }
   homeDots.hidden=next.length<2;
   if(rebuilt){const index=Math.max(0,next.findIndex(g=>g.currency===previous));homeSelected=next[index].currency;homeRail.scrollLeft=homeRail.children[index].offsetLeft-first.offsetLeft;[...homeDots.children].forEach((btn,i)=>{btn.classList.toggle('on',i===index);btn.setAttribute('aria-pressed',String(i===index));});}
@@ -225,7 +245,7 @@ async function refresh(opts={}){
   const task=(request,render,primary=false)=>Promise.resolve(request).then(value=>{if(active())render(value)}).catch(e=>failed(e,primary));
   const balance=task(opts.me||api('/me'),m=>{syncTransferAccounts(m.accounts);if(typeof syncPlanningAccounts==='function')syncPlanningAccounts(m.accounts);if(typeof syncReportAccounts==='function')syncReportAccounts(m.accounts);account=m.accounts.find(a=>a.bank==='velora'&&(!a.currency||a.currency==='SIM:VLR'))||m.accounts[0];renderHomeWallets(m.accounts,account);setCurrentAccountUsername(m.username);$('who').textContent=m.username;if($('home-who'))$('home-who').textContent=m.username;syncHomeAvatar(m.username);$('account-id').textContent=account?.id||'—';},true);
   const recent=task(api('/history'),h=>{historyItems=h.items;filterHistory();renderFullHistory();},true).finally(()=>{if(active()){if(sk)sk.hidden=true;$('recent').setAttribute('aria-busy','false')}});
-  const catalog=task(api('/catalog'),c=>{syncTransferBankNames(c.institutions);$('currencies').replaceChildren();c.currencies.forEach(x=>row($('currencies'),x.name,'Виртуальная валюта',x.code));$('institutions').replaceChildren();c.institutions.forEach(x=>row($('institutions'),x.name,({central_bank:'Центральный банк',commercial_bank:'Коммерческий банк',treasury:'Казначейство'})[x.kind],x.currency));});
+  const catalog=task(api('/catalog'),c=>{syncTransferBankNames(c.institutions);$('currencies').replaceChildren();c.currencies.forEach(x=>row($('currencies'),x.name,'Виртуальная валюта',currencyMark(x.code)));$('institutions').replaceChildren();c.institutions.forEach(x=>row($('institutions'),x.name,({central_bank:'Центральный банк',commercial_bank:'Коммерческий банк',treasury:'Казначейство'})[x.kind],currencyMark(x.currency)));});
   const companies=task(Promise.all([api('/companies'),api('/companies/quote')]),([co,q])=>{renderCompanies(co.items,q);if(typeof syncCompanies==='function')syncCompanies(co.items);});
   await Promise.all([balance,recent,catalog,companies]);
   if(active()){if(er)er.hidden=!homeFailed;if(typeof refreshInboxBadge==='function')refreshInboxBadge();}
@@ -515,8 +535,8 @@ function syncTransferBankNames(institutions){
 function transferSourceBalance(){
  const a=transferAccounts.find(a=>a.id===$('transfer-source').value);
  const currency=a?homeCurrency(a):'VLR';
- $('transfer-currency').textContent=currency;
- $('payment-balance').textContent=a?money(a.balance_minor)+' '+currency:'—';
+ $('transfer-currency').replaceChildren(currencyMark(currency));
+ if(a)withCurrency($('payment-balance'),money(a.balance_minor),currency);else $('payment-balance').textContent='—';
 }
 function syncTransferAccounts(items){
  transferAccounts=items;
@@ -588,9 +608,9 @@ $('transfer-form').onsubmit=async e=>{
     $('payment-confirm-bank').disabled=false;
     confirmTransferOption();
   }
-  $('payment-confirm-amount').textContent=money(pending.amount)+' '+pending.currency;
+  withCurrency($('payment-confirm-amount'),money(pending.amount),pending.currency);
   $('payment-confirm-recipient').textContent=burn?'Сжигание виртуальной валюты':'•••• '+pending.last;
-  $('payment-confirm-fee').textContent=money(r.fee_minor)+' '+pending.currency;
+  withCurrency($('payment-confirm-fee'),money(r.fee_minor),pending.currency);
   const source=transferAccounts.find(a=>a.id===from_id);
   $('payment-confirm-source').textContent=source?transferBankName(source)+' · '+homeCurrency(source):pending.currency;
   $('recipient').value='';$('transfer-form').hidden=true;$('confirm-box').hidden=false;msg('transfer-message');$('payment-confirm-heading').focus();
