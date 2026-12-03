@@ -11,7 +11,7 @@
 
 ## Спецификация API
 
-[Спецификация API (.json)](https://developers.arnos.dev/developers/openapi.json) описывает маршруты, параметры запросов и форматы ответов. Импортируйте её по ссылке в Postman или откройте в Swagger Editor. Для своего развёртывания используйте путь `/developers/openapi.json` на хосте Developers. Если отдельного хоста нет, используйте хост веб-банка.
+[Спецификация API (.json)](https://developers.arnos.dev/developers/api-specification.json) описывает маршруты, параметры запросов и форматы ответов. Импортируйте её по ссылке в Postman или откройте в Swagger Editor. Для своего развёртывания используйте путь `/developers/api-specification.json` на хосте Developers. Если отдельного хоста нет, используйте хост веб-банка. Старый адрес `/developers/openapi.json` остаётся рабочим для настроенных импортов.
 
 ## Проверки
 

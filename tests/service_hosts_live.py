@@ -68,8 +68,10 @@ def main():
         assert r(TERMINAL,'GET','/assets/terminal.js')[0]==200
         assert r(TERMINAL,'GET','/api/v1/device/info')[0]==401
         assert r('unknown.example.test','GET','/pay')[0]==421
-        status,_,doc=r(DEV,'GET','/developers/openapi.json')
+        status,_,doc=r(DEV,'GET','/developers/api-specification.json')
         assert status==200
+        old_status,_,old_doc=r(DEV,'GET','/developers/openapi.json')
+        assert old_status==200 and json.loads(old_doc)==json.loads(doc)
         spec=json.loads(doc)
         assert spec['servers'][0]['url']=='https://'+BANK+'/api/v1'
         assert spec['paths']['/device/info']['servers'][0]['url']=='https://'+TERMINAL+'/api/v1'

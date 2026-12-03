@@ -83,8 +83,8 @@
     },
     {
       "path": "TODO.md",
-      "bytes": 209209,
-      "sha256": "5eb634290f34b55bfd66dc47b195c9f2ee2ab320cc64b2e4552bbd0f29cc6874"
+      "bytes": 209219,
+      "sha256": "11dc6376c42c1aa8a7a0688f4406e7fce46846542d95f707ffda2fe94b1c6d9a"
     },
     {
       "path": "apps/backend/Cargo.toml",
@@ -138,8 +138,8 @@
     },
     {
       "path": "apps/backend/src/main.rs",
-      "bytes": 28773,
-      "sha256": "15c60c1987e7e52d40dbc1c5cd30a5deb6b0d1538bbf7826b65573eb7e4c40a7"
+      "bytes": 28840,
+      "sha256": "4733b42743d35d54f1763e9987085bc8344c49778b6d0433214ad31416366006"
     },
     {
       "path": "apps/backend/src/maintenance.rs",
@@ -363,8 +363,8 @@
     },
     {
       "path": "apps/sqlite-server/src/main.rs",
-      "bytes": 38662,
-      "sha256": "de4377a362134917c86fa3f71f77494629810e833c5af18e2855e38ff3522630"
+      "bytes": 38729,
+      "sha256": "894812e79baeb3461733979646cb41ea80b5fe0698303fa5115043dd2aa113e0"
     },
     {
       "path": "apps/sqlite-server/src/maintenance.rs",
@@ -482,6 +482,11 @@
       "sha256": "dcf797ae70714cc2b8dd4e2012099fe337128ed7a0b152af2168a12089be8572"
     },
     {
+      "path": "apps/web/api-specification.json",
+      "bytes": 100907,
+      "sha256": "8e5d8e8b604a73ef21a2752bcfea179cab5a3466d37ada4131fd38ec3e428792"
+    },
+    {
       "path": "apps/web/atm.js",
       "bytes": 6026,
       "sha256": "1d1ddeea3691154c46007449a494aeddf9c0ff2bd95c588713df986e3d1c48ca"
@@ -513,8 +518,8 @@
     },
     {
       "path": "apps/web/developers.html",
-      "bytes": 10308,
-      "sha256": "157237cbfeb82ad1f600938ff25d3bdc671ee5f09f797af6440d3937a8269a81"
+      "bytes": 10318,
+      "sha256": "f75d046d42cc1d3e1ca74fd4abbf85a9896fd9ccb4f536d392528e981436635c"
     },
     {
       "path": "apps/web/economy.js",
@@ -610,11 +615,6 @@
       "path": "apps/web/network.js",
       "bytes": 13468,
       "sha256": "ae9160dba08aff1df7613f5635e7fa86a29d7d4127202cb21a202cccc9b90df4"
-    },
-    {
-      "path": "apps/web/openapi.json",
-      "bytes": 100907,
-      "sha256": "8e5d8e8b604a73ef21a2752bcfea179cab5a3466d37ada4131fd38ec3e428792"
     },
     {
       "path": "apps/web/pay-checkout.css",
@@ -738,8 +738,8 @@
     },
     {
       "path": "docs/API_REFERENCE.md",
-      "bytes": 18918,
-      "sha256": "be813f7f87b80da07ffcc35e3138e2c9bbefce942f72a7bf5df1aa00c4bd322d"
+      "bytes": 18948,
+      "sha256": "461ac66d1cc424d4012ab54014eaa6715a623d10428f3f82f1a330e0b1036e83"
     },
     {
       "path": "docs/ATM_SECURITY_V014.md",
@@ -818,8 +818,8 @@
     },
     {
       "path": "docs/PAY-CHECKOUT.md",
-      "bytes": 4626,
-      "sha256": "0832be2182bafd3af4dc6f93a3b21f73abecff4fce85c65bc902d9f9a15e01f0"
+      "bytes": 4777,
+      "sha256": "69051afba8c2558392445de87df09ebbe8a85917d403e4d74a52f874cd8614a9"
     },
     {
       "path": "docs/PAYMENT_NETWORK.md",
@@ -893,8 +893,8 @@
     },
     {
       "path": "docs/SERVICE-HOSTS.md",
-      "bytes": 2722,
-      "sha256": "a36cea1b68cc041e208d6b0f0438140b6eb8080a5c11b53fdc048e82f55f3321"
+      "bytes": 2732,
+      "sha256": "8535c200a200daa6864d96b0bab344823dddaeed67b36d4b765f5fc36482e40e"
     },
     {
       "path": "docs/SESSION_HOME_HARDENING.md",
@@ -2093,8 +2093,8 @@
     },
     {
       "path": "scripts/check.sh",
-      "bytes": 1175,
-      "sha256": "2e25ee5bd1c4594a8d15388aef0014e01c1dab819e344d0ca5dc8e899a1ee1e8"
+      "bytes": 1185,
+      "sha256": "90408dedc947b67798eefb805b0dfc5707c4219b43c98e1319ed271b506ba657"
     },
     {
       "path": "scripts/ci-check.py",
@@ -2163,8 +2163,8 @@
     },
     {
       "path": "scripts/static-check.py",
-      "bytes": 4577,
-      "sha256": "78d2be4da9059e55cc60ae887dd1bb92319d434b36693aca4f1edd855d99dcd9"
+      "bytes": 4587,
+      "sha256": "f95f4d0b100e2d64a85211d39bee37fa01819899ec30c6e1f2155c928603b62a"
     },
     {
       "path": "scripts/telegram-check.py",
@@ -2298,8 +2298,8 @@
     },
     {
       "path": "tests/developers_ui.py",
-      "bytes": 5494,
-      "sha256": "e1b42433599018b256fcf7c7f9d6f1a189588d2b83b3beaea6e028edb554b88b"
+      "bytes": 5696,
+      "sha256": "b8c8bb8c1e0edc323355f9c1579cb823b074e1dd9e3a6a011a58f255284ffc42"
     },
     {
       "path": "tests/devices_smoke.py",
@@ -2588,8 +2588,8 @@
     },
     {
       "path": "tests/service_hosts_live.py",
-      "bytes": 3696,
-      "sha256": "7cbcac0ef84958901d1ba681835d729cc3efe106dd3291ec693967f1ad68e3dc"
+      "bytes": 3847,
+      "sha256": "be10124dc47f3a7f825505de5e2227c70e4f792f7fff76586f94c90e166a85bd"
     },
     {
       "path": "tests/service_hosts_test.py",
@@ -2718,8 +2718,8 @@
     },
     {
       "path": "tests/ui_static.py",
-      "bytes": 62125,
-      "sha256": "65322406fa02c1641b188a6a988afa9441034c298bd7c63f1fefe24081dc27a9"
+      "bytes": 62159,
+      "sha256": "ba2d75ceaecf5c077e27ec85dd76adc78c399a6983682ccec8c80c271abbc4ac"
     },
     {
       "path": "tests/workspace_smoke.py",

@@ -89,11 +89,13 @@ def run():
                                 page.screenshot(path=str(output / (label + ".png")))
 
                         spec_link = page.get_by_role("link", name="Спецификация API (.json)")
-                        assert spec_link.get_attribute("href") == f"https://{host}/developers/openapi.json"
+                        assert spec_link.get_attribute("href") == f"https://{host}/developers/api-specification.json"
                         # TLS is terminated by Coolify in deployment. Exercise the
                         # same host and path directly over HTTP to the local app.
-                        spec_response = page.goto(origin + "/developers/openapi.json")
+                        spec_response = page.goto(origin + "/developers/api-specification.json")
                         assert spec_response and spec_response.ok and spec_response.json()["openapi"].startswith("3.")
+                        original = page.goto(origin + "/developers/openapi.json")
+                        assert original and original.ok and original.json() == spec_response.json()
                         page.close()
                     runner.close()
             finally:

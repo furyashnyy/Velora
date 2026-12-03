@@ -212,7 +212,7 @@ with sync_playwright() as p:
     for width in [320,360,390,768,1366]:
         page.set_viewport_size({'width':width,'height':844});assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'),width
     page.set_viewport_size({'width':390,'height':844});page.set_content(source('landing.html'));assert page.evaluate('document.documentElement.scrollWidth <= innerWidth');page.screenshot(path=str(out/'landing-mobile.png'),full_page=True)
-    page.set_content(source('developers.html'));assert page.get_by_role('heading',name='Создавайте в виртуальной экономике.').is_visible();assert page.get_by_role('link',name='OpenAPI JSON').get_attribute('href')=='/developers/openapi.json'
+    page.set_content(source('developers.html'));assert page.get_by_role('heading',name='Создавайте в виртуальной экономике.').is_visible();assert page.get_by_role('link',name='Спецификация API (.json)').get_attribute('href')=='/developers/api-specification.json'
     for width in [320,390,1366]:
         page.set_viewport_size({'width':width,'height':844});assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'),('developers',width)
     page.set_viewport_size({'width':390,'height':844});page.screenshot(path=str(out/'developers-mobile.png'),full_page=True)

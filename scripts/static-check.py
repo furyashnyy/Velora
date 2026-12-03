@@ -27,7 +27,7 @@ services=compose['services'];assert 'MIGRATION_DATABASE_URL' not in services['ap
 assert services['app']['depends_on']['migrate']['condition']=='service_completed_successfully'
 assert services['migrate']['networks']==['database']
 print('PASS: YAML syntax and static Compose credential/network separation',flush=True)
-api=json.loads((root/'apps/web/openapi.json').read_text());main=(root/'apps/sqlite-server/src/main.rs').read_text();assert api['info']['version']=='0.22.0'
+api=json.loads((root/'apps/web/api-specification.json').read_text());main=(root/'apps/sqlite-server/src/main.rs').read_text();assert api['info']['version']=='0.22.0'
 for route in ['/reports/history','/reports/summary','/reports/export','/planning','/planning/notes','/planning/categories','/planning/export','/planning/{action}','/planning/recipient/{id}','/workspace','/workspace/{action}','/receipts/{journal}/{account}','/requests/{id}','/mini/exchange','/mini/view/{view}','/mini/logout','/telegram/mini']:
     assert route in api['paths'] and '"/api/v1'+route+'"' in main,route
 print('PASS: report route declarations and OpenAPI version',flush=True)

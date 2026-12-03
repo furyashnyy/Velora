@@ -325,7 +325,7 @@
 | TZ-27 | Telegram Mini App и единая идентификация | 10 | P1 | проверенное API / базовые этапы | частично: Mini App read-only, HMAC/TTL/replay/consent/scoped sessions, 4 views; live NOT RUN | mini.rs; migrations/0025; tests/mini_ui.py |
 | TZ-28 | Единственная глобальная административная панель — Telegram Owner Console | 10 | P1 | проверенное API / базовые этапы | частично: Telegram Owner Console read-only status/schema/jobs; management открыт | owner.rs |
 | TZ-29 | Поддержка клиентов, споры и уведомления | 10 | P1 | проверенное API / базовые этапы | частично: приватные тикеты, назначение и переписка | migrations/0014_support.sql; tests/support_smoke.py |
-| TZ-30 | API и портал разработчиков | 12 | P1 | проверенное API / базовые этапы | частично: OpenAPI, портал, scoped keys, POS Rust SDK; sandbox/webhooks открыты | apps/web/openapi.json; sdk/terminal |
+| TZ-30 | API и портал разработчиков | 12 | P1 | проверенное API / базовые этапы | частично: OpenAPI, портал, scoped keys, POS Rust SDK; sandbox/webhooks открыты | apps/web/api-specification.json; sdk/terminal |
 | TZ-31 | UI/UX, бренд и дизайн-система (строго без AI-slop) | 7 | P1 | проверенное API / базовые этапы | частично: утверждённый финтех-референс, две темы, responsive, Mini App; fixtures | apps/web/style.css; mini.css |
 | TZ-32 | Анимации и производительность | 13 | P2 | проверенное API / базовые этапы | частично: ограниченные выдачи и reduced motion; profiling открыт | apps/web; tests/ |
 | TZ-33 | Безопасность и приватность | 13 | P0 | проверенное API / базовые этапы | частично: Argon2, scoped tokens, CSP/Host, DB privileges, mini consent/replay; TOTP и аудит открыты | SECURITY.md; mini.rs |

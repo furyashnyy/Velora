@@ -108,7 +108,7 @@ JSON, same-origin, Authorization: Bearer TOKEN. Суммы в minor units стр
 | POST | `/telegram/confirm` | `{telegram_id: "123..."}` после подтверждения в боте |
 | POST | `/telegram/unlink` | Без body, удаление связи/запроса |
 
-Публичные `/developers` и `/developers/openapi.json` — HTML и частичная OpenAPI 3.1.0, не полный контракт. Нет API-ключей разработчиков.
+Публичные `/developers` и `/developers/api-specification.json` — HTML и частичная OpenAPI 3.1.0, не полный контракт. Нет API-ключей разработчиков.
 
 ## v0.14
 
@@ -116,7 +116,7 @@ JSON, same-origin, Authorization: Bearer TOKEN. Суммы в minor units стр
 
 ## v0.15 — extensions
 
-`GET /api/v1/extensions` returns own eligible receipts, policies, company distribution options and incoming/outgoing money requests. Regulator-specific data is included only for members. `POST /api/v1/extensions/{action}` uses ordinary Bearer session, UUID Idempotency-Key, and exact JSON schema; see [EXTENSIONS_V015.md](EXTENSIONS_V015.md) and [OpenAPI](../apps/web/openapi.json) for all ten operations. No developer/device keys accepted. Amounts are strings in minor units. No real funds.
+`GET /api/v1/extensions` returns own eligible receipts, policies, company distribution options and incoming/outgoing money requests. Regulator-specific data is included only for members. `POST /api/v1/extensions/{action}` uses ordinary Bearer session, UUID Idempotency-Key, and exact JSON schema; see [EXTENSIONS_V015.md](EXTENSIONS_V015.md) and [OpenAPI](../apps/web/api-specification.json) for all ten operations. No developer/device keys accepted. Amounts are strings in minor units. No real funds.
 
 
 ## v0.16 — personal reports
@@ -125,7 +125,7 @@ GET `/api/v1/reports/history`, `/api/v1/reports/summary`, `/api/v1/reports/expor
 
 ## v0.17 — personal planning
 
-Bearer-only: `GET /planning`, `POST /planning/{action}`, `POST /planning/notes`, `GET /planning/categories`, `GET /planning/recipient/{id}`, `GET /planning/export`. Все пути относительны `/api/v1`. Поля, операции, ошибки и ограничения: [RELEASE_V017](RELEASE_V017.md) и `apps/web/openapi.json`. Денежных mutation в этом модуле нет.
+Bearer-only: `GET /planning`, `POST /planning/{action}`, `POST /planning/notes`, `GET /planning/categories`, `GET /planning/recipient/{id}`, `GET /planning/export`. Все пути относительны `/api/v1`. Поля, операции, ошибки и ограничения: [RELEASE_V017](RELEASE_V017.md) и `apps/web/api-specification.json`. Денежных mutation в этом модуле нет.
 
 
 ## v0.18 — personal workspace / receipts / request detail
