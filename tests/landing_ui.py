@@ -108,7 +108,19 @@ def run():
                     assert with_motion.goto(base).ok
                     assert with_motion.locator(".card-front").evaluate("el => getComputedStyle(el).animationName") == "mobile-front"
                     with_motion.get_by_role("link", name="Открыть Velora").hover()
+                    assert with_motion.locator(".card-front").evaluate("el => getComputedStyle(el, '::after').animationName") == "none"
                     with_motion.close()
+                    desktop = runner.new_page(viewport={"width": 1440, "height": 960}, reduced_motion="no-preference",
+                                              java_script_enabled=False)
+                    assert desktop.goto(base).ok
+                    assert desktop.locator(".card-front").evaluate("el => getComputedStyle(el).animationName") == "settle-front"
+                    assert desktop.locator(".card-front").evaluate("el => getComputedStyle(el, '::after').animationName") == "foil-pass"
+                    assert desktop.locator(".mock-account").evaluate("el => getComputedStyle(el).animationTimeline.startsWith('view(')")
+                    desktop.emulate_media(reduced_motion="reduce")
+                    assert desktop.locator(".card-front").evaluate("el => getComputedStyle(el).animationName") == "none"
+                    assert desktop.locator(".card-front").evaluate("el => getComputedStyle(el, '::after').animationName") == "none"
+                    assert desktop.locator(".mock-account").evaluate("el => getComputedStyle(el).animationName") == "none"
+                    desktop.close()
                     runner.close()
             finally:
                 server.terminate()

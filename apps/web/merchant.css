@@ -78,3 +78,27 @@ dialog::backdrop{background:#0009}
  .section-title{margin:19px 0 14px}
  .section-title .primary,.panel-heading .secondary{min-height:42px}
 }
+
+/* Motion only: do not change the merchant colours, component sizes or layout. */
+@media (prefers-reduced-motion: no-preference) {
+  .gate-card { animation: merchant-card-arrive .66s cubic-bezier(.19,.8,.25,1) both; }
+  .gate-form form { animation: merchant-view-arrive .42s .055s cubic-bezier(.19,.8,.25,1) both; }
+  .view:not([hidden]) > .section-title,
+  .view:not([hidden]) > .stats,
+  .view:not([hidden]) > .panel { animation: merchant-view-arrive .24s cubic-bezier(.19,.8,.25,1) both; }
+  .view:not([hidden]) > .stats, .view:not([hidden]) > .panel { animation-delay: .035s; }
+  dialog[open] { animation: merchant-dialog-arrive .22s cubic-bezier(.19,.8,.25,1) both; }
+  dialog[open]::backdrop { animation: merchant-backdrop .19s ease-out both; }
+  .sidebar nav button, .primary, .secondary, .record, input, select {
+    transition: background-color .16s ease, color .16s ease, border-color .16s ease, transform .14s ease;
+  }
+  .primary:active:not(:disabled), .secondary:active:not(:disabled) { transform: scale(.98); }
+  @keyframes merchant-card-arrive { from { transform: translateY(19px) rotate(-8deg) scale(.97); opacity: .72; } }
+  @keyframes merchant-view-arrive { from { translate: 0 8px; opacity: .78; } }
+  @keyframes merchant-dialog-arrive { from { translate: 0 8px; scale: .985; opacity: .75; } }
+  @keyframes merchant-backdrop { from { opacity: 0; } }
+}
+@media (max-width: 680px) and (prefers-reduced-motion: no-preference) {
+  .gate-card { animation-duration: .44s; }
+  .gate-form form { animation-delay: 0s; }
+}

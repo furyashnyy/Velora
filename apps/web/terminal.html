@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#101113">
+  <meta name="theme-color" content="#111019">
   <title>Терминал · Velora Pay</title>
   <link rel="stylesheet" href="/assets/terminal.css">
   <script defer src="/assets/terminal.js"></script>
@@ -11,15 +11,16 @@
 <body class="pos">
   <header class="pos-header">
     <div class="pos-frame pos-header-inner">
-      <div class="pos-brand"><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M3.5 5h5.2L12 16.4 15.3 5h5.2l-5.8 14h-5.4L3.5 5Z"/></svg>Velora Pay</div>
+      <div class="pos-brand" aria-label="Velora Pay"><span class="pos-wordmark" aria-hidden="true">velora<span>.</span></span><span class="pos-product" aria-hidden="true">Pay</span></div>
       <span class="pos-sandbox">Симуляция</span>
     </div>
   </header>
   <main class="pos-frame pos-layout">
     <header class="pos-head">
-      <p class="pos-kicker">Для продавцов</p>
+      <div><p class="pos-kicker">Velora Pay / Для продавцов</p>
       <h1>Терминал</h1>
-      <p class="muted">Выставляйте счета и принимайте платежи в Velora.</p>
+      <p class="pos-intro">Выставляйте счета и принимайте платежи в Velora.</p></div>
+      <svg class="pos-signal" viewBox="0 0 84 54" fill="none" aria-hidden="true"><rect x="1" y="1" width="82" height="52" rx="8"/><path d="M11 17h17m-17 7h12m-12 16h21M56 19a13 13 0 0 1 0 16m6-20a20 20 0 0 1 0 24m6-29a29 29 0 0 1 0 34"/><circle cx="49" cy="27" r="1.5" fill="currentColor" stroke="none"/></svg>
     </header>
     <div class="pos-tabs" role="group" aria-label="Режим работы">
       <button id="device-tab" type="button" aria-controls="device-panel" aria-pressed="true">Касса</button>
@@ -39,7 +40,7 @@
           </form>
         </div>
         <aside class="panel pos-guide">
-          <h2>Как принять оплату</h2>
+          <p class="pos-kicker">Справка</p><h2>Как принять оплату</h2>
           <ol>
             <li>Создайте счёт с суммой и назначением.</li>
             <li>Отправьте покупателю ссылку на оплату.</li>
@@ -109,7 +110,7 @@
           </form>
         </div>
         <aside class="panel pos-guide">
-          <h2>Первое подключение</h2>
+          <p class="pos-kicker">Справка</p><h2>Первое подключение</h2>
           <ol>
             <li>Зарегистрируйте магазин и терминал в кабинете продавца.</li>
             <li>Выберите терминал и выпустите ключ.</li>
@@ -137,7 +138,7 @@
           </div>
         </div>
         <aside class="panel pos-guide">
-          <h2>Права устройства</h2>
+          <p class="pos-kicker">Справка</p><h2>Права устройства</h2>
           <p class="muted">Касса создаёт счета, видит собственные платежи, списывает резерв и отменяет платежи. Ключ действует 30 дней и не открывает доступ к личным счетам, картам или возвратам.</p>
         </aside>
       </div>

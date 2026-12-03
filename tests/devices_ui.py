@@ -40,6 +40,12 @@ with sync_playwright() as p:
     browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox']);page=browser.new_page(viewport={'width':390,'height':844});errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.set_default_timeout(5000)
     page.set_content(source(web/'terminal.html'));page.add_style_tag(content=(web/'terminal.css').read_text());page.add_script_tag(content=fixture);page.add_script_tag(content=(web/'terminal.js').read_text());
     assert page.get_by_role('heading',name='Терминал',exact=True).is_visible() and page.locator('#velora-preloader').count()==0
+    assert page.locator('.pos-wordmark').inner_text()=='velora.'
+    assert page.locator('.pos-signal').get_attribute('aria-hidden')=='true'
+    assert page.locator('.pos-head').evaluate('(el) => getComputedStyle(el).animationName') == 'pos-enter'
+    page.emulate_media(reduced_motion='reduce')
+    assert page.locator('.pos-head').evaluate('(el) => getComputedStyle(el).animationName') == 'none'
+    assert page.locator('h1').is_visible()
     assert page.locator('#device-tab').get_attribute('aria-pressed')=='true' and page.locator('#owner-panel').is_hidden()
     test_widths(page);page.screenshot(path=str(out/'terminal-connect-mobile.png'),full_page=True)
     page.set_viewport_size({'width':1440,'height':1000});page.screenshot(path=str(out/'terminal-connect-desktop.png'),full_page=True);page.set_viewport_size({'width':390,'height':844})

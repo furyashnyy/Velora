@@ -115,12 +115,6 @@ h2 { margin-top: 13px; font-size: clamp(41px,5.3vw,68px); }
 .footer { border-top: 1px solid var(--rule); padding-block: 33px; }
 .footer-inner { display: flex; align-items: start; justify-content: space-between; flex-wrap: wrap; gap: 22px; }
 .footer p { color: var(--dim); margin-top: 10px; font-size: 13px; }
-@media (min-width: 820px) and (prefers-reduced-motion: no-preference) {
-  .card-front { animation: settle-front .75s cubic-bezier(.16,.76,.25,1) both; }
-  .card-back { animation: settle-back .75s cubic-bezier(.16,.76,.25,1) both; }
-  @keyframes settle-front { from { transform: translate(-41%,-31%) rotate(-9deg) skewX(-5deg); } }
-  @keyframes settle-back { from { transform: translate(-58%,-57%) rotate(13deg) skewX(-2deg); } }
-}
 @media (max-width: 819px) {
   .wrap { width: min(100% - 46px,650px); }
   .top { min-height: 69px; }
@@ -157,30 +151,62 @@ h2 { margin-top: 13px; font-size: clamp(41px,5.3vw,68px); }
 .world p.registry-note { font-size: 13px; }
 .registry .text-link { margin-top: 16px; }
 
+/* The foil is a single translucent layer, not a filter or animated background. */
+.card-front::after {
+  content: ""; position: absolute; z-index: 2; pointer-events: none;
+  inset: -24% auto -24% 0; width: 52%;
+  background: linear-gradient(90deg, transparent, #fff5 49%, #ffffff10 65%, transparent);
+  transform: translateX(-140%) skewX(-23deg);
+}
+.faq summary::after { content: ""; width: 10px; height: 10px; top: 20px; right: 3px; border-right: 1.5px solid #c8bffb; border-bottom: 1.5px solid #c8bffb; transform: rotate(45deg); }
+.faq details[open] summary::after { transform: translateY(4px) rotate(225deg); content: ""; }
+
 @media (prefers-reduced-motion: no-preference) {
   html { scroll-behavior: smooth; }
-  .hero-copy { animation: hero-arrive .55s cubic-bezier(.18,.65,.22,1) both; }
-  .art-caption { animation: hero-arrive .7s cubic-bezier(.18,.65,.22,1) both; }
+  .hero-copy > * { animation: headline-arrive .56s cubic-bezier(.18,.76,.28,1) both; }
+  .hero-copy h1 { animation-delay: .045s; }
+  .hero-copy .hero-lead { animation-delay: .09s; }
+  .hero-copy .actions, .hero-copy .subnote { animation-delay: .13s; }
+  .art-caption { animation: headline-arrive .65s .14s cubic-bezier(.18,.76,.28,1) both; }
+  .card-back { animation: settle-back .86s .04s cubic-bezier(.18,.76,.24,1) both; }
+  .card-front { animation: settle-front .9s .09s cubic-bezier(.18,.76,.24,1) both; }
+  .card-front::after { animation: foil-pass .95s .53s ease-out both; }
   .pill { transition-property: background-color, color, border-color, transform; }
+  .arrow { transition: transform .18s ease; }
   .pill:active { transform: scale(.98); }
-  .faq details[open] p { animation: detail-arrive .2s ease-out both; }
-  @keyframes hero-arrive { from { transform: translateY(12px); opacity: .8; } }
+  .pill:hover .arrow:not(.down), .text-link:hover .arrow { transform: translate(2px,-2px); }
+  .quiet:hover .down { transform: translateY(3px); }
+  .faq summary::after { transition: transform .22s ease; }
+  .faq details[open] p { animation: detail-arrive .22s ease-out both; }
+
+  @keyframes headline-arrive { from { transform: translateY(14px); opacity: .7; } }
+  @keyframes settle-front {
+    from { transform: translate(-31%,-22%) rotate(-1deg) skewX(-5deg); opacity: .64; }
+  }
+  @keyframes settle-back {
+    from { transform: translate(-51%,-45%) rotate(-6deg) skewX(-2deg); opacity: .6; }
+  }
+  @keyframes foil-pass { to { transform: translateX(245%) skewX(-23deg); } }
   @keyframes detail-arrive { from { transform: translateY(-4px); opacity: .72; } }
 
-  /* Optional and progressive: older browsers show all sections normally. */
+  /* Illustrations move with the scroll. Links and text stay readable and still. */
   @supports (animation-timeline: view()) {
-    .feature > *, .world > * {
-      animation: section-arrive linear both;
+    .mock-account, .receipt {
+      animation: illustration-arrive linear both;
       animation-timeline: view();
-      animation-range: entry 0% entry 55%;
+      animation-range: entry 0% entry 75%;
     }
-    @keyframes section-arrive { from { transform: translateY(12px); opacity: .82; } }
+    .mock-row:nth-last-child(2) { animation: row-arrive linear both; animation-timeline: view(); animation-range: entry 0% entry 90%; }
+    .receipt-method.fast { animation: row-arrive linear both; animation-timeline: view(); animation-range: entry 0% entry 90%; }
+    @keyframes illustration-arrive { from { translate: 0 18px; scale: .98; } }
+    @keyframes row-arrive { from { translate: 0 7px; opacity: .65; } }
   }
 }
-
 @media (max-width: 819px) and (prefers-reduced-motion: no-preference) {
-  .card-front { animation: mobile-front .5s ease-out both; }
+  .hero-copy > * { animation-duration: .44s; }
+  .card-front { animation: mobile-front .52s .03s cubic-bezier(.18,.76,.24,1) both; }
   .card-back { animation: mobile-back .5s ease-out both; }
-  @keyframes mobile-front { from { transform: translate(-45%,-34%) rotate(-9deg) skewX(-5deg); } }
-  @keyframes mobile-back { from { transform: translate(-61%,-59%) rotate(12deg) skewX(-2deg); } }
+  .card-front::after { animation: none; }
+  @keyframes mobile-front { from { transform: translate(-42%,-31%) rotate(-6deg) skewX(-5deg); opacity: .86; } }
+  @keyframes mobile-back { from { transform: translate(-58%,-55%) rotate(5deg) skewX(-2deg); opacity: .84; } }
 }

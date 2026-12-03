@@ -151,7 +151,7 @@ fn allowed(surface: Surface, method: &Method, path: &str) -> bool {
             || path == "/api/v1/device/payments" || path.starts_with("/api/v1/device/payments/")
             || (path == "/api/v1/network/merchants" && matches!(*method, Method::GET | Method::HEAD))
             || terminal_credential(path),
-        Surface::Developers => false,
+        Surface::Developers => path == "/assets/developers.css",
     }
 }
 

@@ -122,6 +122,10 @@ with sync_playwright() as pw:
     p.route('http://localhost:8765/**',Server().serve)
     p.goto(URL)
     expect(p.locator('#gate')).to_be_visible()
+    assert p.locator(".gate-card").evaluate("el => getComputedStyle(el).animationName") == "merchant-card-arrive"
+    p.emulate_media(reduced_motion="reduce")
+    assert p.locator(".gate-card").evaluate("el => getComputedStyle(el).animationName") == "none"
+    p.emulate_media(reduced_motion="no-preference")
     p.screenshot(path=str(out/'merchant-login-mobile.png'),full_page=True)
     p.locator('#login-email').fill('demo@example.test')
     p.locator('#login-password').fill('fixture_password_123')

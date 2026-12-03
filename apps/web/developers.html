@@ -1,5 +1,198 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Velora Developers</title><link rel="stylesheet" href="/assets/style.css"></head><body class="landing"><header class="top"><a class="brand" href="/">velora.</a><span class="sim-label">СИМУЛЯЦИЯ / НЕ НАСТОЯЩИЕ ДЕНЬГИ</span><a class="button primary" href="/bank">Веб-банк</a></header><main><section class="section dev-intro"><span class="eyebrow">VELORA DEVELOPERS / v0.11</span><h1>Создавайте в виртуальной экономике.</h1><p class="lead">Документация начального API. Доступ к справочникам, рыночным данным и собственным уведомлениям. Никаких реальных денег или банковских сетей.</p><div class="product-links"><a class="button primary" href="/developers/api-specification.json">Спецификация API (.json)</a><a class="button soft" href="/api/v1/catalog">Каталог JSON</a></div></section><section class="surface panel dev-panel"><h2>Быстрый старт</h2><p>Публичные запросы не требуют токена. Используйте адрес своего развёртывания.</p><pre><code>curl http://localhost:8080/api/v1/catalog</code></pre><p>Приватные запросы требуют пользовательской сессии из веб-банка. Токен передаётся только в заголовке <code>Authorization: Bearer …</code>. Не вставляйте секреты в URL или исходники.</p><p class="muted">Ключи разработчиков и касс выдаются отдельно. Платёжная песочница изолирована от счетов симуляции.</p></section><section class="surface panel dev-panel"><h2>Публичные данные</h2><div class="dev-route"><span>GET</span><code>/api/v1/catalog</code><p>Валюты и финансовые учреждения.</p></div><div class="dev-route"><span>GET</span><code>/api/v1/fx/markets</code><p>Доступные валютные пары и условия торговли.</p></div><div class="dev-route"><span>GET</span><code>/api/v1/fx/markets/{market}</code><p>Стакан и последние сделки.</p></div><div class="dev-route"><span>GET</span><code>/api/v1/shop/products</code><p>Виртуальные товары, цены и остатки.</p></div></section><section class="surface panel dev-panel"><h2>Приватные данные</h2><div class="dev-route"><span>GET</span><code>/api/v1/notifications</code><p>Уведомления авторизованного пользователя.</p></div><div class="dev-route"><span>POST</span><code>/api/v1/notifications/read</code><p>Отметить одно уведомление или все.</p></div><div class="dev-route"><span>GET</span><code>/api/v1/loyalty</code><p>Состояние программы кешбэка.</p></div><div class="dev-route"><span>POST</span><code>/api/v1/loyalty/{id}/claim</code><p>Получить кешбэк по своему чеку. Повтор безопасен.</p></div></section><section class="surface panel dev-panel"><h2>Velora Pay · интеграция</h2><p>Используйте ключ кассы <code>vpos_…</code> только на сервере приложения. Создайте счёт через POST /api/v1/device/payments с уникальным Idempotency-Key (UUID). Ответ содержит ID, checkout_path и checkout_url (если настроен отдельный домен оплаты). Откройте checkout_url в отдельной вкладке или системном браузере; когда он не задан, используйте checkout_path на своём доверенном домене. Для запросов к кассе задайте VELORA_BASE равным публичному URL кассы. Покупатель подтверждает оплату картой в своём аккаунте Velora или сканирует QR через Telegram.</p><pre><code>curl -X POST "$VELORA_BASE/api/v1/device/payments" \
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#111019">
+  <meta name="description" content="Справочник API Velora: виртуальные платежи, тестовая среда, кассы и финансовые данные.">
+  <title>Velora Developers</title>
+  <link rel="icon" href="/assets/velora-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/developers.css">
+</head>
+<body>
+<a class="skip" href="#main">К содержанию</a>
+<header class="frame top">
+  <a class="wordmark" href="/" aria-label="Velora Developers, начало">velora<span>.</span></a>
+  <span class="top-label">Developers</span>
+  <a class="action action-secondary bank-link" href="/bank">Веб-банк <svg class="arrow" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3.5 12.5 12 4M5 4h7v7"/></svg></a>
+</header>
+<main id="main">
+  <section class="dev-hero">
+    <div class="frame hero-grid">
+      <div>
+        <p class="eyebrow"><span aria-hidden="true"></span> VELORA DEVELOPERS <small>API 0.22.0</small></p>
+        <h1>Создавайте в виртуальной экономике.</h1>
+        <p class="lead">Подключайте оплату Velora Pay и кассы, работайте с финансовыми данными и проверяйте интеграцию в песочнице. Только симуляция, без настоящих денег.</p>
+        <div class="hero-actions">
+          <a class="action action-primary" href="/developers/api-specification.json">Спецификация API (.json)</a>
+          <a class="action action-secondary" href="/api/v1/catalog">Каталог JSON</a>
+        </div>
+      </div>
+      <aside class="sample" aria-label="Пример запроса к публичному каталогу">
+        <div class="sample-bar"><span>API / КАТАЛОГ</span><span class="sample-label">Без токена</span></div>
+        <div class="sample-content">
+          <p>Первый запрос</p>
+          <div class="sample-endpoint"><span class="method">GET</span><code>/api/v1/catalog</code></div>
+          <p><code>curl http://localhost:8080/api/v1/catalog</code></p>
+        </div>
+      </aside>
+    </div>
+  </section>
+  <div class="frame docs-grid">
+    <nav class="doc-nav" aria-label="Навигация по документации">
+      <p>В этом разделе</p>
+      <ol>
+        <li><a href="#start"><span aria-hidden="true">01</span> Быстрый старт</a></li>
+        <li><a href="#public"><span aria-hidden="true">02</span> Публичные данные</a></li>
+        <li><a href="#private"><span aria-hidden="true">03</span> Приватные данные</a></li>
+        <li><a href="#payments"><span aria-hidden="true">04</span> Velora Pay · интеграция</a></li>
+        <li><a href="#terminal"><span aria-hidden="true">05</span> Terminal SDK</a></li>
+        <li><a href="#keys"><span aria-hidden="true">06</span> API-ключи разработчиков</a></li>
+        <li><a href="#errors"><span aria-hidden="true">07</span> Суммы и ошибки</a></li>
+      </ol>
+    </nav>
+    <div class="doc-content">
+      <section class="dev-panel" id="start" aria-labelledby="start-title">
+        <p class="dev-kicker"><span>01</span> Начало работы</p>
+        <h2 id="start-title">Быстрый старт</h2>
+        <p>Публичные запросы не требуют токена. Начните с примера каталога выше и используйте адрес своего развёртывания.</p>
+        <p>Приватные запросы требуют пользовательской сессии из веб-банка. Токен передаётся только в заголовке <code>Authorization: Bearer …</code>. Не вставляйте секреты в URL или исходники.</p>
+        <p class="muted">Ключи разработчиков и касс выдаются отдельно. Платёжная песочница изолирована от счетов симуляции.</p>
+      </section>
+      <section class="dev-panel" id="public" aria-labelledby="public-title">
+        <p class="dev-kicker"><span>02</span> Доступ без токена</p>
+        <h2 id="public-title">Публичные данные</h2>
+        <div class="dev-route">
+          <span class="method">GET</span>
+          <code>/api/v1/catalog</code>
+          <p>Валюты и финансовые учреждения.</p>
+        </div>
+        <div class="dev-route">
+          <span class="method">GET</span>
+          <code>/api/v1/fx/markets</code>
+          <p>Доступные валютные пары и условия торговли.</p>
+        </div>
+        <div class="dev-route">
+          <span class="method">GET</span>
+          <code>/api/v1/fx/markets/{market}</code>
+          <p>Стакан и последние сделки.</p>
+        </div>
+        <div class="dev-route">
+          <span class="method">GET</span>
+          <code>/api/v1/shop/products</code>
+          <p>Виртуальные товары, цены и остатки.</p>
+        </div>
+      </section>
+      <section class="dev-panel" id="private" aria-labelledby="private-title">
+        <p class="dev-kicker"><span>03</span> Сессия пользователя</p>
+        <h2 id="private-title">Приватные данные</h2>
+        <div class="dev-route">
+          <span class="method">GET</span>
+          <code>/api/v1/notifications</code>
+          <p>Уведомления авторизованного пользователя.</p>
+        </div>
+        <div class="dev-route">
+          <span class="method write">POST</span>
+          <code>/api/v1/notifications/read</code>
+          <p>Отметить одно уведомление или все.</p>
+        </div>
+        <div class="dev-route">
+          <span class="method">GET</span>
+          <code>/api/v1/loyalty</code>
+          <p>Состояние программы кешбэка.</p>
+        </div>
+        <div class="dev-route">
+          <span class="method write">POST</span>
+          <code>/api/v1/loyalty/{id}/claim</code>
+          <p>Получить кешбэк по своему чеку. Повтор безопасен.</p>
+        </div>
+      </section>
+      <section class="dev-panel" id="payments" aria-labelledby="payments-title">
+        <p class="dev-kicker"><span>04</span> Платежи</p>
+        <h2 id="payments-title">Velora Pay · интеграция</h2>
+        <p>Используйте ключ кассы <code>vpos_…</code> только на сервере приложения. Создайте счёт через POST /api/v1/device/payments с уникальным Idempotency-Key (UUID). Ответ содержит ID, checkout_path и checkout_url (если настроен отдельный домен оплаты). Откройте checkout_url в отдельной вкладке или системном браузере; когда он не задан, используйте checkout_path на своём доверенном домене. Для запросов к кассе задайте VELORA_BASE равным публичному URL кассы. Покупатель подтверждает оплату картой в своём аккаунте Velora или сканирует QR через Telegram.</p>
+        <pre aria-label="Пример запроса"><code>curl -X POST "$VELORA_BASE/api/v1/device/payments" \
   -H "Authorization: Bearer $VPOS_KEY" \
   -H "Idempotency-Key: $ORDER_UUID" \
   -H "Content-Type: application/json" \
-  -d '{"amount_minor":"2500","description":"Order 123"}'</code></pre><p>Проверяйте GET /api/v1/device/payments/{id} на сервере. authorized означает резерв, captured — окончательное списание. Для завершения оплаты вызовите POST /api/v1/device/payments/{id}/capture. Не доверяйте редиректам или браузерным сообщениям как доказательству оплаты. Встраивание в iframe не поддерживается (CSP).</p><p><a href="/pay/test" class="button primary">Открыть тестовую оплату</a></p><h3>Публичная тестовая карта</h3><p><code>VELORA-TEST-0001</code> — успех, <code>VELORA-TEST-0002</code> — отказ. Это специальные идентификаторы, а не реальные номера карт. Работают только в тестовом API; никакой связи с балансами или картами пользователей.</p><div class="dev-route"><span>POST</span><code>/api/v1/pay/test/sessions</code><p>Создать тестовый счёт. Idempotency-Key (UUID), amount_minor и description. Ответ содержит checkout_path.</p></div><div class="dev-route"><span>GET</span><code>/api/v1/pay/test/sessions/{id}</code><p>Состояние тестового счёта по непрогнозируемому ID.</p></div><div class="dev-route"><span>POST</span><code>/api/v1/pay/test/sessions/{id}/confirm</code><p>Тело: {"test_card":"VELORA-TEST-0001"}. Идемпотентный переход из pending; срок 15 минут.</p></div><p class="muted">Не отправляйте реальные реквизиты или личные данные в песочницу. Тестовые ссылки публичны для обладателя ID. Доступны серверные SDK: JavaScript (sdk/pay-js) и Python (sdk/pay-python). Подписанные webhooks и возврат к продавцу настраивает оператор Velora отдельно для каждой кассы. См. документацию sdk/PAY-WEBHOOKS.md. Возврат не подтверждает факт оплаты: проверяйте состояние через серверный API.</p></section><section class="surface panel dev-panel"><h2>Terminal SDK</h2><p>Отдельные ключи кассы <code>vpos_…</code>, не сессии пользователя. Ключ выдаётся владельцем в <a href="/terminal">кабинете терминала</a>. Действует 30 дней; привязан к одному устройству.</p><div class="dev-route"><span>GET</span><code>/api/v1/device/info</code><p>Информация о подключённом терминале.</p></div><div class="dev-route"><span>GET / POST</span><code>/api/v1/device/payments</code><p>Список платежей и создание счёта с Idempotency-Key.</p></div><div class="dev-route"><span>GET</span><code>/api/v1/device/payments/{id}</code><p>Состояние платежа своей кассы.</p></div><div class="dev-route"><span>POST</span><code>/api/v1/device/payments/{id}/capture</code><p>Списать авторизованный резерв.</p></div><div class="dev-route"><span>POST</span><code>/api/v1/device/payments/{id}/cancel</code><p>Отменить незавершённый платёж.</p></div><p class="muted">Только симуляция. Rust SDK/CLI в sdk/terminal; описание управления ключами — в спецификации API.</p></section><section class="surface panel dev-panel"><h2>API-ключи разработчиков</h2><p>На <a href="/bank#api-keys">экране API-ключей веб-банка</a> выпустите отдельный ключ <code>vdev_…</code>. Только чтение собственных данных, 30 дней, одно разрешение на ключ. Секрет показывается один раз; передавайте его в заголовке Authorization: Bearer, не в URL.</p><div class="dev-route"><span>GET</span><code>/api/v1/developer/accounts</code><p>Собственные остатки; разрешение accounts:read.</p></div><div class="dev-route"><span>GET</span><code>/api/v1/developer/history</code><p>До 100 собственных проводок; разрешение history:read.</p></div><p class="muted">Ключи не дают доступа к обычному API сессий или платежам. Отзываются отдельно от выхода из аккаунта.</p></section><section class="surface panel dev-panel"><h2>Суммы и ошибки</h2><p>Денежные суммы передаются строками целых минимальных единиц, например <code>"450"</code> = 4,50 VLR. Код валюты: <code>SIM:VLR</code>. Не используйте float.</p><p>Ошибки: <code>401</code> — нужна сессия; <code>404</code> — ресурс недоступен; <code>409</code> — конфликт состояния; <code>429</code> — лимит запросов. Поле <code>error</code> содержит машинный код.</p><p class="muted">Спецификация охватывает только указанные маршруты и не является гарантией стабильного API. Серверная проверка текущей версии ещё не завершена.</p></section></main><footer><strong>velora.</strong><span>Developer preview · 0.22.0</span></footer></body></html>
+  -d '{"amount_minor":"2500","description":"Order 123"}'</code></pre><p>Проверяйте GET /api/v1/device/payments/{id} на сервере. authorized означает резерв, captured — окончательное списание. Для завершения оплаты вызовите POST /api/v1/device/payments/{id}/capture. Не доверяйте редиректам или браузерным сообщениям как доказательству оплаты. Встраивание в iframe не поддерживается (CSP).</p>
+        <p class="demo-action"><a href="/pay/test" class="action action-primary">Открыть тестовую оплату</a></p>
+        <h3>Песочница: тестовые карты</h3><p><code>VELORA-TEST-0001</code> — успех, <code>VELORA-TEST-0002</code> — отказ. Это специальные идентификаторы, а не реальные номера карт. Работают только в тестовом API; никакой связи с балансами или картами пользователей.</p>
+        <div class="dev-route">
+          <span class="method write">POST</span>
+          <code>/api/v1/pay/test/sessions</code>
+          <p>Создать тестовый счёт. Idempotency-Key (UUID), amount_minor и description. Ответ содержит checkout_path.</p>
+        </div>
+        <div class="dev-route">
+          <span class="method">GET</span>
+          <code>/api/v1/pay/test/sessions/{id}</code>
+          <p>Состояние тестового счёта по непрогнозируемому ID.</p>
+        </div>
+        <div class="dev-route">
+          <span class="method write">POST</span>
+          <code>/api/v1/pay/test/sessions/{id}/confirm</code>
+          <p>Тело: {"test_card":"VELORA-TEST-0001"}. Идемпотентный переход из pending; срок 15 минут.</p>
+        </div>
+        <p class="muted">Не отправляйте реальные реквизиты или личные данные в песочницу. Тестовые ссылки публичны для обладателя ID. Доступны серверные SDK: JavaScript (sdk/pay-js) и Python (sdk/pay-python). Подписанные webhooks и возврат к продавцу настраивает оператор Velora отдельно для каждой кассы. См. документацию sdk/PAY-WEBHOOKS.md. Возврат не подтверждает факт оплаты: проверяйте состояние через серверный API.</p>
+      </section>
+      <section class="dev-panel" id="terminal" aria-labelledby="terminal-title">
+        <p class="dev-kicker"><span>05</span> Кассы и устройства</p>
+        <h2 id="terminal-title">Terminal SDK</h2>
+        <p>Отдельные ключи кассы <code>vpos_…</code>, не сессии пользователя. Ключ выдаётся владельцем в <a href="/terminal">кабинете терминала</a>. Действует 30 дней; привязан к одному устройству.</p>
+        <div class="dev-route">
+          <span class="method">GET</span>
+          <code>/api/v1/device/info</code>
+          <p>Информация о подключённом терминале.</p>
+        </div>
+        <div class="dev-route">
+          <span class="method write">GET / POST</span>
+          <code>/api/v1/device/payments</code>
+          <p>Список платежей и создание счёта с Idempotency-Key.</p>
+        </div>
+        <div class="dev-route">
+          <span class="method">GET</span>
+          <code>/api/v1/device/payments/{id}</code>
+          <p>Состояние платежа своей кассы.</p>
+        </div>
+        <div class="dev-route">
+          <span class="method write">POST</span>
+          <code>/api/v1/device/payments/{id}/capture</code>
+          <p>Списать авторизованный резерв.</p>
+        </div>
+        <div class="dev-route">
+          <span class="method write">POST</span>
+          <code>/api/v1/device/payments/{id}/cancel</code>
+          <p>Отменить незавершённый платёж.</p>
+        </div>
+        <p class="muted">Только симуляция. Rust SDK/CLI в sdk/terminal; описание управления ключами — в спецификации API.</p>
+      </section>
+      <section class="dev-panel" id="keys" aria-labelledby="keys-title">
+        <p class="dev-kicker"><span>06</span> Доступ и разрешения</p>
+        <h2 id="keys-title">API-ключи разработчиков</h2>
+        <p>На <a href="/bank#api-keys">экране API-ключей веб-банка</a> выпустите отдельный ключ <code>vdev_…</code>. Только чтение собственных данных, 30 дней, одно разрешение на ключ. Секрет показывается один раз; передавайте его в заголовке Authorization: Bearer, не в URL.</p>
+        <div class="dev-route">
+          <span class="method">GET</span>
+          <code>/api/v1/developer/accounts</code>
+          <p>Собственные остатки; разрешение accounts:read.</p>
+        </div>
+        <div class="dev-route">
+          <span class="method">GET</span>
+          <code>/api/v1/developer/history</code>
+          <p>До 100 собственных проводок; разрешение history:read.</p>
+        </div>
+        <p class="muted">Ключи не дают доступа к обычному API сессий или платежам. Отзываются отдельно от выхода из аккаунта.</p>
+      </section>
+      <section class="dev-panel" id="errors" aria-labelledby="errors-title">
+        <p class="dev-kicker"><span>07</span> Справочник</p>
+        <h2 id="errors-title">Суммы и ошибки</h2>
+        <p>Денежные суммы передаются строками целых минимальных единиц, например <code>"450"</code> = 4,50 VLR. Код валюты: <code>SIM:VLR</code>. Не используйте float.</p>
+        <p>Ошибки: <code>401</code> — нужна сессия; <code>404</code> — ресурс недоступен; <code>409</code> — конфликт состояния; <code>429</code> — лимит запросов. Поле <code>error</code> содержит машинный код.</p>
+        <p class="muted">Спецификация охватывает только указанные маршруты и не является гарантией стабильного API. Серверная проверка текущей версии ещё не завершена.</p>
+      </section>
+    </div>
+  </div>
+</main>
+<footer class="frame footer"><a class="wordmark" href="/" aria-label="Velora Developers, начало">velora<span>.</span></a><span>Developer preview · 0.22.0 · Симуляция</span><a href="#main">Наверх ↑</a></footer>
+</body>
+</html>

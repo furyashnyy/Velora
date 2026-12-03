@@ -79,6 +79,10 @@ with sync_playwright() as pw:
     assert p.locator('#qr').get_attribute('src') is None
     layout(p)
     p.screenshot(path=str(out / 'velora-pay-checkout-mobile.png'), full_page=True)
+    p.set_viewport_size({'width': 1366, 'height': 844})
+    assert p.locator('.summary').bounding_box()['x'] < p.locator('#methods').bounding_box()['x']
+    p.screenshot(path=str(out / 'velora-pay-checkout-desktop.png'), full_page=True)
+    p.set_viewport_size({'width': 390, 'height': 844})
     p.locator('#qr-details summary').click()
     p.locator('#qr').wait_for()
     assert p.locator('#qr').get_attribute('src') == endpoint + '/qr.svg'
@@ -86,6 +90,14 @@ with sync_playwright() as pw:
         p.wait_for_function("document.getElementById('qr').naturalWidth > 0")
         p.locator('#qr').screenshot(path=str(out / 'velora-fast-pay-qr-crop.png'))
         p.screenshot(path=str(out / 'velora-pay-qr-mobile.png'), full_page=True)
+    p.screenshot(path=str(out / 'velora-pay-fast-pay-mobile.png'), full_page=True)
+    pinfo['status'] = 'expired'
+    p.locator('#refresh').click()
+    p.wait_for_function("document.getElementById('state').dataset.status==='expired'")
+    assert p.locator('#expires').is_hidden() and p.locator('#methods').is_hidden()
+    pinfo['status'] = 'pending'
+    p.reload()
+    p.locator('#methods').wait_for()
     pinfo['status'] = 'authorized'
     p.locator('#refresh').click()
     p.wait_for_function("document.getElementById('state').dataset.status==='authorized'")
@@ -94,6 +106,20 @@ with sync_playwright() as pw:
     p.locator('#refresh').click()
     p.wait_for_function("document.getElementById('state').dataset.status==='captured'")
     assert p.locator('#refresh').is_hidden()
+    p.screenshot(path=str(out / 'velora-pay-captured-mobile.png'), full_page=True)
+    for surface, address, document in [('home', '/pay', 'pay-home.html'), ('sandbox', '/pay/test', 'pay-test.html')]:
+        url = 'https://pay.velora.test' + address
+        p.route(url, lambda route, _request, doc=document: route.fulfill(body=asset(doc), content_type='text/html'))
+        p.route('**/assets/pay-test.js', lambda route: route.fulfill(body=asset('pay-test.js'), content_type='text/javascript'))
+        p.emulate_media(reduced_motion='reduce')
+        p.goto(url)
+        assert p.locator('h1:visible').count() == 1
+        assert p.locator('.pay-shell').evaluate('el => getComputedStyle(el).animationName') == 'none'
+        layout(p)
+        p.screenshot(path=str(out / f'velora-pay-{surface}-mobile.png'), full_page=True)
+        p.set_viewport_size({'width': 1366, 'height': 844})
+        p.screenshot(path=str(out / f'velora-pay-{surface}-desktop.png'), full_page=True)
+        p.set_viewport_size({'width': 390, 'height': 844})
     p.close()
 
     p = browser.new_page(viewport={'width': 390, 'height': 844})

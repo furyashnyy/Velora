@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 import time
 from urllib.request import urlopen
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -59,11 +59,11 @@ def run():
                         args=["--no-sandbox", "--no-proxy-server",
                               "--host-resolver-rules=MAP docs.localhost 127.0.0.1"],
                     )
-                    for width, height, block_css in ((390, 844, False), (1440, 960, False), (390, 844, True)):
+                    for width, height, block_css in ((320, 740, False), (390, 844, False), (1440, 960, False), (390, 844, True)):
                         page = runner.new_page(viewport={"width": width, "height": height},
                                                java_script_enabled=False, reduced_motion="reduce")
                         if block_css:
-                            page.route("**/assets/style.css", lambda route: route.abort())
+                            page.route("**/assets/developers.css", lambda route: route.abort())
                         response = page.goto(origin + "/", wait_until="load")
                         assert response and response.ok and response.url == origin + "/developers"
                         redirected = response.request.redirected_from
@@ -82,11 +82,22 @@ def run():
 
                         if not block_css:
                             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                            assert page.evaluate("getComputedStyle(document.documentElement).colorScheme") == "dark"
+                            assert page.evaluate(
+                                'Array.from(document.styleSheets).some(sheet => sheet.href?.endsWith("/assets/developers.css"))'
+                            )
                             if screenshot_dir := os.environ.get("SCREENSHOT_DIR"):
                                 output = Path(screenshot_dir)
                                 output.mkdir(parents=True, exist_ok=True)
-                                label = "mobile" if width == 390 else "desktop"
+                                label = {320: "narrow", 390: "mobile", 1440: "desktop"}[width]
                                 page.screenshot(path=str(output / (label + ".png")))
+                                page.get_by_role("navigation", name="Навигация по документации").get_by_role(
+                                    "link", name="Velora Pay · интеграция"
+                                ).click()
+                                assert page.url.endswith("#payments")
+                                expect(page.get_by_role("heading", name="Velora Pay · интеграция")).to_be_in_viewport()
+                                if width in (390, 1440):
+                                    page.screenshot(path=str(output / (label + "-payments.png")))
 
                         spec_link = page.get_by_role("link", name="Спецификация API (.json)")
                         assert spec_link.get_attribute("href") == f"https://{host}/developers/api-specification.json"
