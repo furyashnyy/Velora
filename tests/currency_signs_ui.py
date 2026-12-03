@@ -38,7 +38,7 @@ def exercise(browser, mini):
                 ).replace(
                     '<main><div id="dashboard"',
                     '<section id="mini-bank-gate" hidden><p id="mini-bank-message"></p><form id="mini-bank-proof" hidden>'
-                    '<input id="mini-bank-code"></form></section><div id="mini-admin-link" hidden></div><main><div id="dashboard"'
+                    '<input id="mini-bank-code"></form></section><main><div id="dashboard"'
                 )
             route.fulfill(status=200, content_type='text/html', body=html)
         elif pathname.startswith('/assets/'):

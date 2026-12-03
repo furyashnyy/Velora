@@ -113,42 +113,6 @@ pub async fn register_telegram(pool:&SqlitePool,init_data:&str,bot_token:&str,us
     tx.commit().await?;
     Ok(json!({"token":token,"expires_in":auth::mini_session_ttl(),"scope":"mini:read"}))
 }
-/// Owner-only console session. Authorization (env allowlist) is checked by the HTTP layer.
-pub async fn owner_session(pool:&SqlitePool,telegram_id:i64)->Result<Value>{
-    if telegram_id<=0{return Err(Error::Invalid);}
-    auth::rate(pool,&format!("mini:owner:{telegram_id}"),6).await?;
-    let token=format!("vown_{}",auth::hex(&auth::random::<32>()));
-    let mut tx=writer(pool).await?;
-    sqlx::query("DELETE FROM owner_sessions WHERE expires_at<=unixepoch()").execute(&mut *tx).await?;
-    sqlx::query("INSERT INTO owner_sessions(token_hash,telegram_id,expires_at) VALUES(?,?,unixepoch()+900)").bind(auth::digest(&token)).bind(telegram_id).execute(&mut *tx).await?;
-    tx.commit().await?;
-    Ok(json!({"token":token,"expires_in":900,"scope":"owner:read"}))
-}
-/// Exchange fresh, signed Telegram WebApp data for a separate short-lived
-/// administration session. The HTTP layer must verify the configured allowlist.
-pub async fn owner_exchange(pool:&SqlitePool, init_data:&str, bot_token:&str, expected_id:i64)->Result<Value>{
-    let (id,proof)=verify_init(init_data,bot_token)?;
-    if id!=expected_id || id<=0 {return Err(Error::Unauthorized);}
-    auth::rate(pool,&format!("mini:owner:{id}"),6).await?;
-    let token=format!("vown_{}",auth::hex(&auth::random::<32>()));
-    let proof=auth::digest(&format!("owner:{}",auth::hex(&proof)));
-    let mut tx=writer(pool).await?;
-    if sqlx::query("INSERT INTO mini_proofs VALUES(?,unixepoch()+600) ON CONFLICT DO NOTHING").bind(proof).execute(&mut *tx).await?.rows_affected()!=1{return Err(Error::MiniReplay);}
-    sqlx::query("DELETE FROM owner_sessions WHERE expires_at<=unixepoch()").execute(&mut *tx).await?;
-    sqlx::query("INSERT INTO owner_sessions(token_hash,telegram_id,expires_at) VALUES(?,?,unixepoch()+900)").bind(auth::digest(&token)).bind(id).execute(&mut *tx).await?;
-    tx.commit().await?;
-    Ok(json!({"token":token,"expires_in":900,"scope":"owner:admin"}))
-}
-pub async fn owner_identity(pool:&SqlitePool,token:&str)->Result<i64>{
-    if token.len()!=69||!token.starts_with("vown_")||!token[5..].bytes().all(|b|b.is_ascii_hexdigit()){return Err(Error::Unauthorized);}
-    sqlx::query_scalar("SELECT telegram_id FROM owner_sessions WHERE token_hash=? AND expires_at>unixepoch()").bind(auth::digest(token)).fetch_optional(pool).await?.ok_or(Error::Unauthorized)
-}
-pub async fn owner_logout(pool:&SqlitePool,token:&str)->Result<bool>{
-    if token.len()!=69||!token.starts_with("vown_"){return Ok(false);}
-    let mut tx=writer(pool).await?;
-    let n=sqlx::query("DELETE FROM owner_sessions WHERE token_hash=?").bind(auth::digest(token)).execute(&mut *tx).await?.rows_affected();
-    tx.commit().await?;Ok(n==1)
-}
 fn mini_hash(token:&str)->Result<Vec<u8>>{if token.len()!=70||!token.starts_with("vmini_")||!token[6..].bytes().all(|b|b.is_ascii_hexdigit()){return Err(Error::Unauthorized);}Ok(auth::digest(token))}
 pub async fn read(pool:&SqlitePool,token:&str,view:&str)->Result<Value>{let h=mini_hash(token)?;let mut tx=writer(pool).await?;let u:String=sqlx::query_scalar("SELECT user_id FROM mini_sessions WHERE token_hash=? AND expires_at>unixepoch()").bind(h).fetch_optional(&mut *tx).await?.ok_or(Error::Unauthorized)?;let n:i64=sqlx::query_scalar(include_str!("../queries/throttle.sql")).bind(format!("mini:read:{u}")).fetch_one(&mut *tx).await?;if n>60{tx.commit().await?;return Err(Error::RateLimited);}let mut v=match view{"home"=>{let mut v=value(&mut tx,include_str!("../queries/accounts_network.sql"),&u).await?;v["unread"]=value(&mut tx,include_str!("../queries/inbox_snapshot.sql"),&u).await?["unread"].clone();v},"cards"=>value(&mut tx,include_str!("../queries/mini_cards.sql"),&u).await?,"history"=>value(&mut tx,include_str!("../queries/mini_history.sql"),&u).await?,"notifications"=>{let mut v=value(&mut tx,include_str!("../queries/inbox_snapshot.sql"),&u).await?;if let Some(items)=v["items"].as_array_mut(){for x in items{if let Some(o)=x.as_object_mut(){o.remove("ticket");o.remove("event_id");}}}v},_=>return Err(Error::Invalid)};v["simulation"]=json!(true);let row:(Option<String>,i64)=sqlx::query_as("SELECT email,email_verified FROM users WHERE id=? AND deleted_at IS NULL").bind(&u).fetch_optional(&mut *tx).await?.ok_or(Error::Unauthorized)?;v["email"]=json!(row.0);v["email_verified"]=json!(row.1==1);let now:String=sqlx::query_scalar("SELECT strftime('%Y-%m-%dT%H:%M:%SZ','now')").fetch_one(&mut *tx).await?;v["as_of"]=json!(now);tx.commit().await?;Ok(v)}
 const MINI_OWNER_SQL:&str="SELECT s.user_id FROM mini_sessions s JOIN telegram_links l ON l.user_id=s.user_id JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>unixepoch() AND u.deleted_at IS NULL";

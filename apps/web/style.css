@@ -1238,7 +1238,7 @@ body[data-view="cards"] .page-head,body[data-view="card-detail"] .page-head,body
 @media(max-height:620px){#auth:not([data-screen="welcome"]) .rev-panel{margin-bottom:0}}
 
 /* Shared banking UI inside Telegram. Email/password welcome is never interactive in this channel. */
-body.mini-bank #auth{display:none!important}.mini-bank-gate{max-width:440px;margin:12vh auto 24px;padding:24px;display:grid;gap:14px}.mini-bank-gate[hidden]{display:none}.mini-bank-gate form{display:grid;gap:12px}.mini-bank-gate form[hidden]{display:none}.mini-bank-gate a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;text-decoration:none}.mini-bank-gate p{line-height:1.55}.mini-bank #mini-admin-link{min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;text-decoration:none}.mini-bank #mini-admin-link[hidden]{display:none}
+body.mini-bank #auth{display:none!important}.mini-bank-gate{max-width:440px;margin:12vh auto 24px;padding:24px;display:grid;gap:14px}.mini-bank-gate[hidden]{display:none}.mini-bank-gate form{display:grid;gap:12px}.mini-bank-gate form[hidden]{display:none}.mini-bank-gate a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;text-decoration:none}.mini-bank-gate p{line-height:1.55}
 
 /* Shared section system: headings and whitespace separate lists, not decorative cards. */
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
@@ -1371,7 +1371,7 @@ body.dark .vx-action-ic{background:#242730;color:#f5f6fa}
 .vx-home-revolut .vx-search{flex:1;min-width:0;min-height:44px;background:var(--home-control);border:0;border-radius:99px;color:#fff;padding-inline:12px}
 .vx-home-revolut .vx-search input{font-size:15px;color:#fff;outline-offset:0}
 .vx-home-revolut .vx-search input::placeholder{color:var(--home-secondary)}
-.vx-home-revolut .vx-profile-link,.vx-home-revolut #mini-admin-link{flex:0 0 44px;width:44px;height:44px;min-width:44px;border-radius:50%;color:#fff;background:var(--home-control)}
+.vx-home-revolut .vx-profile-link{flex:0 0 44px;width:44px;height:44px;min-width:44px;border-radius:50%;color:#fff;background:var(--home-control)}
 .vx-home-revolut .vx-profile svg{width:22px;height:22px}
 .vx-home-revolut .vx-hero{background:none;box-shadow:none;padding:0;border-radius:0;color:#fff;overflow:visible}
 .vx-home-revolut .vx-hero::after{display:none}
@@ -1430,7 +1430,7 @@ body.dark .vx-home-revolut .vx-home-stage{background:linear-gradient(155deg,#394
 }
 @media(max-width:360px){
   body.bank .vx-home-revolut .vx-profile{gap:6px}
-  body.bank .vx-home-revolut .vx-profile-link,body.bank .vx-home-revolut #mini-admin-link{width:40px;min-width:40px;flex-basis:40px}
+  body.bank .vx-home-revolut .vx-profile-link{width:40px;min-width:40px;flex-basis:40px}
   body.bank .vx-home-revolut .vx-action-ic{width:45px;height:45px}
   body.bank .vx-home-revolut .vx-home-stage{padding-inline:12px}
   body.bank .vx-home-revolut .vx-home-feed{padding-inline:10px}

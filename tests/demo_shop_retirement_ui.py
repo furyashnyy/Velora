@@ -33,7 +33,5 @@ with sync_playwright() as pw:
         expect(page.locator('[data-go="shop"],[data-panel="shop"],[data-go="loyalty"],[data-panel="loyalty"],[data-go="protection"],[data-panel="protection"]')).to_have_count(0)
         assert not errors,errors
         page.close()
-    admin=(WEB/'mini-admin.js').read_text()
-    assert 'catalogPanels.store' not in admin and 'catalogPanels.protection' not in admin
     browser.close()
 print('PASS: no retired shop, rewards or protection screens/network calls in Bank and Mini; active economy remains')

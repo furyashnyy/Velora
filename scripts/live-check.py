@@ -26,7 +26,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--confirm-disposable',action='store_true',required=True);p.add_argument('--binary',type=Path,default=ROOT/'target/debug/velora-server');p.add_argument('--test',action='append',choices=NAMES+['terminal_sale_live.py']);p.add_argument('--require-all',action='store_true',help='require full suite; cannot be combined with --test');a=p.parse_args()
     if a.require_all and a.test:p.error('--require-all cannot be combined with --test')
     if not a.binary.is_file():p.error('build the SQLite server first; no live tests executed')
-    bin=a.binary.resolve();env={k:v for k,v in os.environ.items() if k in ('PATH','HOME','LANG','LC_ALL','SYSTEMROOT','SSL_CERT_FILE','SSL_CERT_DIR')};env.update(APP_ENV='development',VELORA_PASSWORD_SLOTS='1',TELEGRAM_BOT_TOKEN='',TELEGRAM_OWNER_IDS='',TELEGRAM_MINI_ORIGIN='')
+    bin=a.binary.resolve();env={k:v for k,v in os.environ.items() if k in ('PATH','HOME','LANG','LC_ALL','SYSTEMROOT','SSL_CERT_FILE','SSL_CERT_DIR')};env.update(APP_ENV='development',VELORA_PASSWORD_SLOTS='1',TELEGRAM_BOT_TOKEN='',TELEGRAM_MINI_ORIGIN='')
     version=subprocess.check_output([str(bin),'--version'],env=env,text=True,timeout=10)
     if 'SQLite candidate' not in version:p.error('not the SQLite integration binary')
     spec=importlib.util.spec_from_file_location('backup',ROOT/'scripts/sqlite-backup.py');backup=importlib.util.module_from_spec(spec);spec.loader.exec_module(backup)

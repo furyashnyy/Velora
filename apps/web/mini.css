@@ -43,8 +43,6 @@ header{padding:2px 0 4px}
 .brand{font-size:21px;font-weight:750;letter-spacing:-.04em}
 .heading h1,h1{font-size:27px;font-weight:700;letter-spacing:-.035em}
 nav#navigation{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:6px;gap:2px}
-#navigation.has-admin{grid-template-columns:repeat(5,minmax(0,1fr))}
-#navigation.has-admin button{font-size:9.5px;padding:8px 2px}
 nav#navigation button{border-radius:12px;font-size:11px;font-weight:550;color:var(--muted)}
 nav#navigation button[aria-current=page]{background:var(--text);color:var(--surface)}
 nav#navigation svg{width:20px;height:20px}
@@ -76,8 +74,6 @@ body.dark .primary{color:#0a0c11}
 .v-ripple{display:none!important}
 nav button[aria-current=page] svg{animation:none}
 button:not(:disabled):active{transform:none}
-#navigation.owner-mode{grid-template-columns:1fr}
-#navigation.owner-mode button{font-size:12px;padding:10px}
 .entry .auth-note{font-size:12px}
 @media(prefers-reduced-motion:reduce){.panel-enter,.row,.account{animation:none!important;clip-path:none!important}}
 
@@ -170,11 +166,6 @@ body:not(.entry-mode) .shell{padding-bottom:calc(104px + env(safe-area-inset-bot
 #email-gate .primary{width:100%}
 
 /* Administration reuses the existing list surfaces, without an extra card per metric. */
-.admin-tabs{display:flex;gap:8px;overflow-x:auto;padding:0 0 12px;scrollbar-width:thin}
-.admin-tabs button{flex:none;white-space:nowrap;min-height:44px}
-.admin-tabs button[aria-pressed=true]{background:var(--accent);color:var(--bg)}
-.admin-actions{display:grid;gap:8px;margin-top:8px}
-.admin-actions button{min-height:44px;text-align:left}
 
 /* Telegram onboarding follows the same full-screen forms as the web bank. */
 body.entry-mode{height:var(--mini-vh,100dvh);overflow:hidden;background:radial-gradient(ellipse at 12% 0%,#304775 0%,#192e60 32%,#0b132b 55%,#050505 80%);color:#fff;color-scheme:dark;--text:#fff;--muted:#b8c0d0;--accent:#93b5ff;--surface:#101724;--soft:#ffffff20}

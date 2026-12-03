@@ -60,7 +60,7 @@ pub(crate) async fn http(State(app):State<App>,req:Request,next:Next)->Response{
 pub(crate) struct Page{page:String}
 pub(crate) async fn page(State(app):State<App>,h:HeaderMap,Json(b):Json<Page>)->Api<Json<Value>>{
     if !enabled("VELORA_LOG_NAVIGATION"){return ok();}
-    const PAGES:&[&str]=&["overview","history","reports","planning","notifications","payments","templates","requests","checkout","atm","settlements","network","catalog","economy","fx","retail","shop","jobs","protection","details","cards","card-new","card-detail","bank-applications","business","banks","progression","management","monetary","regulator","distributions","investments","profile","telegram","sessions","api-keys","support","loyalty","account-deletion","mini-email","mini-otp","mini-home","mini-history","mini-cards","mini-notifications","mini-admin","merchant","pay","workspace"];
+    const PAGES:&[&str]=&["overview","history","reports","planning","notifications","payments","templates","requests","checkout","atm","settlements","network","catalog","economy","fx","retail","shop","jobs","protection","details","cards","card-new","card-detail","bank-applications","business","banks","progression","management","monetary","regulator","distributions","investments","profile","telegram","sessions","api-keys","support","loyalty","account-deletion","mini-email","mini-otp","mini-home","mini-history","mini-cards","mini-notifications","merchant","pay","workspace"];
     if !PAGES.contains(&b.page.as_str()){return Err(bad("invalid_page"));}
     let (u,channel)=identity(&app,&h).await.ok_or_else(unauthorized)?;
     throttle(&app,&format!("diagnostics:page:{u}"),120).await?;

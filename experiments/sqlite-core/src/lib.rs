@@ -7,7 +7,6 @@ pub mod reads;
 pub mod security;
 pub mod auth;
 pub mod email_auth;
-pub mod owner_recovery;
 pub mod reauth;
 pub mod account;
 pub mod support;

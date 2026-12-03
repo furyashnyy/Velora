@@ -47,11 +47,8 @@ def check(env):
     if not key:warnings.append('VELORA_MFA_KEY: unset; MFA enrollment unavailable and existing MFA users may be unable to sign in')
     token=env.get('TELEGRAM_BOT_TOKEN','')
     if token and not re.fullmatch(r'[0-9]+:[A-Za-z0-9_-]{20,100}',token):fail('TELEGRAM_BOT_TOKEN','invalid token format')
-    ids=env.get('TELEGRAM_OWNER_IDS','')
-    if ids:
-        parts=[x.strip() for x in ids.split(',')]
-        if not all(re.fullmatch(r'[1-9][0-9]{0,18}',x) and int(x)<=2**63-1 for x in parts) or len(parts)!=len(set(parts)):fail('TELEGRAM_OWNER_IDS','distinct positive numeric IDs required')
-        if not token:fail('TELEGRAM_OWNER_IDS','bot token required')
+    for retired in ('TELEGRAM_OWNER_IDS','TELEGRAM_ADMIN_IDS','VELORA_OWNER_RECOVERY'):
+        if retired in env:warnings.append(retired+': ignored; the Velora admin console was removed')
     mini=env.get('TELEGRAM_MINI_ORIGIN','')
     if mini:
         try:

@@ -47,7 +47,6 @@ fn private_message(update:&Value) -> Option<(i64,&str)> {
 }
 async fn reply(app:&App,id:i64,text:&str) -> Api<String> {
     let mut words=text.split_whitespace(); let cmd=words.next().unwrap_or("");
-    if matches!(cmd,"/owner"|"/owner_status"|"/owner_schema"|"/owner_jobs") { return owner::console(app,id,cmd).await; }
     if cmd=="/start" || cmd=="/help" {
         return Ok("Velora — симуляция банка.\n\nОстатки, операции и уведомления — на кнопках ниже.\nТолько вымышленные деньги, никаких реальных счетов.\n\nНикогда не отправляйте пароли и настоящие реквизиты.".into());
     }
@@ -74,13 +73,12 @@ async fn reply(app:&App,id:i64,text:&str) -> Api<String> {
     }
     Ok("Velora — симуляция банка.\n\n/balance — остатки\n/notifications — непрочитанные уведомления\n/link — привязка кодом из веб-банка\n/app — Mini App (если включён)\n/help — помощь\n\nНикогда не отправляйте пароли и настоящие реквизиты.".into())
 }
-fn menu_markup(app:&App,id:i64)->Value {
+fn menu_markup(app:&App)->Value {
     let mut rows=vec![
         json!([{"text":"Баланс","callback_data":"v:balance"},{"text":"Уведомления","callback_data":"v:notifications"}]),
         json!([{"text":"Помощь","callback_data":"v:help"}]),
     ];
     if let Some(url)=mini::launch_url(app){rows.push(json!([{"text":"Открыть Velora","web_app":{"url":url}}]));}
-    if owner::permitted(id){rows.push(json!([{"text":"Админ-панель","callback_data":"a:menu"}]));}
     json!({"inline_keyboard":rows})
 }
 fn app_markup(app:&App)->Value {
@@ -174,14 +172,10 @@ pub(crate) fn spawn(app:App) {
                 if let Some((id,data,cid))=callback_update(update) {
                     let _=bot_call(&client,&base,"answerCallbackQuery",json!({"callback_query_id":cid})).await;
                     let (answer,markup)=match data.as_str() {
-                        "v:balance"=>(reply(&app,id,"/balance").await.unwrap_or_else(|_|"Команда временно недоступна.".into()),menu_markup(&app,id)),
-                        "v:notifications"=>(reply(&app,id,"/notifications").await.unwrap_or_else(|_|"Команда временно недоступна.".into()),menu_markup(&app,id)),
-                        "v:help"=>(reply(&app,id,"/help").await.unwrap_or_else(|_|"Команда временно недоступна.".into()),menu_markup(&app,id)),
-                        "a:menu"=>(owner::console(&app,id,"/owner").await.unwrap_or_else(|_|"Команда недоступна.".into()),menu_markup(&app,id)),
-                        "a:status"=>(owner::console(&app,id,"/owner_status").await.unwrap_or_else(|_|"Команда недоступна.".into()),menu_markup(&app,id)),
-                        "a:jobs"=>(owner::console(&app,id,"/owner_jobs").await.unwrap_or_else(|_|"Команда недоступна.".into()),menu_markup(&app,id)),
-                        "a:schema"=>(owner::console(&app,id,"/owner_schema").await.unwrap_or_else(|_|"Команда недоступна.".into()),menu_markup(&app,id)),
-                        _=>("Кнопка устарела. Откройте /start.".into(),menu_markup(&app,id)),
+                        "v:balance"=>(reply(&app,id,"/balance").await.unwrap_or_else(|_|"Команда временно недоступна.".into()),menu_markup(&app)),
+                        "v:notifications"=>(reply(&app,id,"/notifications").await.unwrap_or_else(|_|"Команда временно недоступна.".into()),menu_markup(&app)),
+                        "v:help"=>(reply(&app,id,"/help").await.unwrap_or_else(|_|"Команда временно недоступна.".into()),menu_markup(&app)),
+                        _=>("Кнопка устарела. Откройте /start.".into(),menu_markup(&app)),
                     };
                     let answer:String=answer.chars().take(4000).collect();
                     let payload=json!({"chat_id":id,"text":answer,"protect_content":true,"reply_markup":markup});
@@ -201,7 +195,7 @@ pub(crate) fn spawn(app:App) {
                 let answer:String=answer.chars().take(4000).collect();
                 let mut payload=json!({"chat_id":id,"text":answer,"protect_content":true});
                 let key=text.split_whitespace().next().unwrap_or("");
-                let markup=if matches!(key,"/start"|"/help"){Some(menu_markup(&app,id))}else if key=="/app"{Some(app_markup(&app))}else if key.starts_with("/owner"){Some(menu_markup(&app,id))}else{None};
+                let markup=if matches!(key,"/start"|"/help"){Some(menu_markup(&app))}else if key=="/app"{Some(app_markup(&app))}else{None};
                 if let Some(markup)=markup{payload["reply_markup"]=markup;}
                 match bot_call(&client,&base,"sendMessage",payload).await {
                     Ok(_)=>tracing::info!("Telegram reply delivered"),

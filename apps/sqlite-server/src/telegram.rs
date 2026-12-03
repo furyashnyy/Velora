@@ -41,11 +41,9 @@ fn pay_command_markup(app:&App,text:&str)->Option<Value>{
 }
 async fn reply(app:&App,id:i64,text:&str) -> Api<String> {
     let mut words=text.split_whitespace(); let cmd=words.next().unwrap_or("");
-    if cmd=="/owner" { return Ok(owner_workspace_message(owner::permitted(id),owner::admin_url(app).is_some()).into()); }
-    if matches!(cmd,"/owner_status"|"/owner_schema"|"/owner_jobs") { return owner::console(app,id,cmd).await; }
-    if cmd=="/id"{return Ok(format!("Ваш Telegram ID: {id}\nАдминистративный доступ: {}",if owner::permitted(id){"разрешён"}else{"не разрешён"}));}
+    if cmd=="/id"{return Ok(format!("Ваш Telegram ID: {id}"));}
     if cmd=="/start" || cmd=="/help" {
-        return Ok("Velora — симуляция банка.\n\nОстатки, уведомления и Mini App — кнопками ниже.\nТолько вымышленные деньги, никаких реальных счетов.\n\nКоманда /id покажет ваш Telegram ID и наличие административного доступа.\nНикогда не отправляйте пароли и настоящие реквизиты.".into());
+        return Ok("Velora — симуляция банка.\n\nОстатки, уведомления и Mini App — кнопками ниже.\nТолько вымышленные деньги, никаких реальных счетов.\n\nКоманда /id покажет ваш Telegram ID.\nНикогда не отправляйте пароли и настоящие реквизиты.".into());
     }
     if cmd=="/pay" {
         if words.next().is_some(){
@@ -78,25 +76,13 @@ async fn reply(app:&App,id:i64,text:&str) -> Api<String> {
     }
     Ok("Velora — симуляция банка.\n\nОстатки, уведомления и Mini App доступны кнопками.\n\nНикогда не отправляйте пароли и настоящие реквизиты.".into())
 }
-fn owner_workspace_message(permitted:bool,has_mini:bool)->&'static str {
-    match (permitted,has_mini) {
-        (false,_)=>"Команда недоступна.",
-        (true,false)=>"Администрирование доступно в Mini App. Сначала настройте адрес Mini App на сервере.",
-        (true,true)=>"Откройте новую панель владельца кнопкой «Администрирование» в Mini App.",
-    }
-}
-fn owner_workspace_button(permitted:bool,url:Option<String>)->Option<Value> {
-    if !permitted { return None; }
-    url.map(|url|json!({"text":"Администрирование","web_app":{"url":url}}))
-}
-fn menu_markup(app:&App,id:i64)->Value {
+fn menu_markup(app:&App)->Value {
     let mut rows=vec![
         json!([{"text":"Баланс","callback_data":"v:balance"},{"text":"Уведомления","callback_data":"v:notifications"}]),
         json!([{"text":"Помощь","callback_data":"v:help"}]),
     ];
     if let Some(url)=mini::launch_url(app){rows.push(json!([{"text":"Открыть Velora","web_app":{"url":url}}]));}
     if let Some(url)=mini::fast_pay_url(app){rows.push(json!([{"text":"Velora Fast Pay · Сканировать QR","web_app":{"url":url}}]));}
-    if let Some(button)=owner_workspace_button(owner::permitted(id),owner::admin_url(app)){rows.push(json!([button]));}
     json!({"inline_keyboard":rows})
 }
 fn app_markup(app:&App)->Value {
@@ -208,13 +194,11 @@ pub(crate) fn spawn(app:App) {
                 if let Some((id,data,cid,mid))=callback_update(update) {
                     let _=bot_call(&client,&base,"answerCallbackQuery",json!({"callback_query_id":cid})).await;
                     let (answer,markup)=match data.as_str() {
-                        "v:menu"=>("Velora — симуляция банка.\n\nВыберите действие кнопками ниже.".to_owned(),menu_markup(&app,id)),
-                        "v:balance"=>(reply(&app,id,"/balance").await.unwrap_or_else(|_|"Команда временно недоступна.".into()),menu_markup(&app,id)),
-                        "v:notifications"=>(reply(&app,id,"/notifications").await.unwrap_or_else(|_|"Команда временно недоступна.".into()),menu_markup(&app,id)),
-                        "v:help"=>(reply(&app,id,"/help").await.unwrap_or_else(|_|"Команда временно недоступна.".into()),menu_markup(&app,id)),
-                        // Old inline admin buttons are navigation only now. Never dispatch their former actions.
-                        a if a.starts_with("a:")=>(owner_workspace_message(owner::permitted(id),owner::admin_url(&app).is_some()).into(),menu_markup(&app,id)),
-                        _=>("Кнопка устарела. Откройте меню заново.".into(),menu_markup(&app,id)),
+                        "v:menu"=>("Velora — симуляция банка.\n\nВыберите действие кнопками ниже.".to_owned(),menu_markup(&app)),
+                        "v:balance"=>(reply(&app,id,"/balance").await.unwrap_or_else(|_|"Команда временно недоступна.".into()),menu_markup(&app)),
+                        "v:notifications"=>(reply(&app,id,"/notifications").await.unwrap_or_else(|_|"Команда временно недоступна.".into()),menu_markup(&app)),
+                        "v:help"=>(reply(&app,id,"/help").await.unwrap_or_else(|_|"Команда временно недоступна.".into()),menu_markup(&app)),
+                        _=>("Кнопка устарела. Откройте меню заново.".into(),menu_markup(&app)),
                     };
                     let answer:String=answer.chars().take(4000).collect();
                     let edit=json!({"chat_id":id,"message_id":mid,"text":answer,"reply_markup":markup,"protect_content":std::env::var("TELEGRAM_PROTECT_CONTENT").is_ok_and(|v|v.eq_ignore_ascii_case("true")||v=="1")});
@@ -231,8 +215,8 @@ pub(crate) fn spawn(app:App) {
                 }
                 let Some((id,text))=private_message(update) else {continue;};
                 // Do not log user messages or command arguments (link codes, credentials).
-                let command=match text.split_whitespace().next().unwrap_or(""){"/start"=>"start","/help"=>"help","/pay"=>"fast_pay","/owner"=>"owner","/owner_status"=>"owner_status","/owner_schema"=>"owner_schema","/owner_jobs"=>"owner_jobs","/balance"=>"balance","/accounts"=>"accounts","/notifications"=>"notifications","/link"=>"link","/unlink"=>"unlink",_=>"other"};
-                tracing::info!(event="telegram_command",telegram_user_id=id,command,admin_allowed=owner::permitted(id),"Telegram private command");
+                let command=match text.split_whitespace().next().unwrap_or(""){"/start"=>"start","/help"=>"help","/pay"=>"fast_pay","/balance"=>"balance","/accounts"=>"accounts","/notifications"=>"notifications","/link"=>"link","/unlink"=>"unlink",_=>"other"};
+                tracing::info!(event="telegram_command",telegram_user_id=id,command,"Telegram private command");
                 let Some(text)=normalized_command(text,&username) else {continue;};
                 let answer=match reply(&app,id,&text).await {
                     Ok(answer)=>answer,
@@ -242,7 +226,7 @@ pub(crate) fn spawn(app:App) {
                 let answer:String=answer.chars().take(4000).collect();
                 let mut payload=json!({"chat_id":id,"text":answer,"protect_content":std::env::var("TELEGRAM_PROTECT_CONTENT").is_ok_and(|v|v.eq_ignore_ascii_case("true")||v=="1")});
                 let key=text.split_whitespace().next().unwrap_or("");
-                let markup=if matches!(key,"/start"|"/help"|"/id"){Some(menu_markup(&app,id))}else if key=="/app"{Some(if owner::permitted(id){menu_markup(&app,id)}else{app_markup(&app)})}else if key=="/pay"{pay_command_markup(&app,&text)}else if key.starts_with("/owner"){Some(menu_markup(&app,id))}else{None};
+                let markup=if matches!(key,"/start"|"/help"|"/id"){Some(menu_markup(&app))}else if key=="/app"{Some(app_markup(&app))}else if key=="/pay"{pay_command_markup(&app,&text)}else{None};
                 if let Some(markup)=markup{payload["reply_markup"]=markup;}
                 match bot_call(&client,&base,"sendMessage",payload).await {
                     Ok(_)=>tracing::info!("Telegram reply delivered"),
@@ -278,16 +262,7 @@ mod transport_tests {
         assert_eq!(normalized_command("/link@VeloraBot abc","velorabot").as_deref(),Some("/link abc"));
         assert!(normalized_command("/help@AnotherBot","velorabot").is_none());
     }
-    #[test] fn owner_workspace_requires_access_and_configured_mini_app(){
-        let url="https://bank.example.test/mini?view=admin".to_owned();
-        assert!(owner_workspace_button(false,Some(url.clone())).is_none());
-        assert!(owner_workspace_button(true,None).is_none());
-        let button=owner_workspace_button(true,Some(url.clone())).unwrap();
-        assert_eq!(button["web_app"]["url"],url);
-        assert!(button.get("callback_data").is_none());
-        assert_eq!(owner_workspace_message(false,true),"Команда недоступна.");
-        assert!(owner_workspace_message(true,false).contains("настройте"));
-    }
+
 }
 
 

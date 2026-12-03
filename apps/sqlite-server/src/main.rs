@@ -3,8 +3,6 @@ mod browser;
 mod oidc;
 mod mfa;
 mod account;
-mod admin;
-mod admin_operations;
 mod email;
 mod mail;
 mod mini;
@@ -14,7 +12,6 @@ mod maintenance;
 mod reports;
 mod extensions;
 mod atm;
-mod owner;
 mod access;
 mod devices;
 mod terminal_authorization;
@@ -124,7 +121,6 @@ async fn health(State(app): State<App>) -> StatusCode { if sqlx::query_scalar::<
 fn bank_html(app: &App) -> String {
     let html=include_str!("../../web/bank.html");
     let html=if oidc::enabled(app){html.replace("id=\"oidc-login\" hidden","id=\"oidc-login\"")}else{html.to_owned()};
-    let html=if email::recovery_enabled(app){html.replace("id=\"owner-recovery-tab\" hidden","id=\"owner-recovery-tab\"")}else{html};
     let html=service_hosts::rewrite_links(app,html);
     match &app.landing_host { Some(host)=>html.replace("href=\"/\"",&format!("href=\"https://{host}/\"")), None=>html }
 }
@@ -313,41 +309,11 @@ let password_slots=bounded_env("VELORA_PASSWORD_SLOTS",1,1,8)?;
     .route("/api/v1/auth/email/register",post(email::register))
     .route("/api/v1/auth/email/verify",post(email::verify))
     .route("/api/v1/auth/email/login",post(email::login))
-    .route("/api/v1/auth/browser/recovery",post(email::redeem_recovery))
     .route("/api/v1/auth/email/forgot",post(email::forgot))
     .route("/api/v1/auth/email/reset",post(email::reset))
     .route("/assets/auth-hero.jpg",get(auth_hero))
-    .route("/api/v1/mini/admin/exchange",post(admin::exchange))
-    .route("/api/v1/mini/admin/recovery",post(admin::issue_recovery))
-    .route("/api/v1/mini/admin/card-authorization",get(issuer_authorization::platform_get).post(issuer_authorization::platform_update))
     .route("/api/v1/managed-banks/{id}/card-authorization",get(issuer_authorization::managed_get).post(issuer_authorization::managed_update))
     .route("/api/v1/network/merchants/{id}/card-authorization",get(merchant_authorization::get).post(merchant_authorization::update))
-    .route("/api/v1/mini/admin/payment-tariffs",get(network::admin_tariffs))
-    .route("/api/v1/mini/admin/payment-tariffs/{currency}",post(network::admin_tariff_edit))
-    .route("/api/v1/mini/admin/users/{id}",get(admin::user).post(admin::edit_user))
-    .route("/api/v1/mini/admin/users/{id}/balance",post(admin_operations::balance))
-    .route("/api/v1/mini/admin/users/{id}/card",post(admin_operations::card))
-    .route("/api/v1/mini/admin/users/{id}/role",post(admin_operations::roles))
-    .route("/api/v1/mini/admin/support",get(admin_operations::tickets))
-    .route("/api/v1/mini/admin/support/{id}",get(admin_operations::ticket).post(admin_operations::edit_ticket))
-    .route("/api/v1/mini/admin/banks",get(admin::banks).post(admin_operations::create_bank))
-    .route("/api/v1/mini/admin/bank-terms",get(admin_operations::bank_terms))
-    .route("/api/v1/mini/admin/catalog",get(admin_operations::catalog).post(admin_operations::edit_catalog))
-    .route("/api/v1/mini/admin/bank-applications",get(admin_operations::applications))
-    .route("/api/v1/mini/admin/bank-applications/{id}",post(admin_operations::review_bank))
-    .route("/api/v1/mini/admin/banks/{id}",get(admin::bank).post(admin::edit_bank))
-    .route("/api/v1/mini/admin/banks/{id}/staff",post(admin::edit_staff))
-    .route("/api/v1/mini/admin/banks/{id}/policy",post(admin::edit_policy))
-    .route("/api/v1/mini/admin/banks/{id}/license",post(admin::edit_license))
-    .route("/api/v1/mini/admin/banks/{id}/product",post(admin::edit_product))
-    .route("/api/v1/mini/admin/users/{id}/{action}",post(admin::change_user))
-    .route("/api/v1/mini/admin/audit",get(admin::audit))
-    .route("/api/v1/mini/admin/overview",get(admin::overview))
-    .route("/api/v1/mini/admin/users",get(admin::users))
-    .route("/api/v1/mini/admin/finance",get(admin::finance))
-    .route("/api/v1/mini/admin/jobs",get(admin::jobs))
-    .route("/api/v1/mini/admin/schema",get(admin::schema))
-    .route("/api/v1/mini/admin/actions/{action}",post(admin::action))
     .route("/mini",get(mini::page))
     .route("/mini/bank",get(mini::bank_page))
     .route("/api/v1/mini/bank-session",post(mini::bank_session))
@@ -355,12 +321,10 @@ let password_slots=bounded_env("VELORA_PASSWORD_SLOTS",1,1,8)?;
     .route("/assets/mini-storage.js",get(mini::storage_js))
     .route("/assets/mini.js",get(mini::js))
     .route("/assets/mini.css",get(mini::css))
-    .route("/assets/mini-admin.js",get(mini::admin_js))
-    .route("/assets/mini-admin.css",get(mini::admin_css))
     .route("/api/v1/mini/exchange",post(mini::exchange))
     .route("/api/v1/mini/resume",post(mini::resume))
     .route("/api/v1/mini/view/{view}",get(mini::read))
-    .route("/api/v1/mini/admin",get(mini::admin)).route("/api/v1/mini/register",post(mini::register))
+    .route("/api/v1/mini/register",post(mini::register))
     .route("/api/v1/mini/logout",post(mini::logout))
     .route("/api/v1/mini/email",get(mini::email_state).post(mini::email_attach))
     .route("/api/v1/mini/email/confirm",post(mini::email_confirm))

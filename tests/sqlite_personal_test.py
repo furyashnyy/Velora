@@ -14,6 +14,12 @@ class Personal(unittest.TestCase):
     def tearDown(self):self.db.close();self.tmp.cleanup()
     def query(self,name,*args):
         row=self.db.execute((ROOT/'queries'/f'{name}.sql').read_text(),args).fetchone();return None if row is None else json.loads(row[0])
+    def upgrade_read_models(self):
+        # The test creates a legacy posting first, then exercises the deployed
+        # history/receipt SQL after upgrade, including its newer report tables.
+        for migration in sorted((ROOT/'migrations').glob('*.sql')):
+            if migration.name[:4]>'0002':
+                self.db.executescript(migration.read_text())
     def budget(self,owner=None,cur='SIM:VLR',ev='transfer',n=15000):
         i=uid();self.db.execute('INSERT INTO personal_budgets(user_id,id,label,currency,event_type,limit_minor) VALUES(?,?,?,?,?,?)',(owner or self.u,i,'monthly',cur,ev,n));return i
     def contact(self,owner=None,account=None,label='Bob'):
@@ -73,10 +79,12 @@ class Personal(unittest.TestCase):
         i=self.template()
         with self.assertRaises(sqlite3.IntegrityError):self.db.execute('UPDATE payment_templates SET recipient=? WHERE id=?',(self.a,i))
     def test_receipt_private(self):
+        self.upgrade_read_models()
         self.assertEqual(self.query('receipt',self.u,self.j,self.a)['amount_minor'],'-12345');self.assertIsNone(self.query('receipt',self.v,self.j,self.a));self.assertEqual(self.query('receipt',self.v,self.j,self.b)['amount_minor'],'12345')
     def test_accounts_real_balance(self):
         self.assertEqual(self.query('accounts',self.u)['accounts'][0]['balance_minor'],'87655');self.assertEqual(self.query('accounts',self.v)['accounts'][0]['balance_minor'],'112345')
     def test_history_private(self):
+        self.upgrade_read_models()
         self.assertEqual({i['account_id'] for i in self.query('history',self.u)['items']},{self.a});self.assertEqual({i['account_id'] for i in self.query('history',self.v)['items']},{self.b})
     def test_catalog_dynamic(self):
         self.db.execute("INSERT INTO currencies(code,name) VALUES('SIM:XYZ','Test')");self.assertIn('SIM:XYZ',{x['code'] for x in self.query('catalog')['currencies']})

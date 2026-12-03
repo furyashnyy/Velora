@@ -10,7 +10,7 @@ function pendingCheckoutId(){let saved='';try{saved=sessionStorage.getItem('velo
 let currentAccountUsername='';
 function setCurrentAccountUsername(value){currentAccountUsername=typeof value==='string'?value.trim():'';if(typeof syncCardHolders==='function')syncCardHolders();const avatar=$('profile-initial');if(avatar)avatar.textContent=[...currentAccountUsername].slice(0,2).join('').toLocaleUpperCase()||'—';}
 function dateLabel(s){const d=new Date(s);return Number.isNaN(d.getTime())?s:new Intl.DateTimeFormat(window.VeloraI18n?window.VeloraI18n.locale():'ru-RU',{dateStyle:'medium',timeStyle:'short'}).format(d)}
-const errors={currency_burn_disabled:'Сжигание валюты отключено. Включить его может администратор Velora.',smtp_unavailable:'Сервис отправки почты временно недоступен. Повторите позже.',tariff_changed:'Тариф изменился. Обновите условия.',company_name_taken:'Название уже занято.',invalid_company_name:'Некорректное название компании.',unauthorized:'Неверные данные или сессия истекла.',invalid_credentials_format:'Имя: 3–32 латинских строчных символа, цифры или _. Пароль: от 12 символов.',username_unavailable:'Это имя недоступно.',starter_fund_exhausted:'Стартовый фонд исчерпан.',insufficient_funds:'Недостаточно средств.',insufficient_bank_reserves:'Недостаточно свободного резерва банка.',recipient_unavailable:'Карта или банк для зачисления недоступны. Проверьте номер и валюту, затем обновите перевод.',same_account:'Нельзя переводить на тот же счёт.',idempotency_conflict:'Ключ операции уже использован с другими данными.',rate_limited:'Слишком много попыток. Повторите через минуту.',busy:'Сервер занят. Повторите позже.',invalid_amount:'Некорректная сумма.',database_error:'Ошибка сервера. Проверьте историю перед новым переводом.',network_error:'Нет ответа сервера. Повторите тот же запрос.',account_not_found:'Счёт недоступен.',email_unavailable:'На этот email уже есть аккаунт.',account_frozen:'Аккаунт заморожен перед удалением. Отмените удаление, чтобы снова пользоваться банком.',confirmation_mismatch:'Фраза подтверждения введена неверно.',password_incorrect:'Неверный пароль.',mfa_required:'Введите код двухфакторной защиты.',mfa_invalid:'Код двухфакторной защиты не подошёл.',mfa_unavailable:'Двухфакторная защита временно недоступна.'};
+const errors={currency_burn_disabled:'Сжигание валюты отключено в настройках сервера.',smtp_unavailable:'Сервис отправки почты временно недоступен. Повторите позже.',tariff_changed:'Тариф изменился. Обновите условия.',company_name_taken:'Название уже занято.',invalid_company_name:'Некорректное название компании.',unauthorized:'Неверные данные или сессия истекла.',invalid_credentials_format:'Имя: 3–32 латинских строчных символа, цифры или _. Пароль: от 12 символов.',username_unavailable:'Это имя недоступно.',starter_fund_exhausted:'Стартовый фонд исчерпан.',insufficient_funds:'Недостаточно средств.',insufficient_bank_reserves:'Недостаточно свободного резерва банка.',recipient_unavailable:'Карта или банк для зачисления недоступны. Проверьте номер и валюту, затем обновите перевод.',same_account:'Нельзя переводить на тот же счёт.',idempotency_conflict:'Ключ операции уже использован с другими данными.',rate_limited:'Слишком много попыток. Повторите через минуту.',busy:'Сервер занят. Повторите позже.',invalid_amount:'Некорректная сумма.',database_error:'Ошибка сервера. Проверьте историю перед новым переводом.',network_error:'Нет ответа сервера. Повторите тот же запрос.',account_not_found:'Счёт недоступен.',email_unavailable:'На этот email уже есть аккаунт.',account_frozen:'Аккаунт заморожен перед удалением. Отмените удаление, чтобы снова пользоваться банком.',confirmation_mismatch:'Фраза подтверждения введена неверно.',password_incorrect:'Неверный пароль.',mfa_required:'Введите код двухфакторной защиты.',mfa_invalid:'Код двухфакторной защиты не подошёл.',mfa_unavailable:'Двухфакторная защита временно недоступна.'};
 function msg(id,text='',error=false){$(id).textContent=text;$(id).classList.toggle('error',error)}
 async function api(path,method='GET',body,key){const h={};if(token&&token!=='cookie')h.Authorization='Bearer '+token;if(body)h['Content-Type']='application/json';if(key)h['Idempotency-Key']=key;const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),path.startsWith('/auth/email/')||path==='/security/step-up'?35000:15000);let r,data;try{r=await fetch('/api/v1'+path,{method,headers:h,body:body?JSON.stringify(body):undefined,cache:'no-store',credentials:MINI_BANK?'omit':'same-origin',signal:controller.signal,redirect:'error'});data=await r.json()}catch(e){const error=new Error(e.name==='AbortError'?'request_timeout':e instanceof SyntaxError?'database_error':'network_error');error.requestId=r?.headers?.get?.('x-request-id')||'';throw error}finally{clearTimeout(timeout)}if(!r.ok){const error=new Error(data.error||'database_error');error.status=r.status;error.requestId=r.headers?.get?.('x-request-id')||'';throw error}return data;}
 function err(e){const message=errors[e.message]||(e.message==='request_timeout'?'Сервер не ответил вовремя.':'Операция не выполнена.');return message+(typeof e.requestId==='string'&&/^[a-f0-9-]{36}$/i.test(e.requestId)?' · ID: '+e.requestId:'')}
@@ -346,22 +346,16 @@ function authApplyLang(){
 }
 function authError(text){msg('auth-error',text||'',!!text)}
 let authWorking=false,registerPassword='',verifyResendAt=0,resetResendAt=0;
-let ownerRecoveryCode='';
-Object.assign(AUTH_I18N.en,{owner_recovery_open:'Use recovery code',owner_recovery_title:'Recovery sign-in',owner_recovery_help:'Use the one-time code from the Telegram admin overview.',owner_recovery_code:'Recovery code',owner_recovery_invalid:'The recovery code is invalid or has expired.'});
-Object.assign(AUTH_I18N.ru,{owner_recovery_open:'Войти с резервным кодом',owner_recovery_title:'Резервный вход',owner_recovery_help:'Введи одноразовый код из раздела «Обзор» админ-панели в Telegram.',owner_recovery_code:'Резервный код',owner_recovery_invalid:'Резервный код неверен или уже истёк.'});
 
 Object.assign(AUTH_I18N.en,{resend:'Resend code',sent_again:'A new code has been requested.'});
 Object.assign(AUTH_I18N.ru,{resend:'Отправить код повторно',sent_again:'Запрошен новый код.'});
-function clearAuthSecrets(){ownerRecoveryCode='';registerPassword='';authPassword='';verifyResendAt=0;resetResendAt=0;for(const id of ['password','login-password','login-mfa','owner-recovery-code','email-code','reset-code','reset-password'])$(id).value='';}
+function clearAuthSecrets(){registerPassword='';authPassword='';verifyResendAt=0;resetResendAt=0;for(const id of ['password','login-password','login-mfa','email-code','reset-code','reset-password'])$(id).value='';}
 function syncResend(){for(const [id,deadline] of [['verify-resend',verifyResendAt],['reset-resend',resetResendAt]]){const btn=$(id),left=Math.max(0,Math.ceil((deadline-Date.now())/1000));btn.disabled=authWorking||left>0||(id==='verify-resend'&&!registerPassword);const label=authT('resend')+(left?' · '+left+' s':'');if(btn.textContent!==label)btn.textContent=label;}}
 setInterval(()=>{if(!$('auth').hidden&&['verify','reset'].includes(authScreen))syncResend();},1000);
 function syncAuthControls(){syncResend();const screen=document.querySelector('#auth .rev-screen.is-active');if(!screen)return;const b=screen.querySelector('[data-auth-action="register-email"],[data-auth-action="login-email"]');if(b){const value=screen.querySelector('input[type=email]').value.trim();b.disabled=authWorking||!(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value));}}
 function authBusy(v){authWorking=v;document.querySelectorAll('#auth button:not(#auth-lang)').forEach(b=>b.disabled=v);syncAuthControls();}
-const AUTH_ORDER={welcome:0,login:1,'login-password':2,'owner-recovery':2,mfa:3,forgot:1,reset:2,'reset-password':3,register:1,'register-password':2,verify:3};
+const AUTH_ORDER={welcome:0,login:1,'login-password':2,mfa:3,forgot:1,reset:2,'reset-password':3,register:1,'register-password':2,verify:3};
 function authOpen(screen){
-  if(screen==='login-password'&&authScreen==='mfa'&&ownerRecoveryCode)screen='owner-recovery';
-  if(screen==='owner-recovery'&&$('owner-recovery-tab').hidden)screen='login-password';
-  if(screen!=='mfa'){ownerRecoveryCode='';$('owner-recovery-code').value='';}
 
   if(screen!=='verify'){registerPassword='';verifyResendAt=0;$('email-code').value='';}
   if(!['reset','reset-password'].includes(screen))resetResendAt=0;
@@ -414,7 +408,6 @@ async function restoreMiniBank(code){
     await authEnter(data);
     if(!token||$('dashboard').hidden)return false;
     $('mini-bank-gate').hidden=true;
-    miniRequest('admin',null,'GET').then(v=>{if(v.admin===true&&token)$('mini-admin-link').hidden=false;}).catch(()=>{});
     return true;
   }catch(e){
     if(e.message==='mfa_required'||e.message==='mfa_invalid'){miniGate(e.message==='mfa_invalid'?'Неверный код двухфакторной защиты.':'Подтвердите вход кодом двухфакторной защиты.',true);return false;}
@@ -548,21 +541,10 @@ $('auth-form').onsubmit=async e=>{
       const d=await api('/auth/email/login','POST',{email:authEmail,password:p});
       await authEnter(d);return;
     }
-    if(screen==='owner-recovery'){
-      const input=$('owner-recovery-code'),recovery=input.value.trim();input.value='';
-      if($('owner-recovery-tab').hidden||!/^v-[a-f0-9]{24}$/i.test(recovery)){authError(authT('owner_recovery_invalid'));return;}
-      oidcPending=false;ownerRecoveryCode=recovery;authBusy(true);
-      await api('/auth/browser/recovery','POST',{email:authEmail,recovery_code:recovery});
-      await authEnter({token:'cookie'});return;
-    }
     if(screen==='mfa'){
       const code=$('login-mfa').value.trim();
       if(!code){authError(authT('code_invalid'));return;}
       authBusy(true);if(oidcPending){await finishOidc(code);return;}
-      if(ownerRecoveryCode){
-        await api('/auth/browser/recovery','POST',{email:authEmail,recovery_code:ownerRecoveryCode,code});
-        await authEnter({token:'cookie'});return;
-      }
       const d=await api('/auth/email/login','POST',{email:authEmail,password:authPassword,code});
       await authEnter(d);return;
     }
@@ -586,9 +568,6 @@ $('auth-form').onsubmit=async e=>{
   }catch(err0){
     if(err0.message==='mfa_required'){authOpen('mfa');authError(errors.mfa_required);}
     else if(err0.message==='mfa_invalid'){authOpen('mfa');authError(errors.mfa_invalid);}
-    else if((screen==='owner-recovery'||(screen==='mfa'&&ownerRecoveryCode))&&['unauthorized','not_found'].includes(err0.message)){
-      authOpen('owner-recovery');authError(authT('owner_recovery_invalid'));
-    }
     else if(err0.message==='email_unavailable'){authOpen('register');authError(authT('email_taken'));}
     else if(err0.message==='rate_limited'){authError(authT('rate'));}
     else if(screen==='verify'&&['invalid_action','unauthorized','password_incorrect'].includes(err0.message)){authError(authT('code_invalid'));}

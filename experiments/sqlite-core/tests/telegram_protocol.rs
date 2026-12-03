@@ -95,24 +95,6 @@ async fn passwordless_verified_email_bank_and_step_up(){
 }
 
 #[tokio::test]
-async fn separate_admin_exchange_rejects_replay_and_wrong_identity(){
- let dir=Temp::new();let db=core::open(&dir.0.join("db.sqlite3")).await.unwrap();
- let bot="local-test-fixture-not-a-real-bot-token";let tid=9876543210;
- let p=proof(bot,tid,"admin",0);
- assert!(telegram::owner_exchange(&db,&p,bot,tid+1).await.is_err());
- assert!(telegram::owner_exchange(&db,&p,"incorrect",tid).await.is_err());
- assert!(telegram::owner_exchange(&db,&proof(bot,tid,"old-admin",301),bot,tid).await.is_err());
- let d=telegram::owner_exchange(&db,&p,bot,tid).await.unwrap();
- assert_eq!(d["scope"],"owner:admin");assert_eq!(d["expires_in"],900);
- let token=d["token"].as_str().unwrap();
- assert_eq!(telegram::owner_identity(&db,token).await.unwrap(),tid);
- assert!(telegram::read(&db,token,"home").await.is_err());
- assert!(matches!(telegram::owner_exchange(&db,&p,bot,tid).await,Err(Error::MiniReplay)));
- assert!(telegram::owner_logout(&db,token).await.unwrap());
- assert!(telegram::owner_identity(&db,token).await.is_err());
- db.close().await;
-}
-#[tokio::test]
 async fn suspension_prevents_new_bank_and_mini_sessions_without_deleting_account(){
  let _fixture=PASSWORD_FIXTURE.lock().await;
  let dir=Temp::new();let db=core::open(&dir.0.join("db.sqlite3")).await.unwrap();

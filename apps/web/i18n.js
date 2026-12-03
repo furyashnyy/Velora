@@ -388,7 +388,7 @@ Object.assign(D, {
 'Проверить и перевести':'Review and transfer',
 'Проверить операцию':'Review transaction',
 'Сначала покажем детали. Списание только после подтверждения.':'Review the details before you confirm. Nothing is debited yet.',
-'Сжигание валюты отключено. Включить его может администратор Velora.':'Currency burning is disabled. A Velora administrator can enable it.',
+'Сжигание валюты отключено в настройках сервера.':'Currency burning is disabled in the server configuration.',
 'Средства будут списаны без возврата. Запрос действителен 5 минут.':'The funds will be debited permanently. This quote expires in 5 minutes.',
 'Проверить перевод':'Review transfer',
 'Проверить условия':'Review terms',
@@ -552,7 +552,6 @@ Object.assign(D, {
 'я согласен с удалением моего аккаунта':'I agree to delete my account',
 });
 Object.assign(D, {
-'Админ-панель':'Admin panel',
 'Активен':'Active',
 'Активна':'Active',
 'Активна · отдельный капитал':'Active · separate capital',
@@ -1221,7 +1220,6 @@ Object.assign(D, {
 'Войдите через Telegram':'Sign in with Telegram',
 'Ваш банк в Telegram':'Your bank in Telegram',
 'Вход и регистрация доступны только через Telegram. Логин и пароль веб-банка здесь не используются. Один Telegram — один аккаунт Velora.':'Sign-in and registration are available only via Telegram. The web bank login and password are not used here. One Telegram account per Velora account.',
-'Админ':'Admin',
 'Счета':'Accounts',
 'История':'History',
 'Загрузка…':'Loading…',
@@ -1384,7 +1382,7 @@ Object.assign(D, {
     'Поиск продуктов':'Search products','Поиск уведомлений':'Search notifications','Поддержка и обращения':'Support and requests',
     'Поступления':'Incoming','Расходы':'Outgoing','Фильтры операций':'Transaction filters','Сбережения':'Savings',
     'Бонусы':'Rewards','Открыть банк':'Open bank','Вернуться в Velora':'Return to Velora',
-    'Откройте Velora из Telegram.':'Open Velora from Telegram.','Администрирование':'Administration',
+    'Откройте Velora из Telegram.':'Open Velora from Telegram.',
     'Код двухфакторной защиты':'Two-factor code','Подтвердите вход кодом двухфакторной защиты.':'Confirm sign-in with your two-factor code.',
     'Неверный код двухфакторной защиты.':'Incorrect two-factor code.',
     'Сессия банка завершена. Вернитесь в Velora для входа.':'Bank session ended. Return to Velora to sign in.',

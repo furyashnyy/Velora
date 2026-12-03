@@ -1,7 +1,7 @@
-"""Regression coverage for administrator ledger and card guards.
+"""Regression coverage for historical ledger, card and audit guards after admin removal.
 
 Uses a disposable SQLite database and the existing synthetic account fixtures.
-Run with: python3 -m unittest discover -s tests -p 'sqlite_admin_test.py'
+Run with: python3 -m unittest discover -s tests -p 'sqlite_retired_admin_guards_test.py'
 """
 import json
 import pathlib
@@ -12,15 +12,7 @@ from sqlite_core_test import connect, register, uid
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
 ROOT = REPO / 'experiments/sqlite-core/migrations'
-ADMIN_SRC = REPO / 'apps/sqlite-server/src'
-
-
-def sql_const(name, module='admin.rs'):
-    # Execute the same read filters the Rust handlers use on the deployed schema.
-    return (ADMIN_SRC / module).read_text().split(f'const {name}:&str="', 1)[1].split('";', 1)[0]
-
-
-class AdminGuards(unittest.TestCase):
+class HistoricalAdminGuards(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.db = connect(pathlib.Path(self.tmp.name) / 'admin.db')
@@ -119,46 +111,12 @@ class AdminGuards(unittest.TestCase):
         self.assertEqual(self.db.execute('PRAGMA foreign_key_check').fetchall(), [])
 
 
-    def test_user_status_filter_respects_visible_status_and_lookup(self):
-        cust = self.customer
-        self.db.execute("INSERT INTO admin_suspensions(user_id,telegram_admin_id) VALUES(?,12345)", (cust,))
-        self.db.execute("UPDATE users SET deletion_due_at=unixepoch()+600 WHERE id=?", (cust,))
-        self.db.execute("INSERT INTO telegram_links(user_id,telegram_id) VALUES(?,123456)", (cust,))
-        select = 'SELECT id FROM users WHERE ' + sql_const('USER_FILTER')
-        self.assertEqual(self.db.execute(select, ('CUSTOMER_FIXTURE', 'suspended')).fetchall(), [(cust,)])
-        self.assertEqual(self.db.execute(select, ('123456', 'suspended')).fetchall(), [(cust,)])
-        self.assertEqual(self.db.execute(select, ('customer_fixture', 'pending_deletion')).fetchall(), [])
-        self.db.execute("DELETE FROM admin_suspensions WHERE user_id=?", (cust,))
-        self.assertEqual(self.db.execute(select, (cust, 'pending_deletion')).fetchall(), [(cust,)])
-
-    def test_support_queue_filter_combines_search_and_assignment(self):
-        found, assigned, closed = uid(), uid(), uid()
-        self.db.executemany("INSERT INTO support_tickets(id,owner_id,agent_id,subject,status) VALUES(?,?,?,?,?)", [
-            (found, self.customer, None, 'Question about transfer', 'open'),
-            (assigned, self.customer, self.reviewer, 'Question about transfer', 'open'),
-            (closed, self.customer, None, 'Question about transfer', 'closed'),
-        ])
-        select = 'SELECT t.id FROM support_tickets t JOIN users u ON u.id=t.owner_id WHERE ' + sql_const('TICKET_FILTER', 'admin_operations.rs')
-        self.assertEqual(self.db.execute(select, ('QUESTION', 'unassigned')).fetchall(), [(found,)])
-        self.assertEqual(self.db.execute(select, ('', 'closed')).fetchall(), [(closed,)])
-        self.assertEqual(self.db.execute(select, (assigned, 'unassigned')).fetchall(), [])
-
-    def test_audit_search_binds_kind_label_and_actor_and_system_records_are_immutable(self):
-        self.db.execute("INSERT INTO admin_user_events(telegram_admin_id,user_id,action) VALUES(12345,?,'suspend')", (self.customer,))
-        self.db.execute("INSERT INTO admin_edit_events(telegram_admin_id,target_kind,target_id,target_label,action,fields) VALUES(65432,'bank','velora','Velora','edit_bank','{}')")
+    def test_historical_system_audit_is_immutable(self):
         operation = uid()
-        self.db.executemany("INSERT INTO admin_operations(operation_id,telegram_admin_id,target_kind,target_id,target_label,action,fields) VALUES(?,12345,'system',?,'Background jobs',?,?)", [
-            (uid(), operation, 'system_request', '{"action":"maintenance"}'),
-            (uid(), operation, 'system_completed', '{"result":{"ran":[]}}'),
-        ])
-        select = sql_const('AUDIT_EVENTS') + ' SELECT action FROM events WHERE ' + sql_const('AUDIT_FILTER') + ' ORDER BY time DESC,source DESC,seq DESC'
-        self.assertEqual(self.db.execute(select, ('user', '12345')).fetchall(), [('suspend',)])
-        self.assertEqual(self.db.execute(select, ('bank', 'VELORA')).fetchall(), [('edit_bank',)])
-        self.assertEqual(self.db.execute(select, ('system', operation)).fetchall(), [('system_completed',), ('system_request',)])
-        self.assertEqual(self.db.execute(select, ('bank', '12345')).fetchall(), [])
-        select_payload = sql_const('AUDIT_EVENTS') + ' SELECT ' + sql_const('AUDIT_PAYLOAD') + ' FROM events WHERE ' + sql_const('AUDIT_FILTER') + ' LIMIT ?3 OFFSET ?4'
-        payload = json.loads(self.db.execute(select_payload, ('user', '12345', 20, 0)).fetchone()[0])
-        self.assertEqual((payload['user_id'], payload['target_kind'], payload['fields']['sessions']), (self.customer, 'user', 0))
+        self.db.execute(
+            "INSERT INTO admin_operations(operation_id,telegram_admin_id,target_kind,target_id,target_label,action,fields) VALUES(?,12345,'system',?,'Background jobs','system_request','{}')",
+            (uid(), operation),
+        )
         with self.assertRaisesRegex(sqlite3.IntegrityError, 'immutable admin operation'):
             self.db.execute("UPDATE admin_operations SET action='changed' WHERE target_id=?", (operation,))
         with self.assertRaisesRegex(sqlite3.IntegrityError, 'immutable admin operation'):

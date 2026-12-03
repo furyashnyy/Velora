@@ -22,7 +22,7 @@ def main():
         with socket.socket() as sock:
             sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
         (work/'compose.local.yaml').write_text(f'services:\n  app:\n    ports: ["127.0.0.1:{port}:8080"]\n')
-        (work/'.env').write_text(f'POSTGRES_DB=velora\nPOSTGRES_USER=velora\nPOSTGRES_PASSWORD={secrets.token_hex(32)}\nRUNTIME_DB_PASSWORD={secrets.token_hex(32)}\nAPP_ENV=development\nALLOWED_HOSTS=127.0.0.1:{port}\nBANK_HOST=\nLANDING_HOST=\nTELEGRAM_BOT_TOKEN=\nTELEGRAM_OWNER_IDS=\nVELORA_MFA_KEY={secrets.token_hex(32)}\n')
+        (work/'.env').write_text(f'POSTGRES_DB=velora\nPOSTGRES_USER=velora\nPOSTGRES_PASSWORD={secrets.token_hex(32)}\nRUNTIME_DB_PASSWORD={secrets.token_hex(32)}\nAPP_ENV=development\nALLOWED_HOSTS=127.0.0.1:{port}\nBANK_HOST=\nLANDING_HOST=\nTELEGRAM_BOT_TOKEN=\nVELORA_MFA_KEY={secrets.token_hex(32)}\n')
         (work/'.env').chmod(0o600)
         env['TEST_BASE_URL']=f'http://127.0.0.1:{port}'
         for path in (work/'tests/legacy_postgres').glob('*_smoke.py'):

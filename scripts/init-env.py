@@ -16,7 +16,6 @@ def main():
     for name in ('pay', 'merchant', 'terminal', 'developers'):
         parser.add_argument(f'--{name}-host', help=f'Optional HTTPS {name} host; requires --domain and --bank-host')
     parser.add_argument('--telegram',action='store_true',help='Prompt for a fresh bot token without echoing')
-    parser.add_argument('--owner-ids',default='',help='Optional comma-separated numeric Telegram user IDs')
     parser.add_argument('--output',type=Path,default=root/'.env')
     args=parser.parse_args()
     domain=(args.domain or '').lower()
@@ -30,7 +29,6 @@ def main():
         if not (domain and bank) or len(host)>253 or not all(re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?',x) for x in host.split('.')) or host in (domain,bank,*service_hosts.values()):
             parser.error(f'{name} host must be distinct and requires --domain and --bank-host')
         service_hosts[f'{name.upper()}_HOST']=host
-    if args.owner_ids and (not args.telegram or not all(re.fullmatch(r'[1-9][0-9]{0,18}',x) and int(x)<=2**63-1 for x in args.owner_ids.split(',')) or len(set(args.owner_ids.split(',')))!=len(args.owner_ids.split(','))):parser.error('owner IDs require Telegram and distinct numeric user IDs')
     if args.output.exists() or args.output.is_symlink():parser.error('output already exists; preserve the current secrets')
     token=getpass.getpass('New Telegram bot token: ') if args.telegram else ''
     if args.telegram and not re.fullmatch(r'[0-9]+:[A-Za-z0-9_-]{20,100}',token):parser.error('invalid token format')
@@ -45,7 +43,7 @@ def main():
         for key,host in service_hosts.items():text=text.replace(key+'=\n',key+'='+host+'\n')
     text=text.replace('# VELORA_RUST_IMAGE=rust:bookworm','VELORA_RUST_IMAGE=rust:bookworm')
     if token:
-        text=text.replace('TELEGRAM_BOT_TOKEN=\n','TELEGRAM_BOT_TOKEN='+token+'\n').replace('TELEGRAM_OWNER_IDS=\n','TELEGRAM_OWNER_IDS='+args.owner_ids+'\n')
+        text=text.replace('TELEGRAM_BOT_TOKEN=\n','TELEGRAM_BOT_TOKEN='+token+'\n')
         if domain:text=text.replace('TELEGRAM_MINI_ORIGIN=\n','TELEGRAM_MINI_ORIGIN=https://'+(bank or domain)+'\n')
     fd=os.open(args.output,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
     with os.fdopen(fd,'w') as f:f.write(text)

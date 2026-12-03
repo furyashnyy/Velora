@@ -15,7 +15,12 @@ class PreflightTests(unittest.TestCase):
     def test_mfa_key(self):self.check_error('VELORA_MFA_KEY','0'*64)
     def test_mfa_warning(self):self.env.pop('VELORA_MFA_KEY');self.assertIn('VELORA_MFA_KEY',p.check(self.env)[1][0])
     def test_slots(self):self.check_error('VELORA_PASSWORD_SLOTS','99')
-    def test_owners(self):self.check_error('TELEGRAM_OWNER_IDS','-1')
+    def test_retired_owner_flags_do_not_configure_admin_access(self):
+        self.env.update(TELEGRAM_OWNER_IDS='-1',TELEGRAM_ADMIN_IDS='42',VELORA_OWNER_RECOVERY='1')
+        failures,warnings=p.check(self.env)
+        self.assertEqual(failures,[])
+        for key in ('TELEGRAM_OWNER_IDS','TELEGRAM_ADMIN_IDS','VELORA_OWNER_RECOVERY'):
+            self.assertTrue(any(x.startswith(key+': ignored') for x in warnings))
     def test_mini_origin(self):self.check_error('TELEGRAM_MINI_ORIGIN','https://example.invalid/path')
     def test_db_override(self):self.check_error('DATABASE_URL','postgresql://test')
     def test_duplicate_env(self):
