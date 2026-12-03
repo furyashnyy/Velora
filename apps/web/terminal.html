@@ -69,13 +69,13 @@
                 </span>
               </label>
               <label>Назначение<input id="invoice-desc" required maxlength="120" placeholder="Оплата по счёту"></label>
-              <button id="invoice-submit" type="submit" class="primary">К оплате <span aria-hidden="true">→</span></button>
               <div class="pos-keypad" id="pos-keypad" role="group" aria-label="Цифровая клавиатура">
                 <button type="button" data-digit="1">1</button><button type="button" data-digit="2">2</button><button type="button" data-digit="3">3</button>
                 <button type="button" data-digit="4">4</button><button type="button" data-digit="5">5</button><button type="button" data-digit="6">6</button>
                 <button type="button" data-digit="7">7</button><button type="button" data-digit="8">8</button><button type="button" data-digit="9">9</button>
                 <button type="button" data-digit="," aria-label="Запятая">,</button><button type="button" data-digit="0">0</button><button type="button" data-digit="back" aria-label="Удалить последнюю цифру">⌫</button>
               </div>
+              <button id="invoice-submit" type="submit" class="primary">К оплате <span aria-hidden="true">→</span></button>
             </form>
             <button id="invoice-retry" hidden class="soft" type="button">Повторить тот же запрос</button>
             <p class="muted" id="invoice-key" hidden></p>
@@ -161,8 +161,15 @@
     </div>
     <div id="pos-menu-service" class="pos-stack" hidden>
       <button class="soft" data-pos-menu="back" type="button">← В меню</button>
+      <h3>Операции кассы</h3>
+      <button class="soft" data-pos-menu="history" type="button">Журнал платежей</button>
       <button class="soft" data-pos-menu="link" type="button">Проверить связь</button>
+      <button class="soft" data-pos-menu="info" type="button">Об устройстве</button>
       <button class="soft" data-pos-menu="dev" type="button" hidden>Режим разработчика</button>
+    </div>
+    <div id="device-info" hidden>
+      <dl><dt>Магазин</dt><dd id="info-merchant"></dd><dt>Терминал</dt><dd id="info-terminal"></dd><dt>Валюта</dt><dd id="info-currency"></dd><dt>Связь с Velora</dt><dd id="info-link"></dd></dl>
+      <button class="primary" data-pos-menu="service" type="button">Готово</button>
     </div>
   </dialog>
   <dialog id="pos-dev-panel" class="pos-menu" aria-labelledby="pos-dev-title">

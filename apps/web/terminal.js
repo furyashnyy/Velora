@@ -71,7 +71,12 @@ async function probe(){
 }
 $('pos-reconnect').onclick=()=>run(probe);
 const menu=$('pos-menu'),devPanel=$('pos-dev-panel');
-const setService=shown=>{$('pos-menu-main').hidden=shown;$('pos-menu-service').hidden=!shown;};
+function setService(shown){
+  $('device-info').hidden=true;
+  $('pos-menu-main').hidden=shown;
+  $('pos-menu-service').hidden=!shown;
+  $('pos-menu-title').textContent=shown?'Служебные операции':'Меню терминала';
+}
 $('terminal-menu').onclick=()=>{setService(false);menu.showModal();};
 $('pos-menu-close').onclick=()=>menu.close();
 $('pos-dev-close').onclick=()=>devPanel.close();
@@ -79,6 +84,17 @@ if(document.body.dataset.terminalDev==='true')menu.querySelector('[data-pos-menu
 menu.addEventListener('click',e=>{
   const target=e.target.closest('button[data-pos-menu]')?.dataset.posMenu;
   if(target==='service'||target==='back'){setService(target==='service');menu.querySelector(target==='service'?'[data-pos-menu="back"]':'[data-pos-menu="service"]').focus();return;}
+  if(target==='info'){
+    $('info-merchant').textContent=$('merchant-name').textContent;
+    $('info-terminal').textContent=$('terminal-name').textContent;
+    $('info-currency').textContent=currency;
+    $('info-link').textContent=$('pos-connect-state').textContent.trim();
+    $('pos-menu-service').hidden=true;
+    $('device-info').hidden=false;
+    $('pos-menu-title').textContent='Об устройстве';
+    $('device-info').querySelector('button').focus();
+    return;
+  }
   if(!['amount','history','link','dev'].includes(target))return;
   menu.close();
   if(target==='amount')$('invoice-amount').focus();
@@ -109,7 +125,7 @@ async function loadPayment(id,{quiet=false}={}){const before=current;const payme
  else if(!quiet&&!endings.has(current.status))dismissResult();
  sync();
 }
-$('device-form').onsubmit=e=>{e.preventDefault();run(async()=>{const key=$('device-key').value.trim();$('device-key').value='';if(!/^vpos_[0-9a-f]{64}$/i.test(key))throw Error('Некорректный формат ключа кассы.');const r=await api('/device/info',key);device=key;terminalBank=r.bank||null;currency=typeof r.currency==='string'&&r.currency.startsWith('SIM:')?r.currency.slice(4):currency;$('invoice-currency').textContent=currency;$('merchant-name').textContent=r.merchant;$('terminal-name').textContent=r.terminal;$('device-login').hidden=true;$('device-work').hidden=false;await history();});};
+$('device-form').onsubmit=e=>{e.preventDefault();run(async()=>{const key=$('device-key').value.trim();$('device-key').value='';if(!/^vpos_[0-9a-f]{64}$/i.test(key))throw Error('Некорректный формат ключа кассы.');const r=await api('/device/info',key);device=key;terminalBank=r.bank||null;currency=typeof r.currency==='string'&&r.currency.startsWith('SIM:')?r.currency.slice(4):currency;$('invoice-currency').textContent=currency;$('merchant-name').textContent=r.merchant;$('terminal-name').textContent=r.terminal;$('device-login').hidden=true;$('device-work').hidden=false;setService(false);menu.showModal();await history();});};
 $('device-exit').onclick=()=>{if(busy||pending&&!confirm('Неизвестен результат запроса. При повторном подключении проверьте историю. Отключить?'))return;device='';current=null;pending=null;terminalBank=null;dismissResult();$('device-work').hidden=true;$('device-login').hidden=false;$('payment-card').hidden=true;$('payment-list').replaceChildren();$('invoice-form').reset();$('print-receipt').textContent='';$('print-receipt').hidden=true;sync();};
 async function sendInvoice(){
   if(!pending||linkDown)return;

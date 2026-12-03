@@ -210,3 +210,27 @@ h2 { margin-top: 13px; font-size: clamp(41px,5.3vw,68px); }
   @keyframes mobile-front { from { transform: translate(-42%,-31%) rotate(-6deg) skewX(-5deg); opacity: .86; } }
   @keyframes mobile-back { from { transform: translate(-58%,-55%) rotate(5deg) skewX(-2deg); opacity: .84; } }
 }
+
+/* Printed-card palette and engraved artwork for the public site. */
+:root { --bg:#101510; --ink:#f8f8ef; --dim:#c1c7bb; --rule:#394337; }
+.top { min-height:70px; }
+.wordmark span,.kicker { color:#c9f577; }
+.opening { background:#e7ebdf; color:#10231b; }
+.hero { min-height:clamp(500px,47vw,700px); }
+.hero h1 { font-size:clamp(54px,7.7vw,118px); font-weight:680; letter-spacing:-.085em; }
+.hero-lead,.hero .subnote,.hero .status,.hero .quiet { color:#364c40; }
+.hero .status i { background:#376547; }
+.hero .primary { background:#183e2d; color:#fff; }
+.hero .primary:hover { background:#24543e; }
+.pill { border-radius:9px; }
+.hero-art .halo { display:none; }
+.hero-art .card-front { background:#c7ed84; color:#162e18; }
+.hero-art .card-front::before {
+  background:repeating-radial-gradient(ellipse at 97% 104%,transparent 0 7px,#284e3260 7.5px 8.5px,transparent 9px 12px);
+}
+.hero-art .card-mark { display:none; }
+.hero-art .card-back { background:#184935; color:#dae9cc; }
+.content { background:#111912; }
+.visual.bank-art,.visual.pay-art { background:#263229; border-radius:8px; }
+.feature .kicker,.world .kicker { color:#c7ed84; }
+@media(max-width:819px){ .hero {min-height:0;} }

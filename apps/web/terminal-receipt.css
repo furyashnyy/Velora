@@ -63,3 +63,16 @@
   .vpr-paper { width: min(76mm, 100%); margin: 0 auto; padding: 2mm; background: white; color: black; box-shadow: none; }
   .vpr-paper::after { display: none; }
 }
+
+#pos-result:is([data-result=error],[data-result=neutral]) .vpr-intro { margin-bottom:18px; }
+#pos-result:is([data-result=error],[data-result=neutral]) .vpr-intro::before {
+  display:grid; place-items:center; width:56px; height:56px; margin:0 auto 15px;
+  border:2px solid currentColor; border-radius:50%; font:500 38px/1 system-ui;
+}
+#pos-result[data-result=error] .vpr-intro::before { content:"×"; color:#ffaba2; }
+#pos-result[data-result=neutral] .vpr-intro::before { content:"i"; color:#e3d999; }
+#pos-result .vpr-actions button { flex:1 1 130px; min-height:48px; }
+
+.pos-result-window { background:var(--surface); }
+#pos-result .vpr-actions .vpr-close { background:var(--primary); color:var(--on-primary); font-weight:660; }
+#pos-result .vpr-actions .vpr-print { background:var(--control); color:var(--ink); }

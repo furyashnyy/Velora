@@ -204,3 +204,30 @@ button:disabled { opacity: .65; cursor: wait; }
   .qr-chevron { transition: transform .18s ease; }
   @keyframes pay-arrive { from { opacity: .85; transform: translateY(6px); } }
 }
+
+:root { --bg:#101713; --surface:#19241d; --soft:#26362b; --rule:#39473c; --accent:#c5ee87; --focus:#b6ee7d; }
+.pay-top { min-height:72px; }
+.pay-brand span { color:var(--accent); }
+.simulation { border:0; color:var(--dim); }
+.pay-intro { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr); gap:36px; align-items:center; }
+.pay-intro h1 { font-weight:640; letter-spacing:-.085em; }
+.pay-intro .pay-footer { grid-column:1/-1; }
+.pay-emblem { aspect-ratio:1; display:grid; place-items:center; position:relative; overflow:hidden; border-radius:8px; background:#c9ef90; color:#153327; }
+.pay-emblem b { position:absolute; bottom:8%; left:8%; font-size:clamp(20px,3vw,40px); letter-spacing:-.09em; }
+.pay-emblem b span { font-weight:500; }
+.contactless { width:65%; height:65%; display:grid; place-items:center; transform:rotate(-16deg); }
+.contactless i { grid-area:1/1; border:solid #224c34; border-width:0 min(2.3vw,30px) 0 0; border-radius:50%; height:96%; width:65%; }
+.contactless i:nth-child(2) { height:68%; translate:-19% 0; }
+.contactless i:nth-child(3) { height:40%; translate:-38% 0; }
+.checkout { gap:0; border-top:1px solid var(--rule); }
+.checkout .summary { padding:clamp(22px,4vw,50px) clamp(20px,3vw,38px); background:#dfe8d5; color:#172d20; }
+.summary :is(.description,.eyebrow,.metadata,.state) {color:#395543;}
+.summary .amount {color:#172d20;font-weight:650;}
+.checkout .methods { border:0; border-radius:0; padding:clamp(20px,3vw,38px); }
+.pay-shell .primary { background:var(--accent); color:#192815; border-radius:8px; }
+.pay-shell .primary:hover { background:#d4f7a6; }
+@media(max-width:720px){ .pay-intro {grid-template-columns:1fr;gap:24px;} .pay-emblem {aspect-ratio:2.3;} .contactless {height:86%;} }
+@media(prefers-reduced-motion:no-preference){
+  .pay-emblem .contactless { animation:wave-arrive .65s ease-out both; }
+  @keyframes wave-arrive { from { opacity:.7; translate:10px 0; } }
+}

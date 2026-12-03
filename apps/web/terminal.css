@@ -113,3 +113,37 @@ textarea{resize:vertical}
  body>*{display:none!important}
  #print-receipt:not([hidden]){display:block!important;max-width:72mm;margin-inline:auto;background:#fff;white-space:normal;overflow-wrap:anywhere;color:#000;background:#fff;font:13px ui-monospace,monospace}
 }
+
+:root { --canvas:#101612; --surface:#1b251e; --control:#29372d; --hover:#35483a; --primary:#c7ef8c; --on-primary:#192917; --rule:#354538; --dim:#b7c6b9; }
+.pos-wordmark span,.pos-guide ol li::marker {color:var(--primary);}
+.pos-head h1 {font-size:clamp(36px,5vw,64px);font-weight:640;letter-spacing:-.07em;}
+.panel {border-radius:10px;}
+.pos-tabs button[aria-pressed=true] {background:#dce5da;color:#17231b;}
+.pos-amount-field {background:transparent;padding:0;border-radius:0;border-bottom:1px solid var(--rule);}
+.pos-keypad button {min-height:52px;font-size:25px;font-weight:500;}
+#invoice-submit {min-height:54px;}
+.pos-menu {width:min(94vw,480px);padding:clamp(18px,4vw,32px);}
+.pos-menu-actions {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+.pos-menu-actions button {text-align:left;display:grid;align-content:space-between;min-height:108px;padding:14px;font-size:16px;}
+.pos-menu-actions button::before {font-size:26px;line-height:1;}
+[data-pos-menu=amount]::before {content:'＋';}
+[data-pos-menu=history]::before {content:'≡';}
+.pos-menu-actions [data-pos-menu=service]::before {content:'⚙';}
+#device-info dl {margin:20px 0 32px;}
+#device-info dt {color:var(--dim);font-size:13px;}
+#device-info dd {margin:2px 0 12px;padding-bottom:10px;border-bottom:1px solid var(--rule);overflow-wrap:anywhere;}
+#device-info .primary {width:100%;}
+@media(max-width:600px){
+  .pos-layout {padding-top:16px;}
+  .pos-layout:has(#device-work:not([hidden])) .pos-head {display:none;}
+  .pos-keypad button {min-height:48px;}
+}
+
+#pos-menu-service h3 {margin:.8rem 0 .15rem;}
+#pos-menu-service .soft {text-align:left;}
+@media(max-width:600px){
+  #pos-menu,.pos-result-window {margin:0;width:100%;max-width:none;height:100dvh;max-height:none;border-radius:0;padding:24px 18px;}
+  .pos-result-window #pos-result {display:flex;min-height:calc(100dvh - 92px);flex-direction:column;justify-content:center;}
+  .pos-result-window .vpr-actions {margin-top:auto!important;}
+  .pos-result-window .vpr-intro {margin-top:8vh;}
+}

@@ -102,3 +102,10 @@ dialog::backdrop{background:#0009}
   .gate-card { animation-duration: .44s; }
   .gate-form form { animation-delay: 0s; }
 }
+
+@media (prefers-reduced-motion:no-preference) {
+  .gate-art { animation:gold-float 7s ease-in-out infinite alternate; }
+  .gate-card::before { animation:gold-fan 7s ease-in-out infinite alternate; }
+  @keyframes gold-float { to { translate:0 -7px; } }
+  @keyframes gold-fan { to { transform:translate(-4px,-2px) rotate(-3deg); } }
+}
