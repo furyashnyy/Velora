@@ -173,7 +173,9 @@ async function loadCards(){
   if(!list.children.length)list.append(element('p','Загрузка…','muted vc-loading'));
   try{
     const r=await api('/cards');if(e!==epoch||s!==productSeq)return;
-    cardsCache=r.items||[];
+    const items=r.items||[];
+    if(document.body.classList.contains('mini-bank')&&list.querySelector('.card-tile')&&JSON.stringify(items)===JSON.stringify(cardsCache))return;
+    cardsCache=items;
     const previous=list.scrollLeft;list.replaceChildren();
     if(!cardsCache.length){
       const empty=element('div',undefined,'card-empty');
@@ -187,6 +189,7 @@ async function loadCards(){
     }else{
       for(const c of cardsCache){
         const b=element('button',undefined,'card-tile');b.type='button';b.setAttribute('aria-label','Открыть карту ···· '+cardNumber(c).last);
+        b.dataset.cardId=c.id;
         b.append(cardVisual(c));
         b.onclick=()=>openCard(c.id);
         list.append(b);
@@ -205,7 +208,14 @@ function styleCardAction(button,kind){
 async function loadCardDetail(){
   if(!activeCardId){show('cards');return;}
   const e=epoch,s=++cardSeq;
-  $('card-detail-card').replaceChildren(element('p','Загрузка…','muted'));
+  const cached=document.body.classList.contains('mini-bank')&&cardsCache.find(card=>card.id===activeCardId);
+  const stage=$('card-detail-card');
+  if(cached){
+    $('card-detail-title').textContent='Карта ···· '+cardNumber(cached).last;
+    const preview=flipCard(cached);
+    preview.inert=true;
+    stage.replaceChildren(preview);
+  }else stage.replaceChildren(element('p','Загрузка…','muted'));
   const reveal=$('card-detail-reveal');reveal.hidden=false;reveal.disabled=true;reveal.textContent='Реквизиты карты';reveal.setAttribute('aria-expanded','false');
   $('card-detail-meta').replaceChildren();$('card-detail-actions').replaceChildren();$('card-detail-history').replaceChildren();msg('card-detail-message');
   try{

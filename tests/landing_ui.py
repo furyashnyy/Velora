@@ -65,7 +65,7 @@ def run():
                 assert '<strong>AUR</strong>' in html and 'Аур &lt;тест&gt; &amp; рубеж' in html
                 assert 'ЦБ Аурии &lt;пример&gt;' in html and 'ЦБ Аурии <пример>' not in html
                 assert "CURRENCY_REGISTRY" not in html
-                for host, path in [("bank", "/bank"), ("pay", "/pay"), ("bank", "/merchant"), ("bank", "/developers")]:
+                for host, path in [("bank", "/bank"), ("pay", "/"), ("bank", "/merchant"), ("bank", "/developers")]:
                     assert f'href="https://{host}.example.test{path}"' in html
                 bank, _ = get("/", "bank.example.test")
                 assert '<title>Velora' in bank and 'href="/assets/auth-ui.css"' in bank

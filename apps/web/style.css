@@ -2258,3 +2258,17 @@ body .dev-panel code,body .dev-panel pre{-webkit-user-select:text;user-select:te
   #dashboard :is(.nav,.subnav button,.vx-action,.vx-product,.vx-pill,.vs-entry,.vp-row) { transition:none; }
   #dashboard :is(.nav,.subnav button,.vx-action,.vx-product,.vx-pill,.vs-entry,.vp-row):active { transform:none; }
 }
+
+/* Telegram owns the outer viewport. Keep the bank's fixed navigation and dialogs
+   relative to it while its document body handles wheel and touch scrolling. */
+html:has(body.mini-bank) { height:100%; overflow:hidden; }
+body.bank.mini-bank {
+  height:var(--vvh,100dvh); min-height:0; overflow-y:auto;
+  overscroll-behavior-y:contain; scrollbar-width:none;
+}
+body.bank.mini-bank:has(dialog[open]) {overflow-y:hidden;}
+@media (hover:hover) and (pointer:fine) {
+  body.bank.mini-bank {scrollbar-width:thin;scrollbar-color:rgba(132,139,153,.45) transparent;}
+}
+
+body.mini-bank #card-detail-card {width:min(100%,360px);margin-inline:auto;}

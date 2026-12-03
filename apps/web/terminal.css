@@ -17,7 +17,7 @@ a{color:inherit}
 button,input,textarea,select{font:inherit}
 button{cursor:pointer}
 button:disabled{opacity:.5;cursor:default}
-:where(button,a,input,select,textarea):focus-visible{outline:2px solid #a9c8ff;outline-offset:3px}
+:where(button,a,input,select,textarea):focus-visible{outline:2px solid #6fa0ff;outline-offset:3px}
 .pos-frame{width:min(calc(100% - 36px),1040px);margin-inline:auto}
 .pos-header{border-bottom:1px solid var(--rule)}
 .pos-header-inner{display:flex;justify-content:space-between;align-items:center;min-height:61px}
@@ -63,7 +63,7 @@ textarea{resize:vertical}
 .pos-live b{font-weight:650}
 .pos-amount-label{font-size:16px;color:var(--dim)}
 .pos-amount-field{display:flex;align-items:center;gap:10px;background:var(--canvas);border-radius:10px;padding:0 12px}
-.pos-amount-field:focus-within{outline:2px solid #a9c8ff;outline-offset:2px}
+.pos-amount-field:focus-within{outline:2px solid #6fa0ff;outline-offset:2px}
 .pos-amount-field input.pos-amount{min-height:70px;font-size:clamp(32px,7vw,50px);font-weight:720;letter-spacing:-.06em;font-variant-numeric:tabular-nums;background:none;padding:0;outline:none}
 .pos-unit{flex:none;color:var(--dim);font-size:14px}
 #invoice-submit{display:flex;align-items:center;justify-content:center;gap:12px;min-height:49px}
@@ -101,7 +101,6 @@ textarea{resize:vertical}
 @media(max-width:700px){.pos-grid{grid-template-columns:1fr;gap:13px}.pos-layout{padding-top:18px}.pos-guide{padding:12px 0}.pos-head{margin-bottom:14px}.pos-tabs{margin-bottom:14px}.pos-tabs button{flex:1}.pos-header-inner{min-height:54px}.pos-history{padding:4px 0}}
 @media(max-width:360px){.pos-frame{width:calc(100% - 26px)}.pos-inline-tools button{padding-inline:8px}.pos-keypad button{min-height:44px}}
 @media(prefers-reduced-motion:no-preference){
- .pos-head,.pos-grid:not([hidden]){animation:pos-enter .24s cubic-bezier(.2,.7,.25,1) both}
  .pos-menu[open]{animation:pos-enter .2s ease-out both}
  button{transition:background .16s ease,color .16s ease,transform .15s ease}
  .pos-keypad button:active:not(:disabled),.primary:active:not(:disabled){transform:scale(.97)}
@@ -114,11 +113,11 @@ textarea{resize:vertical}
  #print-receipt:not([hidden]){display:block!important;max-width:72mm;margin-inline:auto;background:#fff;white-space:normal;overflow-wrap:anywhere;color:#000;background:#fff;font:13px ui-monospace,monospace}
 }
 
-:root { --canvas:#101612; --surface:#1b251e; --control:#29372d; --hover:#35483a; --primary:#c7ef8c; --on-primary:#192917; --rule:#354538; --dim:#b7c6b9; }
+:root { --canvas:#151618; --surface:#202226; --control:#303338; --hover:#3c4046; --primary:#f4f5f6; --on-primary:#191c1f; --rule:#414449; --dim:#c9c9cd; }
 .pos-wordmark span,.pos-guide ol li::marker {color:var(--primary);}
 .pos-head h1 {font-size:clamp(36px,5vw,64px);font-weight:640;letter-spacing:-.07em;}
 .panel {border-radius:10px;}
-.pos-tabs button[aria-pressed=true] {background:#dce5da;color:#17231b;}
+.pos-tabs button[aria-pressed=true] {background:#e3ebfc;color:#191c1f;}
 .pos-amount-field {background:transparent;padding:0;border-radius:0;border-bottom:1px solid var(--rule);}
 .pos-keypad button {min-height:52px;font-size:25px;font-weight:500;}
 #invoice-submit {min-height:54px;}

@@ -507,3 +507,35 @@ body.admin-mode .admin-user-group .admin-list>.row .amount{overflow-wrap:anywher
 
 body.admin-mode .admin-users-tools .admin-filter{padding:0;border:0;border-radius:0;background:none}
 body.admin-mode .admin-users-tools .admin-filter-chip[aria-pressed="true"]{color:var(--text);background:var(--soft)}
+
+html:has(.shell) {height:100%;overflow:hidden;}
+body:has(.shell) {height:var(--mini-vh,100dvh);min-height:0;overflow:hidden;}
+body .shell {height:100%;min-height:0;overflow-y:auto;overscroll-behavior-y:contain;scrollbar-width:none;}
+body:has(dialog[open]) .shell {overflow-y:hidden;}
+@media(hover:hover) and (pointer:fine){
+  body .shell {scrollbar-width:thin;scrollbar-color:rgba(132,139,153,.45) transparent;}
+}
+body.admin-mode:not(.entry-mode) .heading {margin:20px 0 16px;}
+body.admin-mode:not(.entry-mode) #content {grid-template-columns:minmax(0,1fr);gap:22px;}
+body.admin-mode:not(.entry-mode) .admin-tabs {
+  position:static;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+  padding:0 0 14px;gap:8px;border:0;border-bottom:1px solid var(--line);
+  background:transparent;border-radius:0;
+}
+body.admin-mode .admin-tabs .admin-tab {
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:6px;min-height:58px;padding:8px 3px;border-radius:9px;
+  background:var(--surface);font-size:12px;
+}
+body.admin-mode .admin-tabs .admin-tab[aria-current=page] {
+  background:var(--admin-tint);color:var(--accent);box-shadow:inset 0 -2px var(--accent);
+}
+@media(min-width:660px){
+  body.admin-mode:not(.entry-mode) .admin-tabs {grid-template-columns:repeat(6,minmax(0,1fr));}
+  body.admin-mode .admin-tabs .admin-tab {flex-direction:row;min-height:46px;font-size:14px;}
+}
+body.admin-mode #content .admin-workspace {display:flex;flex-direction:column;gap:14px;}
+body.admin-mode #content .admin-workspace > * {margin-block:0;}
+body.admin-mode #content .admin-workspace > .admin-section-title {margin-top:8px;}
+body.admin-mode .admin-system-tabs {gap:10px;}
+body.admin-mode #content .admin-workspace > .admin-save {align-self:flex-start;padding-inline:18px;}

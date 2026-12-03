@@ -65,19 +65,18 @@ def run():
                         if block_css:
                             page.route("**/assets/developers.css", lambda route: route.abort())
                         response = page.goto(origin + "/", wait_until="load")
-                        assert response and response.ok and response.url == origin + "/developers"
-                        redirected = response.request.redirected_from
-                        assert redirected and redirected.response().status == 307
+                        assert response and response.ok and response.url == origin + "/"
+                        assert response.request.redirected_from is None
                         assert page.get_by_role("heading", level=1).is_visible()
                         assert page.locator("#velora-preloader, #velora-progress").count() == 0
                         assert page.get_by_role("link", name="Каталог JSON").get_attribute("href") == (
                             "https://bank.velora.test/api/v1/catalog"
                         )
                         assert page.get_by_role("link", name="кабинете терминала").get_attribute("href") == (
-                            "https://terminal.velora.test/terminal"
+                            "https://terminal.velora.test/"
                         )
                         assert page.get_by_role("link", name="Открыть тестовую оплату").get_attribute("href") == (
-                            "https://pay.velora.test/pay/test"
+                            "https://pay.velora.test/test"
                         )
 
                         if not block_css:
@@ -100,10 +99,10 @@ def run():
                                     page.screenshot(path=str(output / (label + "-payments.png")))
 
                         spec_link = page.get_by_role("link", name="Спецификация API (.json)")
-                        assert spec_link.get_attribute("href") == f"https://{host}/developers/api-specification.json"
+                        assert spec_link.get_attribute("href") == f"https://{host}/api-specification.json"
                         # TLS is terminated by Coolify in deployment. Exercise the
                         # same host and path directly over HTTP to the local app.
-                        spec_response = page.goto(origin + "/developers/api-specification.json")
+                        spec_response = page.goto(origin + "/api-specification.json")
                         assert spec_response and spec_response.ok and spec_response.json()["openapi"].startswith("3.")
                         original = page.goto(origin + "/developers/openapi.json")
                         assert original and original.ok and original.json() == spec_response.json()

@@ -1,9 +1,11 @@
 import importlib.util
+import json
 import pathlib
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('velora_preflight', ROOT/'scripts/deploy-preflight.py')
@@ -43,6 +45,46 @@ class ServiceHostsTest(unittest.TestCase):
             self.assertEqual(preflight.check(env)[0], [])
             self.assertEqual(env['ALLOWED_HOSTS'], 'example.test,bank.example.test,pay.example.test,merchant.example.test,terminal.example.test,dev.example.test')
             self.assertEqual(env['TERMINAL_HOST'], 'terminal.example.test')
+
+    def test_sdk_public_checkout_urls(self):
+        sys.path.insert(0, str(ROOT/'sdk/pay-python'))
+        try:
+            from velora_pay import VeloraPay
+        finally:
+            sys.path.pop(0)
+        pid = '771762cb-5f8c-4365-9866-e9865436e2eb'
+        api = 'https://api.example.test'
+        pay = 'https://pay.example.test'
+        key = 'vpos_' + 'a'*64
+        cases = []
+        for test_mode in (False, True):
+            client = VeloraPay(api, key, test_mode=test_mode)
+            path = ('/pay/test/' if test_mode else '/pay/') + pid
+            clean = path.removeprefix('/pay')
+            for url, expected in [(None, api+path), (path, api+path), (pay+clean, pay+clean), (pay+path, pay+path),
+                                  (pay+'/unrelated', None), (pay+clean+'?extra=1', None)]:
+                reply = dict(id=pid, checkout_path=path, checkout_url=url, test_mode=test_mode)
+                cases.append([reply, expected])
+                with self.subTest(test_mode=test_mode, url=url), patch.object(client, '_request', return_value=reply):
+                    args = dict(amount_minor='500', description='test', idempotency_key=pid)
+                    if expected is None:
+                        with self.assertRaises(ValueError):
+                            client.create_checkout(**args)
+                    else:
+                        self.assertEqual(client.create_checkout(**args)['checkout_url'], expected)
+        script = """
+import assert from 'node:assert/strict';
+import {VeloraPay} from './sdk/pay-js/index.mjs';
+const [api, key, cases] = process.argv.slice(1);
+for (const [reply, expected] of JSON.parse(cases)) {
+    globalThis.fetch = async () => ({ok:true, json:async () => reply});
+    const client = new VeloraPay({baseUrl:api, deviceKey:key, testMode:reply.test_mode});
+    const create = () => client.createCheckout({amountMinor:'500', description:'test', idempotencyKey:reply.id});
+    if (expected === null) await assert.rejects(create);
+    else assert.equal((await create()).checkoutUrl, expected);
+}
+"""
+        subprocess.run(['node', '--input-type=module', '-e', script, api, key, json.dumps(cases)], cwd=ROOT, check=True)
 
 if __name__ == '__main__':
     unittest.main()

@@ -35,7 +35,7 @@ function uuid(){return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 function show(view){if(typeof mfaView==='function')mfaView(view);if(view==='account-deletion'&&typeof loadDeletion==='function')loadDeletion();if(typeof loadWorkspaceView==='function')loadWorkspaceView(view);if(view==='planning'&&typeof loadPlanning==='function')loadPlanning();if(view==='reports'&&typeof loadReports==='function')loadReports();if(typeof loadExtensionView==='function')loadExtensionView(view);if(typeof loadAtmView==='function')loadAtmView(view);if(view!=='sessions'&&$('password-change-form'))$('password-change-form').reset();if(view!=='telegram'&&$('mini-mfa'))$('mini-mfa').value='';if(view!=='api-keys'&&$('key-secret')){$('key-mfa').value='';$('key-secret').hidden=true;$('key-secret').textContent='';}if(typeof loadAccessView==='function')loadAccessView(view);document.querySelectorAll('#dashboard [data-panel]').forEach(panel=>{
   const active=panel.dataset.panel===view,wasHidden=panel.hidden;
   panel.hidden=!active;
-  if(active&&wasHidden&&!$('dashboard').hidden)bankAnimate(panel,[{opacity:.76,transform:'translateY(7px)'},{opacity:1,transform:'none'}],230);
+  if(active&&wasHidden&&!$('dashboard').hidden&&!(MINI_BANK&&['cards','card-detail'].includes(view)))bankAnimate(panel,[{opacity:.76,transform:'translateY(7px)'},{opacity:1,transform:'none'}],230);
   if(!active)bankAnimations.get(panel)?.cancel();
 });if(typeof loadEngagementView==='function')loadEngagementView(view);if(typeof loadInvestmentsView==='function')loadInvestmentsView(view);if(typeof loadSupportView==='function')loadSupportView(view);if(typeof loadManagementView==='function')loadManagementView(view);if(typeof loadMonetaryView==='function')loadMonetaryView(view);if(typeof loadEconomyView==='function')loadEconomyView(view);if(typeof loadFxView==='function')loadFxView(view);if(typeof loadProductView==='function')loadProductView(view);if(typeof loadNetworkView==='function')loadNetworkView(view);if(typeof loadRegulationView==='function')loadRegulationView(view);}
 function row(parent,title,sub,amount,positive=false){const div=document.createElement('div');div.className='row';const icon=document.createElement('span');icon.className='row-symbol';icon.setAttribute('aria-hidden','true');icon.textContent=title==='Стартовый грант'?'+':title==='Исходящий перевод'?'↗':title==='Входящий перевод'?'↙':title.slice(0,1).toUpperCase();const a=document.createElement('div');a.className='row-info';const b=document.createElement('span');b.textContent=title;const sm=document.createElement('small');sm.textContent=sub;a.append(b,sm);const c=document.createElement('strong');c.textContent=amount;if(positive)c.className='positive';div.append(icon,a,c);parent.append(div);}
@@ -608,7 +608,7 @@ function syncNav(view){
   /* back visibility follows real navigation history */
   document.querySelectorAll('.nav[data-view]').forEach(b=>{const on=b.dataset.view===group.root;b.classList.toggle('active',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
 }
-let currentView='overview',navDepth=0;
+let currentView='overview',navDepth=0,cardListScroll=0;
 function afterLogout(){try{sessionStorage.removeItem('velora.pending_checkout')}catch{}navDepth=0;currentView='overview';try{history.replaceState(null,'',location.pathname);}catch{}const b=$('back-button');if(b)b.hidden=true;}
 $('back-button').onclick=()=>{
   if(navDepth>0){history.back();return;}
@@ -618,10 +618,30 @@ $('back-button').onclick=()=>{
 if(MINI_BANK){try{window.Telegram?.WebApp?.BackButton?.onClick(()=>$('back-button').click());}catch{}}
 const legacyShow=show;
 show=function(view,opts){
-  opts=opts||{};document.body.dataset.view=view;
+  opts=opts||{};
   const previous=currentView;
+  const enteringCard=MINI_BANK&&previous==='cards'&&view==='card-detail';
+  const leavingCard=MINI_BANK&&previous==='card-detail'&&view==='cards';
+  const tile=(enteringCard||leavingCard)&&document.querySelector('#card-list [data-card-id="'+CSS.escape(activeCardId||'')+'"]');
+  const stage=$('card-detail-card');
+  const origin=tile&&(enteringCard?tile:stage).getBoundingClientRect();
+  if(enteringCard)cardListScroll=document.body.scrollTop;
+  document.body.dataset.view=view;
   legacyShow(view);syncNav(view);
-  if(token&&view!==previous&&!opts.fromHistory)window.scrollTo({top:0,behavior:'instant'});
+  if(token&&view!==previous){
+    if(MINI_BANK)document.body.scrollTop=leavingCard?cardListScroll:0;
+    else if(!opts.fromHistory)window.scrollTo({top:0,behavior:'instant'});
+  }
+  if(tile){
+    const target=enteringCard?stage:tile;
+    const dest=target.getBoundingClientRect();
+    if(dest.width&&dest.height&&origin.width&&origin.height){
+      const dx=origin.x-dest.x+(origin.width-dest.width)/2;
+      const dy=origin.y-dest.y+(origin.height-dest.height)/2;
+      bankAnimate(target,[{transform:'translate('+dx+'px,'+dy+'px) scale('+origin.width/dest.width+','+origin.height/dest.height+')'},{transform:'none'}],245);
+    }
+    (enteringCard?$('card-detail-back'):tile).focus({preventScroll:true});
+  }
   if(opts.fromHistory){navDepth=Math.max(0,navDepth-1);}
   else if(opts.replace){if(history.state?.view!==view)history.replaceState({view},'','#'+view);}
   else if(view!==previous||!history.state){history.pushState({view},'','#'+view);navDepth+=1;}

@@ -30,7 +30,16 @@ pub(crate) async fn create(State(app):State<App>,h:HeaderMap,Json(b):Json<Intent
 limit(&app,&h,"payment",60).await?; Ok(Json(core::network::create(&app.db,&session_hash(&h)?,idem(&h)?,b.terminal_id,amount(&b.amount_minor)?,&b.description).await?))
 }
 pub(crate) async fn list(State(app):State<App>,h:HeaderMap)->Api<Json<Value>> {
-Ok(Json(core::network::list(&app.db,&session_hash(&h)?).await?))
+let mut result=core::network::list(&app.db,&session_hash(&h)?).await?;
+if let Some(items)=result["items"].as_array_mut() {
+    for item in items {
+        if let Some(id)=item["id"].as_str() {
+            let path=format!("/pay/{id}");
+            item["checkout_url"]=json!(service_hosts::pay_url(&app,&path).unwrap_or(path));
+        }
+    }
+}
+Ok(Json(result))
 }
 pub(crate) async fn detail(State(app):State<App>,Path(id):Path<Uuid>,h:HeaderMap)->Api<Json<Value>> {
 let mut result=core::network::detail(&app.db,&session_hash(&h)?,id).await?;
@@ -91,8 +100,8 @@ pub(crate) async fn merchant_payments(
     ).await?))
 }
 
-pub(crate) async fn merchant_page() -> Html<&'static str> {
-    Html(include_str!("../../web/merchant.html"))
+pub(crate) async fn merchant_page(State(app): State<App>) -> Html<String> {
+    Html(service_hosts::rewrite_links(&app, include_str!("../../web/merchant.html").to_owned()))
 }
 pub(crate) async fn merchant_css() -> impl IntoResponse {
     ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], include_str!("../../web/merchant.css"))

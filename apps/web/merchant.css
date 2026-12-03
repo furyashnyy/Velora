@@ -79,33 +79,22 @@ dialog::backdrop{background:#0009}
  .section-title .primary,.panel-heading .secondary{min-height:42px}
 }
 
-/* Motion only: do not change the merchant colours, component sizes or layout. */
-@media (prefers-reduced-motion: no-preference) {
-  .gate-card { animation: merchant-card-arrive .66s cubic-bezier(.19,.8,.25,1) both; }
-  .gate-form form { animation: merchant-view-arrive .42s .055s cubic-bezier(.19,.8,.25,1) both; }
-  .view:not([hidden]) > .section-title,
-  .view:not([hidden]) > .stats,
-  .view:not([hidden]) > .panel { animation: merchant-view-arrive .24s cubic-bezier(.19,.8,.25,1) both; }
-  .view:not([hidden]) > .stats, .view:not([hidden]) > .panel { animation-delay: .035s; }
-  dialog[open] { animation: merchant-dialog-arrive .22s cubic-bezier(.19,.8,.25,1) both; }
-  dialog[open]::backdrop { animation: merchant-backdrop .19s ease-out both; }
-  .sidebar nav button, .primary, .secondary, .record, input, select {
-    transition: background-color .16s ease, color .16s ease, border-color .16s ease, transform .14s ease;
-  }
-  .primary:active:not(:disabled), .secondary:active:not(:disabled) { transform: scale(.98); }
-  @keyframes merchant-card-arrive { from { transform: translateY(19px) rotate(-8deg) scale(.97); opacity: .72; } }
-  @keyframes merchant-view-arrive { from { translate: 0 8px; opacity: .78; } }
-  @keyframes merchant-dialog-arrive { from { translate: 0 8px; scale: .985; opacity: .75; } }
-  @keyframes merchant-backdrop { from { opacity: 0; } }
-}
-@media (max-width: 680px) and (prefers-reduced-motion: no-preference) {
-  .gate-card { animation-duration: .44s; }
-  .gate-form form { animation-delay: 0s; }
-}
-
+/* The metal, chip and shadows above are shared with the main branch. Move the
+   whole composition on its own plane so the layers retain their alignment. */
 @media (prefers-reduced-motion:no-preference) {
-  .gate-art { animation:gold-float 7s ease-in-out infinite alternate; }
-  .gate-card::before { animation:gold-fan 7s ease-in-out infinite alternate; }
-  @keyframes gold-float { to { translate:0 -7px; } }
-  @keyframes gold-fan { to { transform:translate(-4px,-2px) rotate(-3deg); } }
+  .gate-card {animation:merchant-turn .75s cubic-bezier(.2,.78,.3,1);}
+  .gate-art {transition:transform .32s ease-out;}
+  .gate:focus-within .gate-art {transform:perspective(850px) rotateY(6deg) rotateX(3deg);}
+  @media (hover:hover) {
+    .gate-story:hover .gate-art {transform:perspective(850px) rotateY(-9deg) rotateX(5deg);}
+  }
+  @keyframes merchant-turn {
+    from {transform:perspective(850px) rotateY(-58deg) rotate(-13deg);}
+    70% {transform:perspective(850px) rotateY(5deg) rotate(-13deg);}
+    to {transform:perspective(850px) rotateY(0) rotate(-13deg);}
+  }
+  dialog[open] {animation:merchant-dialog .18s ease-out;}
+  @keyframes merchant-dialog {from {opacity:.7;scale:.985;}}
+  .sidebar nav button,.primary,.secondary,.record {transition:background-color .16s,color .16s,transform .14s;}
+  .primary:active:not(:disabled),.secondary:active:not(:disabled) {transform:scale(.98);}
 }

@@ -14,7 +14,7 @@ pid = 'd4444444-4444-4444-8444-444444444444'
 card = 'c3333333-3333-4333-8333-333333333333'
 pan = '01234567890123457'
 endpoint = '/api/v1/pay/checkout/' + pid
-hosted = 'https://pay.velora.test/pay/' + pid
+hosted = 'https://pay.velora.test/' + pid
 pinfo = {'id': pid, 'status': 'pending', 'amount_minor': '2500', 'currency': 'SIM:VLR',
          'merchant': 'Luma Books', 'terminal': 'Касса 01', 'description': 'Блокнот и ежедневник',
          'bank_url': 'https://bank.velora.test/bank?checkout=' + pid, 'fast_pay': True,

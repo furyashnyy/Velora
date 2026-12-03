@@ -122,7 +122,7 @@ with sync_playwright() as pw:
     p.route('http://localhost:8765/**',Server().serve)
     p.goto(URL)
     expect(p.locator('#gate')).to_be_visible()
-    assert p.locator(".gate-card").evaluate("el => getComputedStyle(el).animationName") == "merchant-card-arrive"
+    assert p.locator(".gate-card").evaluate("el => getComputedStyle(el).animationName") == "merchant-turn"
     p.emulate_media(reduced_motion="reduce")
     assert p.locator(".gate-card").evaluate("el => getComputedStyle(el).animationName") == "none"
     p.emulate_media(reduced_motion="no-preference")
@@ -145,7 +145,7 @@ with sync_playwright() as pw:
     p.get_by_label('Сумма, VLR').fill('180,50')
     p.screenshot(path=str(out/'merchant-invoice-mobile.png'),full_page=True)
     p.get_by_role('button',name='Создать ссылку').click()
-    expect(p.get_by_label('Ссылка на оплату')).to_have_value('https://pay.example.test/pay/'+P)
+    expect(p.get_by_label('Ссылка на оплату')).to_have_value('https://pay.example.test/'+P)
     p.locator('#dialog-close').click()
     p.locator('[data-view="payments"]').click()
     expect(p.locator('#all-payments')).to_contain_text('Заказ № 723')

@@ -700,7 +700,7 @@
     adminSection==='audit'?params('audit',{page:auditPage,kind:auditKind,q:auditQuery}):adminSection;
    const d=view==='admin'?await request('admin/'+path):await request('view/'+view);
    if(seq!==generation||!token)return;
-   if(view==='admin'){const key=adminSection+':'+(selectedUser||selectedBank||selectedTicket||'');renderAdmin(d);if(key!==renderedAdminKey){content.querySelector('.admin-workspace')?.classList.add('admin-workspace-enter');if(renderedAdminKey)$('content').querySelector('.admin-section-head h2')?.focus({preventScroll:true});renderedAdminKey=key;window.scrollTo(0,0);}}
+   if(view==='admin'){const key=adminSection+':'+(selectedUser||selectedBank||selectedTicket||'');renderAdmin(d);if(key!==renderedAdminKey){content.querySelector('.admin-workspace')?.classList.add('admin-workspace-enter');if(renderedAdminKey)$('content').querySelector('.admin-section-head h2')?.focus({preventScroll:true});renderedAdminKey=key;document.querySelector('.shell').scrollTop=0;}}
    else{render(d);const c=$('content');c.classList.remove('panel-enter');void c.offsetWidth;c.classList.add('panel-enter');}
   }catch(e){if(seq!==generation)return;if(e.message==='unauthorized'){if(!adminMode&&await recoverSession())return;end(messages.unauthorized);return;}
    if(e.message==='email_verification_required'){try{await ensureEmail();return}catch{end(messages.unauthorized);return}}

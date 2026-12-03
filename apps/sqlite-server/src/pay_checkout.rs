@@ -5,8 +5,8 @@ use std::fmt::Write as _;
 
 const QR_PREFIX: &str = "velora-fast-pay:v1:";
 
-pub(crate) async fn page() -> Html<&'static str> {
-    Html(include_str!("../../web/pay-checkout.html"))
+pub(crate) async fn page(State(app): State<App>) -> Html<String> {
+    Html(service_hosts::rewrite_links(&app, include_str!("../../web/pay-checkout.html").to_owned()))
 }
 
 pub(crate) async fn js() -> impl IntoResponse {

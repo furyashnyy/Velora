@@ -1,7 +1,7 @@
 'use strict';
 (() => {
   const byId = id => document.getElementById(id);
-  const paymentId = location.pathname.match(/^\/pay\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\/?$/i)?.[1]?.toLowerCase();
+  const paymentId = location.pathname.match(/^\/(?:pay\/)?([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\/?$/i)?.[1]?.toLowerCase();
   const labels = {
     pending:'Ожидает оплаты', authorized:'Резерв подтверждён · продавец ещё не списал средства',
     captured:'Оплачено', refunded:'Средства возвращены', cancelled:'Счёт отменён', expired:'Срок действия истёк'

@@ -84,7 +84,16 @@ class VeloraPay:
         expected = ("/pay/test/" if self.test_mode else "/pay/") + pid
         if result.get("checkout_path") != expected or (self.test_mode and result.get("test_mode") is not True):
             raise ValueError("Invalid checkout path or mode")
-        return {**result, "checkout_url": self.base + expected}
+        checkout_url = result.get("checkout_url")
+        if checkout_url is None or checkout_url == expected:
+            checkout_url = self.base + expected
+        else:
+            hosted = urlsplit(checkout_url)
+            if (hosted.scheme != "https" or not hosted.hostname or hosted.username is not None
+                or hosted.password is not None or hosted.query or hosted.fragment
+                or hosted.path not in (expected, expected.removeprefix("/pay"))):
+                raise ValueError("Invalid hosted checkout URL")
+        return {**result, "checkout_url": checkout_url}
 
     def get_payment(self, payment_id):
         return self._request(self._path(payment_id))

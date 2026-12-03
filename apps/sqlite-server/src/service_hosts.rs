@@ -21,6 +21,25 @@ impl Surface {
             Self::Developers => "/developers",
         }
     }
+    // Only these documents have a clean alias. Never reinterpret an API, asset
+    // or arbitrary path segment as a payment resource.
+    fn is_document(self, path: &str) -> bool {
+        if path == "/" { return true; }
+        match self {
+            Self::Pay => {
+                let id = path.strip_prefix("/test/").or_else(|| path.strip_prefix('/'));
+                path == "/test" || id.is_some_and(|id| id.len() == 36 && Uuid::parse_str(id).is_ok())
+            }
+            Self::Developers => matches!(path, "/api-specification.json" | "/openapi.json"),
+            Self::Merchant | Self::Terminal => false,
+        }
+    }
+
+    fn clean_path(self, path: &str) -> Option<&str> {
+        let tail = path.strip_prefix(self.home())?;
+        let clean = if tail.is_empty() { "/" } else { tail };
+        self.is_document(clean).then_some(clean)
+    }
 }
 
 pub(crate) fn valid_authority(raw: &str) -> bool {
@@ -61,7 +80,10 @@ fn path_url(host: Option<&str>, path: &str) -> Option<String> {
 }
 
 pub(crate) fn pay_url(app: &App, path: &str) -> Option<String> {
-    path_url(app.services.pay.as_deref(), path)
+    match app.services.pay.as_deref() {
+        Some(host) => path_url(Some(host), Surface::Pay.clean_path(path)?),
+        None => bank_url(app, path),
+    }
 }
 
 pub(crate) fn bank_url(app: &App, path: &str) -> Option<String> {
@@ -80,12 +102,17 @@ pub(crate) async fn links(State(app): State<App>) -> Json<Value> {
 
 pub(crate) fn rewrite_links(app: &App, mut html: String) -> String {
     for s in [Surface::Pay, Surface::Merchant, Surface::Terminal, Surface::Developers] {
-        let Some(base) = origin(app.services.authority(s)) else { continue };
-        let path = s.home();
-        for suffix in ["\"", "/"] {
-            let from = format!("href=\"{path}{suffix}");
-            let to = format!("href=\"{base}{path}{suffix}");
-            html = html.replace(&from, &to);
+        let dedicated = app.services.authority(s);
+        let Some(base) = origin(dedicated.or(app.bank_host.as_deref())) else { continue };
+        let home = s.home();
+        let prefix = if dedicated.is_some() { "" } else { home };
+        let root = if dedicated.is_some() { "/" } else { home };
+        html = html.replace(&format!("href=\"{home}\""), &format!("href=\"{base}{root}\""))
+            .replace(&format!("href=\"{home}/"), &format!("href=\"{base}{prefix}/"));
+    }
+    if let Some(bank) = origin(app.bank_host.as_deref()) {
+        for path in ["/bank", "/bank#api-keys", "/api/v1/catalog"] {
+            html = html.replace(&format!("href=\"{path}\""), &format!("href=\"{bank}{path}\""));
         }
     }
     html
@@ -159,29 +186,57 @@ fn allowed(surface: Surface, method: &Method, path: &str) -> bool {
 
 #[derive(Debug, PartialEq, Eq)]
 enum Route { Serve, Redirect(String), Deny }
-fn decision(hosts: &ServiceHosts, host: &str, method: &Method, uri: &Uri) -> Route {
-    let path = uri.path();
-    if matches!(*method, Method::GET | Method::HEAD) {
-        if path == "/" {
-            if let Some(surface) = hosts.for_host(host) { return Route::Redirect(surface.home().to_owned()); }
+// Axum matches a router's path before its route layers run. Translate only
+// known dedicated-host document aliases before the existing router matches,
+// and keep the public URI so its policy can distinguish old and clean links.
+pub(crate) async fn route_documents(State(app): State<App>, mut req: Request, next: Next) -> Response {
+    let host = req.headers().get(header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("").to_ascii_lowercase();
+    if matches!(*req.method(), Method::GET | Method::HEAD) {
+        if let Some(surface) = app.services.for_host(&host) {
+            let uri = req.uri();
+            if surface.is_document(uri.path()) {
+                let tail = if uri.path() == "/" { "" } else { uri.path() };
+                let mut path = format!("{}{tail}", surface.home());
+                if let Some(query) = uri.query() { path.push('?'); path.push_str(query); }
+                let Ok(internal) = path.parse::<Uri>() else { return StatusCode::BAD_REQUEST.into_response(); };
+                *req.uri_mut() = internal;
+            }
         }
+    }
+    next.run(req).await
+}
+
+fn decision(hosts: &ServiceHosts, bank: Option<&str>, host: &str, method: &Method, uri: &Uri) -> Route {
+    let path = uri.path();
+    let current = hosts.for_host(host);
+    if matches!(*method, Method::GET | Method::HEAD) {
+        if current.is_some_and(|s| s.is_document(path)) { return Route::Serve; }
         if let Some(surface) = document_surface(path) {
-            if let Some(authority) = hosts.authority(surface) {
-                if authority != host {
-                    // Only the path is forwarded: old/referring origins may have sensitive query parameters.
-                    return Route::Redirect(format!("https://{authority}{path}"));
+            if let Some(clean) = surface.clean_path(path) {
+                if let Some(authority) = hosts.authority(surface) {
+                    if authority != host {
+                        // Do not forward query parameters from a different origin.
+                        return Route::Redirect(format!("https://{authority}{clean}"));
+                    }
+                    // Old specification URLs are also consumed by clients that disable redirects.
+                    if surface == Surface::Developers && clean.ends_with(".json") { return Route::Serve; }
+                    let mut target = clean.to_owned();
+                    if let Some(query) = uri.query() { target.push('?'); target.push_str(query); }
+                    return Route::Redirect(target);
+                }
+                if current.is_some() {
+                    if let Some(authority) = bank { return Route::Redirect(format!("https://{authority}{path}")); }
                 }
             }
         }
     }
-    if hosts.for_host(host).is_some_and(|surface| !allowed(surface, method, path)) {
-        return Route::Deny;
-    }
+    if current.is_some_and(|surface| !allowed(surface, method, path)) { return Route::Deny; }
     Route::Serve
 }
 
-pub(crate) fn guard(app: &App, host: &str, method: &Method, uri: &Uri) -> Option<Response> {
-    match decision(&app.services, host, method, uri) {
+pub(crate) fn guard(app: &App, host: &str, req: &Request) -> Option<Response> {
+    let public_uri = req.extensions().get::<axum::extract::OriginalUri>().map(|u| &u.0).unwrap_or(req.uri());
+    match decision(&app.services, app.bank_host.as_deref(), host, req.method(), public_uri) {
         Route::Serve => None,
         Route::Redirect(target) => {
             let mut r = axum::response::Redirect::temporary(&target).into_response();
@@ -201,14 +256,14 @@ mod tests {
             terminal: Some("terminal.example.test".into()), developers: Some("dev.example.test".into()) }
     }
     fn route(host: &str, method: Method, path: &str) -> Route {
-        decision(&hosts(), host, &method, &path.parse().unwrap())
+        decision(&hosts(), Some("bank.example.test"), host, &method, &path.parse().unwrap())
     }
     #[test] fn redirects_only_safe_navigation_to_canonical_origins() {
-        assert_eq!(route("bank.example.test", Method::GET, "/pay/aaaaaaaa?token=private"), Route::Redirect("https://pay.example.test/pay/aaaaaaaa".into()));
-        assert_eq!(route("merchant.example.test", Method::HEAD, "/"), Route::Redirect("/merchant".into()));
+        assert_eq!(route("bank.example.test", Method::GET, "/pay/771762cb-5f8c-4365-9866-e9865436e2eb?token=private"), Route::Redirect("https://pay.example.test/771762cb-5f8c-4365-9866-e9865436e2eb".into()));
+        assert_eq!(route("merchant.example.test", Method::HEAD, "/"), Route::Serve);
         assert_eq!(route("terminal.example.test", Method::POST, "/pay/x"), Route::Deny);
         assert_eq!(route("bank.example.test", Method::GET, "/payroll"), Route::Serve);
-        assert_eq!(route("terminal.example.test", Method::GET, "/developers/openapi.json"), Route::Redirect("https://dev.example.test/developers/openapi.json".into()));
+        assert_eq!(route("terminal.example.test", Method::GET, "/developers/openapi.json"), Route::Redirect("https://dev.example.test/openapi.json".into()));
     }
     #[test] fn service_origins_are_scoped() {
         assert_eq!(route("pay.example.test", Method::GET, "/mini"), Route::Deny);

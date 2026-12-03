@@ -91,12 +91,12 @@ async function api(path, {method='GET',data,token,key} = {}) {
   return value;
 }
 
-function serviceUrl(service, path) {
+function serviceUrl(service, path, hostedPath = path) {
   const base = services[service] || services.bank;
   if (base) {
     try {
       const url = new URL(base);
-      if (url.protocol === 'https:' && !url.username && !url.password) return new URL(path,url.origin).href;
+      if (url.protocol === 'https:' && !url.username && !url.password) return new URL(services[service] ? hostedPath : path,url.origin).href;
     } catch {}
   }
   return new URL(path,location.origin).href;
@@ -105,13 +105,16 @@ async function configureServices() {
   try {
     const config = await api('/service-links');
     for (const name of Object.keys(services)) services[name] = config[name];
-  } catch {}
+  } catch { return; }
   document.querySelectorAll('[data-service]').forEach(a => {
     const name = a.dataset.service;
-    a.href = serviceUrl(name, name === 'bank' ? '/bank' : '/terminal');
+    a.href = name === 'bank' ? serviceUrl('bank', '/bank') : serviceUrl('terminal', '/terminal', '/');
   });
 }
-const checkoutLink = payment => serviceUrl('pay','/pay/' + encodeURIComponent(payment.id));
+const checkoutLink = payment => {
+  const path = '/' + encodeURIComponent(payment.id);
+  return serviceUrl('pay', '/pay' + path, path);
+};
 const merchantCompanies = () => state.companies.filter(company => !state.merchants.some(shop => shop.company_id === company.id));
 const terminals = () => state.merchants.flatMap(shop => shop.terminals.map(t => [t.id, shop.name + ' · ' + t.name]));
 

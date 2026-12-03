@@ -187,7 +187,8 @@ window.addEventListener('online',()=>{if(device&&linkDown&&!busy)request('/healt
 let serviceLinks;
 async function checkoutLink(id){
   if(!serviceLinks)serviceLinks=await api('/service-links','');
-  return new URL('/pay/'+encodeURIComponent(id),serviceLinks.pay||location.origin).href;
+  const path = (serviceLinks.pay ? '/' : '/pay/') + encodeURIComponent(id);
+  return new URL(path,serviceLinks.pay || serviceLinks.bank || location.origin).href;
 }
 const copyTimers=new Map();
 async function copy(s,buttonId){
