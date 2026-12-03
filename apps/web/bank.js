@@ -1035,112 +1035,130 @@ function homeQrPhone(){
   if(!opener||!dialog||!homeQrPhone())return;
   opener.hidden=false;
   const file=$('home-qr-photo'),status=$('home-qr-status'),review=$('home-qr-review');
-  const retry=$('home-qr-retry'),input=$('home-qr-id'),command=$('home-qr-command');
-  const options=$('home-qr-options'),commandRoute=$('home-qr-command-route'),copy=$('home-qr-handoff');
-  const fallback='Введите ID счёта от продавца, чтобы проверить заказ.';
-  let serial=0,order='';
-  const active=(n,e)=>dialog.open&&!!token&&serial===n&&epoch===e;
+  const feedback=$('home-qr-feedback'),fallback=$('home-qr-fallback');
+  const command=$('home-qr-command'),commandRoute=$('home-qr-command-route'),copy=$('home-qr-handoff');
+  let serial=0,order='',nativeClose=null,photoRequest=null;
+  const active=(n,e)=>!!token&&serial===n&&epoch===e&&!opener.closest('[data-panel]').hidden;
+  function report(message='',manual=false){
+    status.textContent=message;
+    feedback.hidden=!message;
+    fallback.hidden=!manual;
+  }
+  function stopWatchingNative(){
+    if(!nativeClose)return;
+    const {bridge,handler}=nativeClose;nativeClose=null;
+    bridge.offEvent?.('scanQrPopupClosed',handler);
+  }
   function clearReview(){
-    serial++;
-    order='';review.hidden=true;options.open=true;commandRoute.hidden=true;copy.hidden=true;retry.textContent='Сканировать QR';
+    order='';review.hidden=true;commandRoute.hidden=true;copy.hidden=true;
     const chat=$('home-qr-chat');chat.hidden=true;chat.removeAttribute('href');
     command.hidden=true;command.textContent='';
-    $('home-qr-instructions').hidden=true;$('home-qr-merchant').textContent='';$('home-qr-amount').textContent='';
+    $('home-qr-instructions').hidden=true;$('home-qr-copy-status').textContent='';
+    $('home-qr-merchant').textContent='';$('home-qr-amount').textContent='';
   }
-  async function openOrder(id){
-    clearReview();
-    const n=serial,e=epoch;
-    if(!id){status.textContent='Это не QR Velora Fast Pay. '+fallback;return;}
-    input.value=id;
+  async function openOrder(id,n,e){
+    if(!active(n,e))return;
+    if(!id){report('Это не QR Velora Fast Pay. Попробуйте ещё раз.',true);return;}
     if(MINI_BANK){
-      dialog.close();show('checkout');$('payment-id').value=id;
+      report();show('checkout');$('payment-id').value=id;
       await lookupCheckout(id,{scanned:true});
       return;
     }
-    status.textContent='Проверяем счёт…';
+    report('Проверяем счёт…');
     try{
       const p=await api('/network/payments/'+id);
       if(!active(n,e))return;
-      if(p.id!==id||p.status!=='pending'){status.textContent='Счёт недоступен для оплаты.';return;}
+      if(p.id!==id||p.status!=='pending'){report('Счёт недоступен для оплаты.',true);return;}
+      if(!p.fast_pay){report('Fast Pay для этого счёта недоступен.',true);return;}
       order=id;$('home-qr-merchant').textContent=p.merchant;
       $('home-qr-amount').textContent=checkoutDisplayAmount(p);
-      review.hidden=false;
       const chat=$('home-qr-chat');
-      retry.textContent='Сканировать заново';
-      $('home-qr-merchant').focus({preventScroll:true});
-      if(!p.fast_pay){status.textContent='Fast Pay для этого счёта недоступен.';return;}
-      status.textContent='';options.open=false;copy.hidden=false;
       if(typeof p.fast_pay_chat==='string'){
-        const link=new URL(p.fast_pay_chat);
+        const link=new URL(p.fast_pay_chat,location.origin);
         if(link.origin==='https://t.me'&&!link.username&&!link.password&&!link.hash&&
            /^\/[A-Za-z0-9_]{5,32}$/.test(link.pathname)&&link.search==='?start=pay_'+id){
           chat.href=link.href;chat.hidden=false;
         }
       }
       commandRoute.hidden=!chat.hidden;
-    }catch(error){if(active(n,e))status.textContent=err(error);}
+      review.hidden=false;report();
+      dialog.showModal();
+      $('home-qr-merchant').focus({preventScroll:true});
+    }catch(error){if(active(n,e))report(err(error),true);}
   }
   function capture(){
-    clearReview();input.value='';
-    const n=serial,e=epoch,tg=window.Telegram?.WebApp;
-    status.textContent=fallback;
+    if(!token||dialog.open)return;
+    stopWatchingNative();clearReview();report();
+    const n=++serial,e=epoch,tg=window.Telegram?.WebApp;
     if(MINI_BANK){
       if(tg?.isVersionAtLeast?.('6.4')&&typeof tg.showScanQrPopup==='function'){
+        const closed=()=>{
+          if(nativeClose?.handler!==closed)return;
+          stopWatchingNative();
+          if(active(n,e)){serial++;report('Камера закрыта или недоступна. Попробуйте ещё раз.',true);}
+        };
         try{
+          if(typeof tg.onEvent==='function'){
+            nativeClose={bridge:tg,handler:closed};tg.onEvent('scanQrPopupClosed',closed);
+          }
           tg.showScanQrPopup({text:'Наведите камеру на QR Velora Fast Pay'},text=>{
-            if(active(n,e))void openOrder(fastPayPaymentId(text));
+            if(!active(n,e))return true;
+            stopWatchingNative();
+            void openOrder(fastPayPaymentId(text),n,e);
             return true;
           });
           return;
-        }catch{}
+        }catch{stopWatchingNative();}
       }
-      status.textContent='Сканер Telegram недоступен. '+fallback;return;
+      report('Сканер Telegram недоступен. Попробуйте обновить Telegram.',true);return;
     }
     if(!window.isSecureContext||typeof window.BarcodeDetector!=='function'||typeof createImageBitmap!=='function'){
-      status.textContent='Этот браузер не поддерживает распознавание QR. '+fallback;return;
+      report('Этот браузер не поддерживает распознавание QR.',true);return;
     }
-    file.value='';file.click();
+    photoRequest={n,e};
+    try{file.value='';file.click();}
+    catch{photoRequest=null;report('Не удалось открыть камеру. Попробуйте ещё раз.',true);}
   }
-  file.oncancel=()=>{status.textContent='Съёмка отменена или камера недоступна. '+fallback;};
+  file.oncancel=()=>{
+    const request=photoRequest;photoRequest=null;
+    if(request&&active(request.n,request.e))report('Съёмка отменена или камера недоступна. Попробуйте ещё раз.',true);
+  };
   file.onchange=async()=>{
-    const photo=file.files?.[0],n=++serial,e=epoch;
-    if(!photo){status.textContent=fallback;return;}
-    if(photo.size>20*1024*1024){status.textContent='Изображение слишком большое. '+fallback;return;}
+    const request=photoRequest;photoRequest=null;
+    if(!request||!active(request.n,request.e))return;
+    const {n,e}=request,photo=file.files?.[0];
+    file.value='';
+    if(!photo){report('Съёмка отменена. Попробуйте ещё раз.',true);return;}
+    if(photo.size>20*1024*1024){report('Изображение слишком большое. Попробуйте ещё раз.',true);return;}
     let frame;
     try{
-      status.textContent='Распознаём QR…';
+      report('Распознаём QR…');
       frame=await createImageBitmap(photo);
       const hits=await new BarcodeDetector({formats:['qr_code']}).detect(frame);
       if(!active(n,e))return;
       const ids=[...new Set(hits.map(hit=>fastPayPaymentId(hit.rawValue)).filter(Boolean))];
-      if(ids.length===1)await openOrder(ids[0]);
-      else status.textContent='Нужен один QR Velora Fast Pay. '+fallback;
-    }catch{if(active(n,e))status.textContent='Не удалось прочитать QR. '+fallback;}
-    finally{frame?.close();file.value='';}
+      if(ids.length===1)await openOrder(ids[0],n,e);
+      else report('Нужен один QR Velora Fast Pay. Попробуйте ещё раз.',true);
+    }catch{if(active(n,e))report('Не удалось прочитать QR. Попробуйте ещё раз.',true);}
+    finally{frame?.close();}
   };
-  opener.onclick=()=>{
-    if(!token||dialog.open)return;
-    dialog.showModal();capture();
-  };
-  retry.onclick=capture;
-  input.oninput=()=>{clearReview();status.textContent='';};
-  $('home-qr-form').onsubmit=event=>{
-    event.preventDefault();
-    const text=input.value.trim();
-    void openOrder(uuid().test(text)?text.toLowerCase():fastPayPaymentId(text));
-  };
+  opener.onclick=capture;
+  fallback.addEventListener('click',()=>{serial++;report();});
   commandRoute.onclick=()=>{
-    options.open=true;command.textContent='/pay '+order;command.hidden=false;
-    $('home-qr-instructions').hidden=false;copy.focus();
+    if(!order)return;
+    command.textContent='/pay '+order;command.hidden=false;
+    $('home-qr-instructions').hidden=false;copy.hidden=false;copy.focus();
   };
   copy.onclick=async()=>{
     if(!order)return;
     const value='/pay '+order;
-    command.textContent=value;command.hidden=false;$('home-qr-instructions').hidden=false;
-    try{await navigator.clipboard.writeText(value);if(command.textContent===value)status.textContent='Команда скопирована.';}
-    catch{status.textContent='Скопируйте команду вручную.';}
+    try{await navigator.clipboard.writeText(value);if(command.textContent===value)$('home-qr-copy-status').textContent='Команда скопирована.';}
+    catch{if(command.textContent===value)$('home-qr-copy-status').textContent='Скопируйте команду вручную.';}
   };
   $('home-qr-close').onclick=()=>dialog.close();
-  dialog.addEventListener('close',()=>{clearReview();input.value='';file.value='';status.textContent='';});
-  window.addEventListener('pagehide',()=>{if(dialog.open)dialog.close();});
+  dialog.addEventListener('close',()=>{if(!dialog.open)clearReview();});
+  window.addEventListener('pagehide',()=>{
+    serial++;stopWatchingNative();photoRequest=null;report();
+    if(dialog.open)dialog.close();
+  });
 })();

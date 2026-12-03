@@ -54,16 +54,22 @@ def invoice_fixture():
     return post('/network/payments', {'terminal_id':terminal['id'],'amount_minor':'2500','description':'Учебный заказ'})['id']
 
 
-def bridge(page, platform):
-    data = {'auth_date':str(int(time.time())), 'query_id':uuid4().hex, 'user':json.dumps({'id':TELEGRAM_USER})}
+def bridge(page, platform, *, native=True, telegram_user=TELEGRAM_USER):
+    data = {'auth_date':str(int(time.time())), 'query_id':uuid4().hex, 'user':json.dumps({'id':telegram_user})}
     key = hmac.digest(b'WebAppData', BOT.encode(), 'sha256')
     data['hash'] = hmac.digest(key, '\n'.join(k+'='+v for k,v in sorted(data.items())).encode(), 'sha256').hex()
     sdk = 'window.Telegram={WebApp:{platform:'+json.dumps(platform)+',initData:'+json.dumps(urlencode(data))+''',
-      ready(){},expand(){},isVersionAtLeast(){return true},showScanQrPopup(_,cb){window.scanResult=cb}}};'''
+      ready(){},expand(){},isVersionAtLeast(){return '''+str(native).lower()+'''},
+      onEvent(name,fn){window.scanEvents??={};window.scanEvents[name]=fn},
+      offEvent(name,fn){if(window.scanEvents?.[name]===fn)delete window.scanEvents[name]},
+      showScanQrPopup(_,cb){
+        window.startHadDialog=document.querySelectorAll('dialog[open]').length;
+        window.scans=(window.scans||0)+1;window.scanResult=cb;
+      }}};'''
     page.route('https://telegram.org/js/telegram-web-app.js',lambda r:r.fulfill(content_type='application/javascript',body=sdk))
 
 
-def exercise(browser, origin, buyer, invoice, width, mobile, platform=None, *, handoff=False):
+def exercise(browser, origin, buyer, invoice, width, mobile, platform=None, *, handoff=False, native=True, telegram_user=TELEGRAM_USER):
     options = dict(viewport={'width':width,'height':850}, is_mobile=mobile, has_touch=mobile, reduced_motion='reduce')
     if mobile:options['user_agent']=ANDROID
     with browser.new_context(**options) as context:
@@ -72,7 +78,7 @@ def exercise(browser, origin, buyer, invoice, width, mobile, platform=None, *, h
         faults=[]
         p.on('pageerror', lambda error:faults.append(str(error)))
         if platform:
-            bridge(p, platform)
+            bridge(p, platform, native=native, telegram_user=telegram_user)
             path='/mini'+('?view=fast-pay&invoice='+invoice if handoff else '')
         else:
             assert context.request.post(origin+'/api/v1/auth/browser/session',data={},headers={'Authorization':'Bearer '+buyer,'Origin':origin}).ok
@@ -116,31 +122,30 @@ def exercise(browser, origin, buyer, invoice, width, mobile, platform=None, *, h
         if not platform:
             p.evaluate('window.BarcodeDetector=undefined')
         opener.click()
-        if platform:
-            p.evaluate("scanResult('https://example.invalid/order')")
+        expect(p.locator('#home-qr-dialog')).to_be_hidden()
+        expect(p.locator('#home-qr-form, #home-qr-id')).to_have_count(0)
+        if platform and native:
+            assert p.evaluate('[window.scans, window.startHadDialog]') == [1,0]
+            p.evaluate("window.scanEvents.scanQrPopupClosed()")
+            expect(p.locator('#home-qr-status')).to_contain_text('Камера закрыта')
+            expect(p.locator('#home-qr-fallback')).to_be_visible()
+            assert p.evaluate("id=>scanResult('velora-fast-pay:v1:'+id)",invoice)
+            expect(p.locator('#payment-review')).to_be_hidden()
+            opener.click()
+            assert p.evaluate("scanResult('https://example.invalid/order')")
             expect(p.locator('#home-qr-status')).to_contain_text('не QR')
-            p.locator('#home-qr-retry').click()
-            p.evaluate("id=>scanResult('velora-fast-pay:v1:'+id)",invoice)
+            opener.click()
+            assert p.evaluate("id=>scanResult('velora-fast-pay:v1:'+id)",invoice)
             expect(p.locator('#payment-review')).to_be_visible()
             expect(p.locator('#payment-id')).to_have_value(invoice)
+            expect(p.locator('#home-qr-dialog')).to_be_hidden()
             screenshot(p,'mini-review-'+str(width))
         else:
-            expect(p.locator('#home-qr-status')).to_contain_text('не поддерживает')
-            input_id=p.locator('#home-qr-id')
-            input_id.fill('https://example.invalid/')
-            input_id.press('Enter')
-            expect(p.locator('#home-qr-review')).to_be_hidden()
-            input_id.fill(invoice)
-            input_id.press('Enter')
-            expect(p.locator('#home-qr-merchant')).to_have_text('Учебный магазин')
-            expect(p.locator('#home-qr-amount')).to_contain_text('25')
-            expect(input_id).to_be_hidden()
-            expect(p.locator('#home-qr-handoff')).to_be_hidden()
-            screenshot(p,'web-review-'+str(width))
-            p.locator('#home-qr-command-route').click()
-            expect(input_id).to_be_visible()
-            p.locator('#home-qr-handoff').click()
-            expect(p.locator('#home-qr-command')).to_have_text('/pay '+invoice)
+            expect(p.locator('#home-qr-status')).to_contain_text('недоступен' if platform else 'не поддерживает')
+            expect(p.locator('#home-qr-fallback')).to_be_visible()
+            p.locator('#home-qr-fallback').click()
+            expect(p.locator('#payment-id')).to_be_visible()
+            expect(p.locator('#home-qr-dialog')).to_be_hidden()
         assert smoke.ok('/network/payments/'+invoice,token=buyer)['status']=='pending'
         assert not faults,faults
 
@@ -164,13 +169,14 @@ def photo_flow(browser, origin, host, port, buyer, invoice, width):
         def upload(button, results):
             p.evaluate('v=>window.fixtureResults=v',results)
             with p.expect_file_chooser() as chooser:button.click()
+            expect(p.locator('#home-qr-dialog')).to_be_hidden()
             chooser.value.set_files({'name':'checkout.png','mimeType':'image/png','buffer':image})
         p.goto(origin+'/bank')
         qr='velora-fast-pay:v1:'+invoice
         upload(p.locator('#home-fast-pay'),[qr,'velora-fast-pay:v1:'+str(uuid4())])
         expect(p.locator('#home-qr-status')).to_contain_text('один QR')
         expect(p.locator('#home-qr-review')).to_be_hidden()
-        retry=p.locator('#home-qr-retry')
+        retry=p.locator('#home-fast-pay')
         # Exercise the same synthetic getMe username that the bot unit test uses.
         chat='https://t.me/fixturebot?start=pay_'+invoice
         def with_bot(r):
@@ -184,21 +190,25 @@ def photo_flow(browser, origin, host, port, buyer, invoice, width):
         expect(p.locator('#home-qr-status')).to_contain_text('недоступен')
         expect(p.locator('#home-qr-chat')).to_be_hidden()
         expect(p.locator('#home-qr-handoff')).to_be_hidden()
+        def without_bot(r):
+            result=r.fetch()
+            r.fulfill(response=result,json={**result.json(),'fast_pay_chat':None})
+        p.route('**/api/v1/network/payments/'+invoice,without_bot,times=1)
+        upload(retry,[qr])
+        expect(p.locator('#home-qr-merchant')).to_have_text('Учебный магазин')
+        p.locator('#home-qr-command-route').click()
+        expect(p.locator('#home-qr-command')).to_have_text('/pay '+invoice)
+        expect(p.locator('#home-qr-handoff')).to_be_visible()
+        p.locator('#home-qr-close').click()
         p.route('**/api/v1/network/payments/'+invoice,with_bot,times=1)
         upload(retry,[qr])
         expect(p.locator('#home-qr-chat')).to_have_attribute('href',chat)
         expect(p.locator('#home-qr-merchant')).to_have_text('Учебный магазин')
-        expect(p.locator('#home-qr-id')).to_be_hidden()
+        expect(p.locator('#home-qr-id')).to_have_count(0)
         expect(p.locator('#home-qr-handoff')).to_be_hidden()
-        expect(retry).to_have_text('Сканировать заново')
-        controls=[p.locator('#'+key).bounding_box() for key in ('home-qr-merchant','home-qr-amount','home-qr-chat','home-qr-retry')]
+        controls=[p.locator('#'+key).bounding_box() for key in ('home-qr-merchant','home-qr-amount','home-qr-chat')]
         assert all(a['y']+a['height']<=b['y']+1 for a,b in zip(controls,controls[1:]))
         screenshot(p,'web-photo-review-'+str(width))
-        p.locator('#home-qr-options summary').click()
-        expect(p.locator('#home-qr-id')).to_be_visible()
-        p.locator('#home-qr-handoff').click()
-        expect(p.locator('#home-qr-command')).to_have_text('/pay '+invoice)
-        p.locator('#home-qr-options summary').click()
         p.route(chat,lambda r:r.fulfill(status=200,body='Synthetic Telegram handoff'))
         p.locator('#home-qr-chat').click()
         assert p.url==chat
@@ -207,6 +217,7 @@ def photo_flow(browser, origin, host, port, buyer, invoice, width):
         with p.expect_file_chooser():p.locator('#home-fast-pay').click()
         p.locator('#home-qr-photo').dispatch_event('cancel')
         expect(p.locator('#home-qr-status')).to_contain_text('камера недоступна')
+        expect(p.locator('#home-qr-dialog')).to_be_hidden()
         assert smoke.ok('/network/payments/'+invoice,token=buyer)['status']=='pending'
 
 
@@ -267,6 +278,14 @@ def main():
                     conn.execute('UPDATE users SET email=?,email_verified=1 WHERE username=?',('buyer@example.test',credentials['username']))
                     conn.execute('INSERT INTO telegram_links(user_id,telegram_id) SELECT id,? FROM users WHERE username=?',(TELEGRAM_USER,credentials['username']))
                     conn.execute('INSERT INTO mini_consents(user_id) SELECT id FROM users WHERE username=?',(credentials['username'],))
+                # Desktop checks use another linked fixture: do not exhaust the real
+                # per-Telegram-account limit when opening six independent contexts.
+                desktop_buyer,_,desktop_credentials=smoke.make()
+                desktop_name=desktop_credentials['username']
+                with sqlite3.connect(db) as conn:
+                    conn.execute('UPDATE users SET email=?,email_verified=1 WHERE username=?',('desktop@example.test',desktop_name))
+                    conn.execute('INSERT INTO telegram_links(user_id,telegram_id) SELECT id,? FROM users WHERE username=?',(TELEGRAM_USER+1,desktop_name))
+                    conn.execute('INSERT INTO mini_consents(user_id) SELECT id FROM users WHERE username=?',(desktop_name,))
                 for path in ('/bank','/mini/bank'):
                     _,headers,_=request(port,host,path)
                     assert 'camera=()' in headers['permissions-policy'] and "default-src 'none'" in headers['content-security-policy']
@@ -279,7 +298,8 @@ def main():
                             exercise(browser,origin,buyer,invoice,width,True,platform)
                     for width in (320,1280):
                         for platform in (None,'tdesktop'):
-                            exercise(browser,origin,buyer,invoice,width,False,platform)
+                            exercise(browser,origin,desktop_buyer,invoice,width,False,platform,telegram_user=TELEGRAM_USER+1)
+                    exercise(browser,origin,buyer,invoice,390,True,'android',native=False)
                     exercise(browser,origin,buyer,invoice,390,True,'android',handoff=True)
                     browser.close()
                 print('PASS: phone-only QR, web fallback, Mini scanner and confirmation, invoice handoff, OIDC cookie recovery')

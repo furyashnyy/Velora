@@ -2794,12 +2794,11 @@ body.bank .vx-actions:has(#home-fast-pay:not([hidden])) .vx-action{
 #home-qr-dialog{max-height:80dvh;overflow:auto}
 #home-qr-dialog .bank-receipt-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #home-qr-dialog .bank-receipt-heading h2{font-size:1.12rem;margin:0}
-#home-qr-dialog form,#home-qr-review:not([hidden]){display:grid;gap:10px;margin-top:14px}
+#home-qr-review:not([hidden]){display:grid;gap:10px;margin-top:14px}
 #home-qr-dialog button{min-height:44px}
 #home-qr-merchant{margin:0;overflow-wrap:anywhere}
 #home-qr-amount{margin:0;font-size:1.6rem;font-weight:700;font-variant-numeric:tabular-nums}
-#home-qr-status:empty{display:none}
-#home-qr-retry{margin-top:6px}
-#home-qr-options summary{cursor:pointer;padding:12px 0}
-#home-qr-review[hidden]~#home-qr-options summary{display:none}
+#home-qr-feedback{grid-column:1/-1;color:var(--muted);font-size:13px}
+#home-qr-feedback .text-btn{min-height:44px;padding-block:4px}
+#home-qr-copy-status:empty{display:none}
 #home-qr-command{overflow-wrap:anywhere;user-select:all}

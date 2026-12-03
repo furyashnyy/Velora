@@ -12,11 +12,6 @@
       "sha256": "5ed5c0e575cc37fdfab62ac4c9bbc23cd9723e3bcdf41af8c4aa1c496aa54895"
     },
     {
-      "path": ".git",
-      "bytes": 84,
-      "sha256": "de0bd3ef59129abdd1c3a3ceb412268a1be20154a8cdc886bd32033e13791117"
-    },
-    {
       "path": ".gitattributes",
       "bytes": 86,
       "sha256": "643245b0d53432609cd7e9d332ef42bf5be6ff6bec50e98ae73abdacc41fc298"
@@ -518,13 +513,13 @@
     },
     {
       "path": "apps/web/bank.html",
-      "bytes": 133432,
-      "sha256": "513d4276e39ca941d18cf4edb609952a297eb78f718be44e6530751afcd92a21"
+      "bytes": 133244,
+      "sha256": "248af9bde43e79eb3f314f4a6b3e151004d8e6f8f34e7df8c8527dbc510276d5"
     },
     {
       "path": "apps/web/bank.js",
-      "bytes": 98930,
-      "sha256": "d288b927f15f01c180277dfd8ab4a30ae24e822f98a91f7c371b534fd2cc7f6b"
+      "bytes": 99792,
+      "sha256": "158b7e9dac8eca9e072678da3404ac344f015308a7d19b466e690b2eaf4d84d6"
     },
     {
       "path": "apps/web/developers.css",
@@ -558,8 +553,8 @@
     },
     {
       "path": "apps/web/i18n.js",
-      "bytes": 112762,
-      "sha256": "621ca38410bc2d9d8441b0f69e45ebcfa067f27051e407f87991907acd31bf8f"
+      "bytes": 114233,
+      "sha256": "6681e0692c4b1fbb2e8a019c075aea55975bb87d38bb0210d66fbcc80b90e0d9"
     },
     {
       "path": "apps/web/interaction.css",
@@ -698,8 +693,8 @@
     },
     {
       "path": "apps/web/style.css",
-      "bytes": 229242,
-      "sha256": "e849aea6dfc0b3620404b3060a345191fc7000676b4d8038ff1e69790c3129f3"
+      "bytes": 229209,
+      "sha256": "3cec04424cf72e680e7719b13e5472dfdfd591db56628dc50f9aa785a177f473"
     },
     {
       "path": "apps/web/support.js",
@@ -2333,8 +2328,8 @@
     },
     {
       "path": "scripts/source-guard.py",
-      "bytes": 3368,
-      "sha256": "f22f559c838b4109dcd866a10f6519c959a9881d706744b8c1f18af094b92e55"
+      "bytes": 3467,
+      "sha256": "3ff335755cef211fbffcf276d949d8ba5947cd2117d43d52f0a627a88fba1c8e"
     },
     {
       "path": "scripts/sqlite-backup.py",
@@ -2573,8 +2568,8 @@
     },
     {
       "path": "tests/fast_pay_home_ui.py",
-      "bytes": 16067,
-      "sha256": "04dee3eaaf684da80bac83c71ab8cac16f885b123cf051b69fa6527bfbb20776"
+      "bytes": 17863,
+      "sha256": "ecc376266a97e1d477d3e661a9a0e8c58b24b5e95f196085911fed0711c1211a"
     },
     {
       "path": "tests/fx_smoke.py",
@@ -2903,8 +2898,8 @@
     },
     {
       "path": "tests/source_guard_test.py",
-      "bytes": 4201,
-      "sha256": "07f7e0e20dfd1c8b21f2952c9dc2eb3ae88479b2dc29dc85366dbffbc4b198e5"
+      "bytes": 4466,
+      "sha256": "61170b226be0e216d2292b63104746f48ee6cdf376a0ee9aded23f4fa1c1bfc8"
     },
     {
       "path": "tests/sqlite_admin_test.py",

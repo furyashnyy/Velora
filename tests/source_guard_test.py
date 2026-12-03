@@ -12,6 +12,10 @@ class SourceTests(unittest.TestCase):
     def test_order_and_repeatable(self):
         (self.root/'z').write_bytes(b'z');(self.root/'a').write_bytes(b'a')
         entries=source.inventory(self.root);self.assertEqual(entries,source.inventory(self.root));self.assertEqual([x['path'] for x in entries],sorted(x['path'] for x in entries))
+    def test_linked_worktree_marker_does_not_change_manifest(self):
+        before=source.inventory(self.root)
+        (self.root/'.git').write_text('gitdir: /example/repository/.git/worktrees/review\n')
+        self.assertEqual(source.inventory(self.root),before)
     def test_change(self):
         a=source.inventory(self.root);(self.root/'Cargo.lock').write_text('changed');self.assertNotEqual(a,source.inventory(self.root))
     def test_private_env(self):

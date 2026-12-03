@@ -146,6 +146,10 @@
     </button>
   </div>
   </div>
+  <div id="home-qr-feedback" hidden>
+    <p id="home-qr-status" role="status" aria-live="polite"></p>
+    <button id="home-qr-fallback" class="text-btn" type="button" data-go="checkout" hidden>Открыть счёт вручную</button>
+  </div>
   <div class="vx-home-feed">
     <section class="vx-sheet vx-transactions" aria-label="Последние операции">
       <div class="vx-sheet-head"><h2>Операции</h2><button type="button" class="vx-history-icon" data-go="reports" aria-label="Аналитика"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5m0 14h16M8 15l4-5 4 2 4-6"/></svg></button></div>
@@ -375,17 +379,12 @@
     <a id="home-qr-chat" class="primary" rel="noreferrer" hidden>Открыть заказ в Telegram</a>
     <button id="home-qr-command-route" type="button" class="primary" hidden>Продолжить в Telegram по команде</button>
   </section>
-  <p id="home-qr-status" role="status"></p>
-  <input type="file" id="home-qr-photo" accept="image/*" capture="environment" hidden>
-  <button type="button" id="home-qr-retry" class="text-btn">Сканировать QR</button>
-  <details id="home-qr-options" open>
-    <summary>Другие способы</summary>
-    <form id="home-qr-form"><label>ID счёта на оплату<input id="home-qr-id" maxlength="55" required autocomplete="off" spellcheck="false"></label><button type="submit" class="soft">Проверить счёт</button></form>
-    <p id="home-qr-instructions" hidden>Отправьте эту команду в личный чат бота Velora. Откройте счёт в Mini App и подтвердите сумму.</p>
-    <code id="home-qr-command" hidden></code>
-    <button id="home-qr-handoff" type="button" class="soft" hidden>Скопировать команду</button>
-  </details>
+  <p id="home-qr-instructions" hidden>Отправьте эту команду в личный чат бота Velora. Откройте счёт в Mini App и подтвердите сумму.</p>
+  <code id="home-qr-command" hidden></code>
+  <button id="home-qr-handoff" type="button" class="soft" hidden>Скопировать команду</button>
+  <p id="home-qr-copy-status" role="status"></p>
 </dialog>
+<input type="file" id="home-qr-photo" accept="image/*" capture="environment" hidden>
 <dialog class="bank-history-receipt" id="bank-history-receipt" aria-labelledby="bank-history-receipt-title">
  <header class="bank-receipt-heading">
   <h2 id="bank-history-receipt-title">Детали операции</h2>

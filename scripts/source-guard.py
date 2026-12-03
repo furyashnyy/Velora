@@ -21,7 +21,8 @@ def paths(root):
         dirs[:] = sorted(n for n in dirs if n not in SKIP_DIRS and (base/n).relative_to(root).as_posix() != 'apps/mobile/src-tauri/gen')
         for name in sorted(names):
             path = base/name; rel = path.relative_to(root).as_posix()
-            if rel == MANIFEST: continue
+            # Linked worktrees have a path-dependent .git file, not a directory.
+            if rel == MANIFEST or name == '.git': continue
             if path.is_symlink() or not stat.S_ISREG(path.lstat().st_mode): raise ValueError(f'not a regular file: {rel}')
             if name == '.env' or (name.startswith('.env.') and name != '.env.example') or path.suffix.lower() in BLOCK_SUFFIX or re.search(r'\.(?:sqlite3?|db)-(?:wal|shm|journal)$', name, re.I):
                 raise ValueError(f'private/generated file in source: {rel}')
