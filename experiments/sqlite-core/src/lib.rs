@@ -18,6 +18,7 @@ pub mod business;
 pub mod card_transfers;
 pub mod requests;
 pub mod network;
+pub mod payment_fees;
 pub mod atm;
 pub mod devices;
 pub mod economy;

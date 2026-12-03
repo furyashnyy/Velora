@@ -66,6 +66,14 @@ def main():
         assert status==200 and b'/assets/terminal.css' in terminal and b'velora-preloader' not in terminal
         assert r(TERMINAL,'GET','/assets/terminal.css')[0]==200
         assert r(TERMINAL,'GET','/assets/terminal.js')[0]==200
+        assert r(TERMINAL,'GET','/terminal/register')[0]==404
+        assert b'data-terminal-dev="false"' in terminal
+        for part in ('receipt','devpad'):
+            for ext in ('js','css'):
+                asset=f'/assets/terminal-{part}.{ext}'
+                assert r(TERMINAL,'GET',asset)[0]==200
+                assert r(DEV,'GET',asset)[0]==404
+
         assert r(TERMINAL,'GET','/api/v1/device/info')[0]==401
         assert r('unknown.example.test','GET','/pay')[0]==421
         status,_,doc=r(DEV,'GET','/developers/api-specification.json')

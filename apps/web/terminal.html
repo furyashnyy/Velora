@@ -6,9 +6,13 @@
   <meta name="theme-color" content="#111019">
   <title>Терминал · Velora Pay</title>
   <link rel="stylesheet" href="/assets/terminal.css">
+  <link rel="stylesheet" href="/assets/terminal-receipt.css">
+  <link rel="stylesheet" href="/assets/terminal-devpad.css">
+  <script defer src="/assets/terminal-receipt.js"></script>
+  <script defer src="/assets/terminal-devpad.js"></script>
   <script defer src="/assets/terminal.js"></script>
 </head>
-<body class="pos">
+<body class="pos" data-terminal-dev="false">
   <header class="pos-header">
     <div class="pos-frame pos-header-inner">
       <div class="pos-brand" aria-label="Velora Pay"><span class="pos-wordmark" aria-hidden="true">velora<span>.</span></span><span class="pos-product" aria-hidden="true">Pay</span></div>
@@ -17,13 +21,11 @@
   </header>
   <main class="pos-frame pos-layout">
     <header class="pos-head">
-      <div><p class="pos-kicker">Velora Pay / Для продавцов</p>
       <h1>Терминал</h1>
-      <p class="pos-intro">Выставляйте счета и принимайте платежи в Velora.</p></div>
-      <svg class="pos-signal" viewBox="0 0 84 54" fill="none" aria-hidden="true"><rect x="1" y="1" width="82" height="52" rx="8"/><path d="M11 17h17m-17 7h12m-12 16h21M56 19a13 13 0 0 1 0 16m6-20a20 20 0 0 1 0 24m6-29a29 29 0 0 1 0 34"/><circle cx="49" cy="27" r="1.5" fill="currentColor" stroke="none"/></svg>
+      <p class="muted">Управление счетами и оплатой Velora</p>
     </header>
     <div class="pos-tabs" role="group" aria-label="Режим работы">
-      <button id="device-tab" type="button" aria-controls="device-panel" aria-pressed="true">Касса</button>
+      <button id="device-tab" type="button" aria-controls="device-panel" aria-pressed="true">Терминал</button>
       <button id="owner-tab" type="button" aria-controls="owner-panel" aria-pressed="false">Подключение</button>
     </div>
     <noscript><p class="pos-message error">Для работы кассы включите JavaScript.</p></noscript>
@@ -54,20 +56,26 @@
           <div class="panel">
             <div class="section-head">
               <div><p class="muted pos-merchant" id="merchant-name"></p><h2 id="terminal-name"></h2></div>
-              <button id="device-exit" class="text-btn" type="button">Отключить</button>
+              <div class="pos-inline-tools"><button id="terminal-menu" class="soft" type="button" aria-haspopup="dialog">Меню</button><button id="device-exit" class="text-btn" type="button">Отключить</button></div>
             </div>
-            <p class="pos-live"><span></span> Касса подключена</p>
+            <p class="pos-live" id="pos-connect-state" role="status"><span aria-hidden="true"></span><b>Касса подключена</b></p>
+            <button type="button" class="text-btn" id="pos-reconnect" hidden>Проверить связь</button>
             <div class="pos-divider"></div>
-            <h3>Новый счёт</h3>
             <form id="invoice-form">
-              <label>Сумма
+              <label class="pos-amount-label">Введите сумму
                 <span class="pos-amount-field">
                   <input id="invoice-amount" inputmode="decimal" required placeholder="0,00" maxlength="16" class="pos-amount">
                   <span id="invoice-currency" class="pos-unit">—</span>
                 </span>
               </label>
-              <label>Назначение<input id="invoice-desc" required maxlength="120" placeholder="Например, виртуальный товар"></label>
-              <button id="invoice-submit" type="submit" class="primary">Создать платёж</button>
+              <label>Назначение<input id="invoice-desc" required maxlength="120" placeholder="Оплата по счёту"></label>
+              <button id="invoice-submit" type="submit" class="primary">К оплате <span aria-hidden="true">→</span></button>
+              <div class="pos-keypad" id="pos-keypad" role="group" aria-label="Цифровая клавиатура">
+                <button type="button" data-digit="1">1</button><button type="button" data-digit="2">2</button><button type="button" data-digit="3">3</button>
+                <button type="button" data-digit="4">4</button><button type="button" data-digit="5">5</button><button type="button" data-digit="6">6</button>
+                <button type="button" data-digit="7">7</button><button type="button" data-digit="8">8</button><button type="button" data-digit="9">9</button>
+                <button type="button" data-digit="," aria-label="Запятая">,</button><button type="button" data-digit="0">0</button><button type="button" data-digit="back" aria-label="Удалить последнюю цифру">⌫</button>
+              </div>
             </form>
             <button id="invoice-retry" hidden class="soft" type="button">Повторить тот же запрос</button>
             <p class="muted" id="invoice-key" hidden></p>
@@ -91,7 +99,7 @@
             <button id="receipt" class="text-btn" type="button" hidden>Печатный чек</button>
           </div>
         </div>
-        <div class="panel pos-history">
+        <div class="panel pos-history" id="pos-history" tabindex="-1">
           <div class="section-head"><h2>Последние платежи</h2><button id="history-refresh" class="text-btn" type="button">Обновить</button></div>
           <div id="payment-list" class="pos-list"></div>
         </div>
@@ -144,6 +152,26 @@
       </div>
     </section>
   </main>
+  <dialog id="pos-menu" class="pos-menu" aria-labelledby="pos-menu-title">
+    <div class="section-head"><h2 id="pos-menu-title">Меню терминала</h2><button class="soft" id="pos-menu-close" type="button">Закрыть</button></div>
+    <div class="pos-menu-actions" id="pos-menu-main">
+      <button class="primary" data-pos-menu="amount" type="button">Принять оплату</button>
+      <button class="soft" data-pos-menu="history" type="button">История операций</button>
+      <button class="soft" data-pos-menu="service" type="button">Служебные операции</button>
+    </div>
+    <div id="pos-menu-service" class="pos-stack" hidden>
+      <button class="soft" data-pos-menu="back" type="button">← В меню</button>
+      <button class="soft" data-pos-menu="link" type="button">Проверить связь</button>
+      <button class="soft" data-pos-menu="dev" type="button" hidden>Режим разработчика</button>
+    </div>
+  </dialog>
+  <dialog id="pos-dev-panel" class="pos-menu" aria-labelledby="pos-dev-title">
+    <div class="section-head"><h2 id="pos-dev-title">Режим разработчика</h2><button class="soft" id="pos-dev-close" type="button">Закрыть</button></div>
+    <div id="pos-dev-tools" hidden></div>
+  </dialog>
+  <dialog id="pos-result-window" class="pos-menu pos-result-window" aria-label="Результат операции">
+    <section id="pos-result" hidden aria-label="Результат операции"></section>
+  </dialog>
   <section id="print-receipt" hidden aria-label="Демонстрационный чек"></section>
 </body>
 </html>

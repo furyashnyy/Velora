@@ -42,7 +42,7 @@ $('authorize-payment').onsubmit=async e=>{
   const p=reviewedPayment,number=$('payment-number').value,card=$('payment-card').value;
   if(!p||$('authorize-button').disabled)return;
   if(!confirm('Зарезервировать '+money(p.amount_minor)+' VLR для '+p.merchant+'?'))return;
-  const ep=epoch, btn=$('authorize-button'), suffix=checkoutByNumber?'/authorize-card':'/authorize';
+  const ep=epoch, btn=$('authorize-button'), suffix=checkoutByNumber?'/authorize-card':MINI_BANK&&fastPayLaunch?'/authorize-fast-pay':'/authorize';
   const params=checkoutByNumber?{card_number:number,amount_minor:p.amount_minor}:{card_id:card,amount_minor:p.amount_minor};
   $('payment-number').value='';
   btn.classList.add('pay-processing');

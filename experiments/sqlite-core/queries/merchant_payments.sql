@@ -19,11 +19,11 @@ WITH owned AS (
 )
 SELECT json_object(
   'items',json(COALESCE((SELECT json_group_array(json_object(
-    'id',id,'terminal_id',terminal_id,'amount_minor',CAST(amount AS TEXT),
+    'id',id,'terminal_id',terminal_id,'amount_minor',CAST(amount AS TEXT),'payment_method',(SELECT a.payment_method FROM payment_actions a WHERE a.payment_id=fee_rows.id AND a.action='authorized'),'fee_minor',CAST(COALESCE((SELECT a.fee_minor FROM payment_actions a WHERE a.payment_id=fee_rows.id AND a.action='authorized'),0) AS TEXT),'merchant_net_minor',CAST(amount-COALESCE((SELECT a.fee_minor FROM payment_actions a WHERE a.payment_id=fee_rows.id AND a.action='authorized'),0) AS TEXT),
     'description',description,'status',status,'merchant',merchant,'terminal',terminal,
     'created_at',strftime('%Y-%m-%dT%H:%M:%SZ',created_at,'unixepoch'),'created_epoch',created_at,
     'expires_at',strftime('%Y-%m-%dT%H:%M:%SZ',expires_at,'unixepoch')
-  )) FROM page),'[]')),
+  )) FROM page fee_rows),'[]')),
   'summary',CASE WHEN ?8=1 THEN (
     SELECT json_object(
       'captured_minor',CAST(COALESCE(SUM(CASE WHEN status='captured' AND changed_at>=unixepoch()-2592000 THEN amount END),0) AS TEXT),

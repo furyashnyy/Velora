@@ -41,8 +41,11 @@ pub async fn create(pool:&SqlitePool,t:&[u8],key:Uuid,terminal:Uuid,n:i64,descri
 #[derive(sqlx::FromRow)]
 struct Payment {status:String,amount:i64,expired:i64,buyer:Option<String>,card_id:Option<String>,merchant_owner:String,merchant_account:String}
 pub(crate) async fn step_in_tx(tx:&mut Transaction<'_,Sqlite>,u:Option<&str>,pid:&str,action:&str,card:Option<Uuid>,expected:Option<i64>)->Result<Value>{
+ step_with_method(tx,u,pid,action,card,expected,payment_fees::Method::Card).await
+}
+async fn step_with_method(tx:&mut Transaction<'_,Sqlite>,u:Option<&str>,pid:&str,action:&str,card:Option<Uuid>,expected:Option<i64>,method:payment_fees::Method)->Result<Value>{
  let p:Payment=sqlx::query_as("SELECT status,amount,expires_at<=unixepoch() AS expired,buyer,card_id,merchant_owner,merchant_account FROM payment_context WHERE id=?").bind(pid).fetch_optional(&mut **tx).await?.ok_or(Error::NotFound)?;
- let c=card.map(|v|v.to_string());let next=match action{"authorize"=>"authorized","capture"=>"captured","refund"=>"refunded","cancel"=>"cancelled","expire"=>"expired",_=>return Err(Error::Invalid)};
+ let c=card.map(|v|v.to_string());let mut fee_snapshot=None;let next=match action{"authorize"=>"authorized","capture"=>"captured","refund"=>"refunded","cancel"=>"cancelled","expire"=>"expired",_=>return Err(Error::Invalid)};
  if action=="authorize"{
   let u=u.ok_or(Error::Unauthorized)?;let c=c.as_deref().ok_or(Error::Invalid)?;
   let allowed:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users u WHERE u.id=? AND u.deleted_at IS NULL AND u.deletion_requested_at IS NULL AND NOT EXISTS(SELECT 1 FROM admin_suspensions s WHERE s.user_id=u.id))").bind(u).fetch_one(&mut **tx).await?;
@@ -50,15 +53,32 @@ pub(crate) async fn step_in_tx(tx:&mut Transaction<'_,Sqlite>,u:Option<&str>,pid
   if expected!=Some(p.amount){return Err(Error::Invalid);}if p.buyer.as_deref()==Some(u)&&p.card_id.as_deref()==Some(c){return Ok(result(pid,&p.status,true));}
   if p.status!="pending"||p.expired!=0{return Err(Error::Final);}let account:String=sqlx::query_scalar("SELECT a.id FROM virtual_cards vc JOIN accounts a ON a.id=vc.account_id WHERE vc.id=? AND vc.owner_id=? AND vc.status='active' AND vc.expires_at>unixepoch() AND a.owner_id=vc.owner_id AND a.kind='deposit' AND a.book='velora' AND a.currency='SIM:VLR' AND NOT EXISTS(SELECT 1 FROM admin_card_locks l WHERE l.card_id=vc.id)").bind(c).bind(u).fetch_optional(&mut **tx).await?.ok_or(Error::CardUnavailable)?;
   let active:i64=sqlx::query_scalar("SELECT count(*) FROM institution_licenses WHERE institution_id='velora' AND kind IN ('acquiring','card_issuance') AND status='active'").fetch_one(&mut **tx).await?;if active!=2{return Err(Error::LicenseUnavailable);}if balance(tx,&account).await?<p.amount{return Err(Error::InsufficientFunds);}
+  fee_snapshot=Some(payment_fees::authorization_fee(tx,pid,method,p.amount).await?);
  }else{
   if c.is_some()||expected.is_some(){return Err(Error::Invalid);}match action{"expire"=>{if u.is_some()||p.expired==0||!matches!(p.status.as_str(),"pending"|"authorized"){return Err(Error::Final);}},"cancel"=>{if u.is_none()||(u!=Some(p.merchant_owner.as_str())&&u!=p.buyer.as_deref()){return Err(Error::NotFound);}},_=>{if u!=Some(p.merchant_owner.as_str()){return Err(Error::NotFound);}}}
   let prior:i64=sqlx::query_scalar("SELECT count(*) FROM payment_actions WHERE payment_id=? AND action=?").bind(pid).bind(next).fetch_one(&mut **tx).await?;if prior!=0{return Ok(result(pid,&p.status,true));}
   if (action=="capture"&&(p.status!="authorized"||p.expired!=0))||(action=="refund"&&p.status!="captured")||(action=="cancel"&&!matches!(p.status.as_str(),"pending"|"authorized")){return Err(Error::Final);}
-  if action=="refund"&&balance(tx,&p.merchant_account).await?<p.amount{return Err(Error::InsufficientFunds);}
+  if action=="refund" {
+    let fee:i64=sqlx::query_scalar("SELECT COALESCE((SELECT fee_minor FROM payment_actions WHERE payment_id=? AND action='authorized'),0)").bind(pid).fetch_one(&mut **tx).await?;
+    if balance(tx,&p.merchant_account).await?<p.amount-fee{return Err(Error::InsufficientFunds);}
+  }
  }
- sqlx::query("INSERT INTO payment_actions(id,payment_id,action,actor,card_id,expected_amount) VALUES(?,?,?,?,?,?)").bind(id()).bind(pid).bind(next).bind(u).bind(c).bind(expected).execute(&mut **tx).await?;Ok(result(pid,next,false))
+ sqlx::query("INSERT INTO payment_actions(id,payment_id,action,actor,card_id,expected_amount,payment_method,fee_bps,fee_minor) VALUES(?,?,?,?,?,?,?,?,?)")
+  .bind(id()).bind(pid).bind(next).bind(u).bind(c).bind(expected)
+  .bind(fee_snapshot.map(|_|method.as_str())).bind(fee_snapshot.map(|(bps,_)|bps)).bind(fee_snapshot.map(|(_,fee)|fee).unwrap_or(0)).execute(&mut **tx).await?;Ok(result(pid,next,false))
 }
 pub async fn step(pool:&SqlitePool,t:&[u8],pid:Uuid,action:&str,card:Option<Uuid>,expected:Option<i64>)->Result<Value>{if action=="expire"{return Err(Error::Invalid);}let mut tx=writer(pool).await?;let u=actor(&mut tx,t).await?;let v=step_in_tx(&mut tx,Some(&u),&pid.to_string(),action,card,expected).await?;tx.commit().await?;Ok(v)}
+/// Fast Pay is a separate flow; a normal web token cannot opt into its tariff.
+pub async fn authorize_fast_pay(pool:&SqlitePool,token:&[u8],pid:Uuid,card:Uuid,amount:i64)->Result<Value>{
+    let mut tx=writer(pool).await?;
+    let u=actor(&mut tx,token).await?;
+    let mini:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM mini_bank_sessions b JOIN mini_sessions s ON s.token_hash=b.mini_token_hash WHERE b.token_hash=? AND s.user_id=? AND s.expires_at>unixepoch())")
+        .bind(token).bind(&u).fetch_one(&mut *tx).await?;
+    if !mini{return Err(Error::ScopeDenied);}
+    let v=step_with_method(&mut tx,Some(&u),&pid.to_string(),"authorize",Some(card),Some(amount),payment_fees::Method::FastPay).await?;
+    tx.commit().await?;
+    Ok(v)
+}
 pub async fn expire(pool:&SqlitePool)->Result<usize>{let mut tx=writer(pool).await?;let r=expire_tx(&mut tx).await?;tx.commit().await?;Ok(r)}
 pub(crate) async fn expire_tx(tx:&mut Transaction<'_,Sqlite>)->Result<usize>{let ids:Vec<String>=sqlx::query_scalar("SELECT id FROM payment_intents WHERE status IN ('pending','authorized') AND expires_at<=unixepoch() ORDER BY expires_at,id LIMIT 100").fetch_all(&mut **tx).await?;for p in &ids{step_in_tx(tx,None,p,"expire",None,None).await?;}Ok(ids.len())}
 pub async fn list(pool:&SqlitePool,t:&[u8])->Result<Value>{let mut tx=pool.begin().await?;let u=actor(&mut tx,t).await?;let v=value(&mut tx,include_str!("../queries/payment_list.sql"),&u).await?;tx.commit().await?;Ok(v)}

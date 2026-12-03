@@ -5,7 +5,7 @@ import json
 import mimetypes
 import os
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from playwright.sync_api import sync_playwright
 
@@ -46,6 +46,8 @@ app = dict(id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name='North Bank', founder
            fee_minor='10000', created_at=now)
 calls = []
 confirmed = []
+tariff_writes = []
+tariffs = [dict(currency='SIM:VLR', qr_free_minor='10000000', qr_one_minor='100000000', qr_two_minor='1000000000', card_bps=200, version=1)]
 
 
 def fixture(route):
@@ -75,7 +77,11 @@ def fixture(route):
         if name == 'overview':
             body = overview
         elif name == 'users':
-            body = page([user] if query.get('status') in (['all'], ['suspended']) else [])
+            body = page(([user] + [
+                {**user, 'id': 'e98eb7ed-40b5-48c6-a906-8fb70a794c20', 'username': 'dana_mills', 'email': 'dana@example.test', 'suspended': False},
+                {**user, 'id': 'b622eec0-975b-44ea-900f-3af4164a48ca', 'username': 'tim_park', 'email': 'tim@example.test', 'email_verified': False, 'suspended': False},
+                {**user, 'id': 'ba09b48c-0667-4316-807f-6479b8119ec1', 'username': 'alina_fox', 'email': 'alina@example.test', 'suspended': False},
+            ]) if query.get('status') == ['all'] else [user] if query.get('status') == ['suspended'] else [])
         elif name == 'users/' + user_id:
             body = {**user, 'accounts': accounts, 'cards': cards, 'cb_roles': []}
         elif name == 'users/' + user_id + '/role':
@@ -102,6 +108,15 @@ def fixture(route):
             body = dict(transfers=124, rtgs=19, payments=210, cards=182, companies=22, outbox=340,
                         currencies=[dict(currency='SIM:VLR', balance_minor='124025350'),
                                     dict(currency='SIM:SAX', balance_minor='1870000')])
+        elif name == 'payment-tariffs':
+            body = dict(items=tariffs, currencies=[dict(code='SIM:VLR', name='Velora'), dict(code='SIM:SAX', name='Saxon')])
+        elif unquote(name) == 'payment-tariffs/SIM:VLR':
+            assert req.method == 'POST'
+            payload = req.post_data_json
+            tariff_writes.append(payload)
+            tariffs[0].update({k: payload[k] for k in ('qr_free_minor', 'qr_one_minor', 'qr_two_minor', 'card_bps')})
+            tariffs[0]['version'] += 1
+            body = {'ok': True}
         elif name == 'actions/maintenance':
             confirmed.append(req.post_data_json)
             body = dict(ok=True, ran=[])
@@ -119,7 +134,17 @@ def visible(p, text):
 
 def snap(p, name):
     assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'), name
-    p.screenshot(path=str(out / ('admin-v2-' + name + '.png')), full_page=True)
+    if not name.endswith('-desktop'):
+        return
+    size = p.viewport_size
+    p.set_viewport_size({'width': 1440, 'height': 1050})
+    path = str(out / ('admin-' + name + '.png'))
+    dialog = p.locator('dialog[open]')
+    if ('role-editor' in name or 'tariff-editor' in name) and dialog.count() == 1:
+        dialog.screenshot(path=path, animations='disabled')
+    else:
+        p.screenshot(path=path, full_page=False, animations='disabled')
+    p.set_viewport_size(size)
 
 
 with sync_playwright() as pw:
@@ -149,7 +174,9 @@ with sync_playwright() as pw:
     visible(p, '@roman_north')
     assert calls[-1][1]['status'] == ['suspended']
     assert nav.get_by_role('button', name='Пользователи').get_attribute('aria-current') == 'page'
-    snap(p, 'users-mobile')
+    p.get_by_role('group', name='Статус аккаунта').get_by_role('button', name='Все', exact=True).click()
+    visible(p, '@roman_north')
+    snap(p, 'users-desktop')
     p.get_by_role('group', name='Статус аккаунта').get_by_role('button', name='Активные').click()
     visible(p, 'Нет пользователей.')
     assert calls[-1][1] == {'page': ['0'], 'status': ['active']}
@@ -179,9 +206,17 @@ with sync_playwright() as pw:
     summary = json.loads(p.get_by_label('Сводка записей').input_value())
     assert summary == [{'time': now, 'action': 'support', 'target_kind': 'user'}], summary
     snap(p, 'audit-mobile')
-    p.get_by_role('button', name='Открыть профиль').click()
+    nav.get_by_role('button', name='Пользователи').click()
+    p.get_by_role('group', name='Статус аккаунта').get_by_role('button', name='Заблокированы').click()
+    visible(p, '@roman_north')
+    p.get_by_role('button', name='@roman_north', exact=False).click()
     visible(p, 'ID аккаунта')
-    profile = p.get_by_role('tabpanel', name='Профиль')
+    profile = p.locator('.admin-user-group').filter(has=p.get_by_role('heading', name='Профиль', exact=True))
+    assert not nav.count() and not p.get_by_role('tablist').count()
+    assert not p.get_by_role('button', name='Журнал этого пользователя').count()
+    back = p.get_by_role('button', name='Назад к списку')
+    assert back.evaluate('el => getComputedStyle(el).backgroundColor') != 'rgba(0, 0, 0, 0)'
+    snap(p, 'profile-desktop')
     p.evaluate("navigator.clipboard.writeText=async(text)=>{window.testCopied=text}")
     for label, expected in [('ID аккаунта', user_id), ('Почта', user['email']), ('Telegram ID', user['telegram'])]:
         profile.get_by_role('button', name='Копировать: '+label).click()
@@ -196,29 +231,21 @@ with sync_playwright() as pw:
     fallback.wait_for(state='hidden')
     snap(p, 'profile-mobile')
     p.set_viewport_size({'width': 1024, 'height': 820})
-    p.wait_for_function('el => getComputedStyle(el).gridTemplateColumns.startsWith("128px ")',
-                        arg=profile.locator('.admin-copy-row').first.element_handle())
-    snap(p, 'profile-desktop')
+    assert p.locator('.admin-focus-workspace').evaluate('el => el.clientWidth') > 820
     p.set_viewport_size({'width': 320, 'height': 700})
-    tabs = p.get_by_role('tablist', name='Разделы карточки')
-    tabs.get_by_role('tab', name='Профиль').focus()
-    p.keyboard.press('ArrowRight')
-    assert tabs.get_by_role('tab', name='Счета').get_attribute('aria-selected') == 'true'
     p.get_by_role('button', name='Копировать: ID счёта').click()
     assert p.evaluate('window.testCopied') == account_id
     snap(p, 'accounts-mobile')
-    tabs.get_by_role('tab', name='Карты').click()
     p.get_by_role('button', name='Копировать: ID карты').click()
     assert p.evaluate('window.testCopied') == card_id
     snap(p, 'cards-mobile')
-    tabs.get_by_role('tab', name='Роли').click()
     assert p.locator('.admin-workspace details').count() == 0
     snap(p, 'roles-mobile')
-    p.get_by_role('button', name='Регулятор · Не назначена Открыть форму').click()
+    p.get_by_role('button', name='Регулятор · Не назначена', exact=False).click()
     edit = p.get_by_role('dialog', name='Регулятор · Не назначена')
     edit.get_by_text('Назначить', exact=True).click()
     edit.get_by_label('Причина').fill('Тест ролей')
-    snap(p, 'role-editor-mobile')
+    snap(p, 'role-editor-desktop')
     p.evaluate('window.confirmResult=false')
     edit.get_by_role('button', name='Сохранить полномочие').click()
     assert not roles
@@ -226,14 +253,14 @@ with sync_playwright() as pw:
     edit.get_by_role('button', name='Сохранить полномочие').click()
     visible(p, 'Регулятор · Назначена')
     assert roles[-1]['confirm'] is True and roles[-1]['enabled'] is True and roles[-1]['expected'] is False
-    assert tabs.get_by_role('tab', name='Роли').get_attribute('aria-selected') == 'true'
-    tabs.get_by_role('tab', name='Доступ').click()
     visible(p, 'Активные доступы')
     snap(p, 'access-mobile')
     p.set_viewport_size({'width': 390, 'height': 844})
-    p.get_by_role('button', name='Журнал этого пользователя').click()
+    back.click()
+    visible(p, '@roman_north')
+    assert calls[-1][1]['status'] == ['suspended']
+    nav.get_by_role('button', name='Журнал').click()
     visible(p, 'Действие поддержки')
-    assert calls[-1][1] == {'page': ['0'], 'kind': ['user'], 'q': [user_id]}
     p.get_by_role('button', name='Сбросить фильтры').click()
     visible(p, 'Действие поддержки')
     assert calls[-1][1] == {'page': ['0'], 'kind': ['all']}
@@ -261,6 +288,33 @@ with sync_playwright() as pw:
     nav.get_by_role('button', name='Финансы').click()
     visible(p, 'Средства на счетах по валютам')
     snap(p, 'finance-mobile')
+    p.get_by_role('button', name='Тарифы платежей').click()
+    visible(p, 'Тарифы платежей')
+    visible(p, 'Тариф пока не настроен.')
+    assert not nav.count()
+    snap(p, 'tariffs-mobile')
+    snap(p, 'tariffs-desktop')
+    p.set_viewport_size({'width': 320, 'height': 760})
+    p.get_by_role('button', name='Изменить тариф').click()
+    dialog = p.get_by_role('dialog', name='Тариф · VLR')
+    dialog.get_by_label('0% · до суммы включительно', exact=True).fill('2000000')
+    dialog.get_by_role('button', name='Сохранить тариф').click()
+    visible(p, 'Введите три возрастающих порога. Максимальный порог: 10 000 000.')
+    assert not tariff_writes
+    dialog.get_by_label('0% · до суммы включительно', exact=True).fill('110000,50')
+    dialog.get_by_label('Оплата картой, %', exact=False).fill('2,75')
+    snap(p, 'tariff-editor-desktop')
+    p.evaluate('window.confirmResult=false')
+    dialog.get_by_role('button', name='Сохранить тариф').click()
+    assert not tariff_writes
+    p.evaluate('window.confirmResult=true')
+    dialog.get_by_role('button', name='Сохранить тариф').click()
+    p.get_by_text('Изменения сохранены.', exact=True).wait_for()
+    visible(p, '2.75%')
+    assert tariff_writes == [dict(qr_free_minor='11000050', qr_one_minor='100000000', qr_two_minor='1000000000', card_bps=275, expected_version=1, confirm=True)]
+    p.get_by_role('button', name='Финансы').click()
+    visible(p, 'Средства на счетах по валютам')
+    p.set_viewport_size({'width': 390, 'height': 844})
     nav.get_by_role('button', name='Система').click()
     visible(p, 'Проверка срока платежей')
     snap(p, 'system-mobile')
@@ -275,4 +329,4 @@ with sync_playwright() as pw:
     p.close()
     browser.close()
 
-print('PASS: owner Mini App tabs, ID copy/fallback, role editor and confirmation, dashboard, audit and responsive layouts')
+print('PASS: focused owner user flow and back, ID copy/fallback, role editor, tariff validation and save, dashboard, audit, and responsive layouts')

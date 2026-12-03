@@ -469,3 +469,41 @@ body.admin-mode .admin-history-shortcut{margin:0 0 8px 7px}
 .admin-recovery-card p{margin:0 0 12px;line-height:1.45}
 .admin-recovery-card>p:last-child{margin:8px 0 0}
 .admin-recovery-card>p:empty{display:none}
+
+/* Focused owner views: flat typography, filled actions and one surface per group. */
+.admin-focus-workspace{grid-column:1/-1;width:100%;margin-inline:auto}
+body.admin-mode .admin-focus-workspace .admin-filled-back{margin:0 0 15px;min-height:44px;padding:8px 14px;color:var(--text);background:var(--soft);border:0;border-radius:10px;font-weight:650}
+body.admin-mode .admin-focus-workspace .admin-filled-back:hover{background:var(--admin-quiet);color:var(--accent)}
+body.admin-mode .admin-focus-workspace .admin-section-head{padding-bottom:0;border-bottom:0}
+.admin-user-intro{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:18px 0 22px}
+.admin-user-name{display:flex;align-items:center;gap:12px;min-width:0}
+.admin-user-name>div,.admin-user-funds{display:grid;min-width:0;gap:3px;overflow-wrap:anywhere}
+.admin-user-name strong{font-size:clamp(17px,3vw,26px);line-height:1.15}
+.admin-user-funds{text-align:right}
+.admin-user-funds strong{font-size:clamp(15px,3vw,21px)}
+.admin-user-intro small,.admin-tariff-head .muted{color:var(--muted);font-size:12px}
+.admin-user-groups,.admin-tariff-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:14px}
+.admin-user-column{display:grid;min-width:0;gap:14px}
+.admin-user-group{min-width:0;padding:16px;background:var(--surface);border-radius:16px}
+.admin-user-group h3{margin:0 0 10px;font-size:16px;line-height:1.3}
+body.admin-mode .admin-user-group .admin-copy-list,body.admin-mode .admin-user-group .admin-list{padding:0;background:none;border:0;border-radius:0}
+body.admin-mode .admin-user-group .admin-copy-row{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
+body.admin-mode .admin-user-group .admin-section-title{font-size:13px;font-weight:650;margin:12px 0 3px;color:var(--muted)}
+body.admin-mode .admin-user-group .admin-operation{padding:8px 12px;margin:6px 0;min-height:44px;background:var(--soft);border:0;border-radius:10px}
+body.admin-mode .admin-user-group .admin-operation:hover{background:var(--admin-quiet)}
+body.admin-mode .admin-user-group .admin-operation .admin-identity strong{font-size:13px}
+body.admin-mode .admin-user-group .admin-operation .admin-identity small:not(:empty){display:block;font-size:11px}
+body.admin-mode .admin-user-group>.admin-operation .admin-identity small:not(:empty){display:none}
+body.admin-mode .admin-user-group .admin-list>.row .amount{overflow-wrap:anywhere;text-align:right}
+.admin-tariff-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.admin-tariff-head h3{margin-bottom:3px}
+.admin-tariff-note{margin-top:0}
+@media(max-width:700px){.admin-user-groups,.admin-tariff-list{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:380px){.admin-user-group{padding:12px}}
+@media(prefers-reduced-motion:no-preference){
+ .admin-focus-workspace :is(.admin-filled-back,.admin-operation,.admin-copy-button){transition:background .16s ease,color .16s ease}
+ .admin-focus-workspace .admin-editor[open]{animation:adminWorkspaceEnter .18s ease-out both}
+}
+
+body.admin-mode .admin-users-tools .admin-filter{padding:0;border:0;border-radius:0;background:none}
+body.admin-mode .admin-users-tools .admin-filter-chip[aria-pressed="true"]{color:var(--text);background:var(--soft)}

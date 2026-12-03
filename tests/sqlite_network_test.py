@@ -5,9 +5,11 @@ ROOT=pathlib.Path(__file__).resolve().parents[1]/'experiments/sqlite-core'
 TREASURY='00000000-0000-4000-8000-000000000005'
 def scalar(db,sql,*params):return db.execute(sql,params).fetchone()[0]
 class Network(unittest.TestCase):
+ legacy=False
  def setUp(self):
     self.tmp=tempfile.TemporaryDirectory();self.path=pathlib.Path(self.tmp.name)/'db';self.db=connect(self.path);self.db.execute('PRAGMA journal_mode=WAL')
-    for p in sorted((ROOT/'migrations').glob('*.sql')):self.db.executescript(p.read_text())
+    for p in sorted((ROOT/'migrations').glob('*.sql')):
+     if not self.legacy or not p.name.startswith('0037_'):self.db.executescript(p.read_text())
     self.u,self.a=register(self.db,'alice',b'a'*32);self.v,self.b=register(self.db,'bob',b'b'*32);self.w,self.c=register(self.db,'charlie',b'c'*32)
     transfer(self.db,b'b'*32,uid(),self.b,self.a,100000);transfer(self.db,b'c'*32,uid(),self.c,self.a,100000)
     self.cid,self.ca=uid(),uid();self.db.execute("INSERT INTO accounts(id,book,currency,kind) VALUES(?,'velora','SIM:VLR','fund')",(self.ca,));self.db.execute('INSERT INTO companies(id,founder,name,name_key,account_id,idempotency_key,tariff_version,fee,capital) VALUES(?,?,?,?,?,?,1,50000,200000)',(self.cid,self.u,'Company','company',self.ca,uid()));self.db.execute("INSERT INTO settlement_batches(id,event_type,actor,pairs) VALUES(?,'company_formation',?,?)",(self.cid,self.u,json.dumps([self.pair(self.a,TREASURY,50000),self.pair(self.a,self.ca,200000)])))
@@ -23,8 +25,11 @@ class Network(unittest.TestCase):
     t=uid();self.db.execute("INSERT INTO payment_terminals(id,merchant_id,idem,name,fee,tariff_version) VALUES(?,?,?,'Other',5000,1)",(t,self.m,uid()));return t
  def intent(self,amount=12300,created=None,terminal=None):
     p=uid();self.db.execute("INSERT INTO payment_intents(id,terminal_id,idem,amount,description,created_at,expires_at,changed_at) VALUES(?,?,?,?, 'Purchase',COALESCE(?,unixepoch()),COALESCE(?,unixepoch())+900,COALESCE(?,unixepoch()))",(p,terminal or self.t,uid(),amount,created,created,created));return p
- def act(self,p,action,u=None,card=None,amount=None,db=None):
-    eid=uid();(db or self.db).execute('INSERT INTO payment_actions(id,payment_id,action,actor,card_id,expected_amount) VALUES(?,?,?,?,?,?)',(eid,p,action,u,card,amount));return eid
+ def act(self,p,action,u=None,card=None,amount=None,db=None,method='card'):
+    eid=uid(); db=db or self.db
+    bps=scalar(db,'SELECT '+('card_bps' if method=='card' else 'fast_bps')+' FROM payment_tariff_rates WHERE id=?',p) if action=='authorized' else None
+    fee=(scalar(db,'SELECT amount FROM payment_intents WHERE id=?',p)*bps+5000)//10000 if bps is not None else 0
+    db.execute('INSERT INTO payment_actions(id,payment_id,action,actor,card_id,expected_amount,payment_method,fee_bps,fee_minor) VALUES(?,?,?,?,?,?,?,?,?)',(eid,p,action,u,card,amount,method if bps is not None else None,bps,fee));return eid
  def authorize(self,p,n=12300):return self.act(p,'authorized',self.v,self.card,n)
  def status(self,p):return scalar(self.db,'SELECT status FROM payment_intents WHERE id=?',p)
  def test_dynamic_fee_settlement(self):
@@ -61,7 +66,27 @@ class Network(unittest.TestCase):
     with self.assertRaises(sqlite3.IntegrityError):self.authorize(p,50001)
     self.assertEqual(scalar(self.db,'SELECT count(*) FROM accounts'),before);self.assertEqual(self.bal(self.b),50000);self.assertEqual(self.status(p),'pending')
  def test_capture_and_refund(self):
-    p=self.intent();h=self.authorize(p);self.act(p,'captured',self.u);self.assertEqual((self.bal(h),self.bal(self.ca),self.status(p)),(0,147300,'captured'));self.act(p,'refunded',self.u);self.assertEqual((self.bal(self.b),self.bal(self.ca),self.status(p)),(50000,135000,'refunded'));self.assertEqual(self.query('accounts_network',self.v)['accounts'][0]['reserved_minor'],'0');self.assertEqual(scalar(self.db,'SELECT count(*) FROM journal WHERE correlation=?',p),3)
+    p=self.intent();h=self.authorize(p);self.act(p,'captured',self.u);self.assertEqual((self.bal(h),self.bal(self.ca),self.status(p)),(0,147054,'captured'));self.act(p,'refunded',self.u);self.assertEqual((self.bal(self.b),self.bal(self.ca),self.status(p)),(50000,135000,'refunded'));self.assertEqual(self.query('accounts_network',self.v)['accounts'][0]['reserved_minor'],'0');self.assertEqual(scalar(self.db,'SELECT count(*) FROM journal WHERE correlation=?',p),5)
+ def test_tariff_tiers(self):
+    for amount,bps in [(10000000,0),(10000001,100),(100000000,100),(100000001,200),(1000000000,200),(1000000001,500),(5000000000,500),(5000000001,500)]:
+     p=self.intent(amount);self.assertEqual(scalar(self.db,'SELECT fast_bps FROM payment_tariff_rates WHERE id=?',p),bps)
+ def test_immutable_fee_and_net_only_refund(self):
+    p=self.intent();self.authorize(p)
+    self.db.execute("UPDATE payment_tariffs SET card_bps=400 WHERE currency='SIM:VLR'")
+    self.act(p,'captured',self.u)
+    self.assertEqual(self.bal(TREASURY),65246)
+    d=self.query('device_detail',self.t,p)
+    self.assertEqual((d['payment_method'],d['fee_minor'],d['merchant_net_minor']),('card','246','12054'))
+    mid=uid();self.db.execute("INSERT INTO settlement_batches(id,event_type,actor,pairs) VALUES(?,'company_payment',?,?)",(mid,self.u,json.dumps([self.pair(self.ca,self.a,135000)])))
+    self.db.execute("INSERT INTO company_movements(id,company_id,actor,idem,direction,counterparty,amount) VALUES(?,?,?,?,'payment',?,?)",(mid,self.cid,self.u,uid(),self.a,135000))
+    self.assertEqual(self.bal(self.ca),12054)
+    self.act(p,'refunded',self.u);self.assertEqual((self.bal(self.ca),self.bal(self.b),self.bal(TREASURY)),(0,50000,65000))
+ def test_zero_fee_fast_pay(self):
+    p=self.intent();self.act(p,'authorized',self.v,self.card,12300,method='fast_pay')
+    self.act(p,'captured',self.u)
+    d=self.query('device_detail',self.t,p)
+    self.assertEqual((d['payment_method'],d['fee_minor'],d['merchant_net_minor']),('fast_pay','0','12300'))
+    self.assertEqual(self.bal(TREASURY),65000)
  def test_cancel_authorized(self):
     p=self.intent();h=self.authorize(p);self.act(p,'cancelled',self.v);self.assertEqual((self.bal(h),self.bal(self.b),self.status(p)),(0,50000,'cancelled'))
  def test_cancel_pending(self):
@@ -177,4 +202,22 @@ class Network(unittest.TestCase):
     u,a=register(db,'legacy',b'l'*32);before=db.execute('SELECT * FROM journal ORDER BY id').fetchall()
     for p in paths[8:10]:db.executescript(p.read_text())
     self.assertEqual(before,db.execute('SELECT * FROM journal ORDER BY id').fetchall());self.assertEqual(scalar(db,'SELECT balance FROM account_balances WHERE id=?',a),100000);self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(),[]);db.close()
+class LegacyPayments(unittest.TestCase):
+ legacy=True
+ setUp,tearDown,pair,bal,query,intent,act,authorize=(Network.setUp,Network.tearDown,Network.pair,Network.bal,Network.query,Network.intent,Network.act,Network.authorize)
+ def test_capture_and_refund(self):
+    pending,held,captured=[self.intent() for _ in range(3)]
+    def old_act(payment,action,actor,card=None,amount=None):
+     self.db.execute('INSERT INTO payment_actions(id,payment_id,action,actor,card_id,expected_amount) VALUES(?,?,?,?,?,?)',(uid(),payment,action,actor,card,amount))
+    old_act(held,'authorized',self.v,self.card,12300)
+    old_act(captured,'authorized',self.v,self.card,12300)
+    old_act(captured,'captured',self.u)
+    self.db.executescript((ROOT/'migrations/0037_payment_fees.sql').read_text())
+    for payment in (held,captured):
+     d=self.query('payment_detail',self.v,payment);self.assertEqual((d['payment_method'],d['fee_minor']),(None,'0'))
+    self.act(held,'captured',self.u)
+    for payment in (held,captured):self.act(payment,'refunded',self.u)
+    self.assertEqual((self.bal(self.b),self.bal(self.ca),self.bal(TREASURY)),(50000,135000,65000))
+    self.authorize(pending)
+    self.assertEqual(self.query('payment_detail',self.v,pending)['fee_minor'],'246')
 if __name__=='__main__':unittest.main()

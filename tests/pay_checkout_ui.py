@@ -131,7 +131,7 @@ with sync_playwright() as pw:
                   + panel.content + dummy + '</body>')
     p.add_style_tag(content=asset('style.css'))
     p.add_script_tag(content=f"""
-    const $=id=>document.getElementById(id), errors={{}}, MINI_BANK=true; let epoch=1,token='fixture';
+    const $=id=>document.getElementById(id), errors={{}}, MINI_BANK=true, fastPayLaunch=true; let epoch=1,token='fixture';
     const element=(tag,text)=>Object.assign(document.createElement(tag),{{textContent:text??''}});
     const uuid=()=>/^[a-f0-9-]{{36}}$/, money=()=> '25,00', dateLabel=()=> 'Сегодня в 16:00';
     const msg=(id,text='')=>$(id).textContent=text, err=error=>error.message;
@@ -180,7 +180,7 @@ with sync_playwright() as pw:
     p.screenshot(path=str(out / 'velora-fast-pay-review-mobile.png'), full_page=True)
     p.locator('#authorize-button').click()
     p.locator('#payment-feedback').wait_for()
-    assert p.evaluate("calls.find(x=>x[0]==='POST')[1]") == '/network/payments/' + pid + '/authorize'
+    assert p.evaluate("calls.find(x=>x[0]==='POST')[1]") == '/network/payments/' + pid + '/authorize-fast-pay'
     assert not errors, errors
     browser.close()
 print('PASS: mobile hosted checkout, QR UI, untrusted QR rejection, explicit confirm, typed card and Telegram saved card paths')

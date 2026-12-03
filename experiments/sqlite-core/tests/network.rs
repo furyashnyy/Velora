@@ -19,6 +19,20 @@ async fn payment_pos_and_cash_lifecycle(){
  network::step(&p,&[2;32],payment,"authorize",Some(card),Some(12300)).await.unwrap();assert_eq!(reads::accounts(&p,&[2;32]).await.unwrap()["accounts"][0]["reserved_minor"],"12300");
  assert!(matches!(network::detail(&p,&[3;32],payment).await,Err(Error::NotFound)));devices::command(&p,secret,"capture",None,Some(payment),None,None).await.unwrap();assert_eq!(devices::command(&p,secret,"capture",None,Some(payment),None,None).await.unwrap()["replayed"],true);
  network::step(&p,&[1;32],payment,"refund",None,None).await.unwrap();assert_eq!(reads::accounts(&p,&[2;32]).await.unwrap()["accounts"][0]["balance_minor"],"50000");devices::manage(&p,&[1;32],t,Some(cid),false).await.unwrap();assert!(matches!(devices::command(&p,secret,"info",None,None,None,None).await,Err(Error::Unauthorized)));
+ // The Fast Pay tariff cannot be selected with an ordinary browser session.
+ let fast=id(&network::create(&p,&[1;32],Uuid::new_v4(),t2,100,"QR").await.unwrap());
+ assert!(matches!(network::authorize_fast_pay(&p,&[2;32],fast,card,100).await,Err(Error::ScopeDenied)));
+ let uid:String=sqlx::query_scalar("SELECT user_id FROM sessions WHERE token_hash=?").bind(&[2_u8;32][..]).fetch_one(&p).await.unwrap();
+ sqlx::query("UPDATE users SET email='fixture@example.test', email_verified=1 WHERE id=?").bind(&uid).execute(&p).await.unwrap();
+ sqlx::query("INSERT INTO telegram_links(user_id,telegram_id) VALUES(?,123456)").bind(&uid).execute(&p).await.unwrap();
+ sqlx::query("INSERT INTO mini_consents(user_id) VALUES(?)").bind(&uid).execute(&p).await.unwrap();
+ sqlx::query("INSERT INTO mini_sessions(token_hash,user_id,expires_at) SELECT ?,user_id,expires_at FROM sessions WHERE token_hash=?")
+    .bind(&[4_u8;32][..]).bind(&[2_u8;32][..]).execute(&p).await.unwrap();
+ sqlx::query("INSERT INTO mini_bank_sessions(token_hash,mini_token_hash) VALUES(?,?)").bind(&[2_u8;32][..]).bind(&[4_u8;32][..]).execute(&p).await.unwrap();
+ network::authorize_fast_pay(&p,&[2;32],fast,card,100).await.unwrap();
+ assert_eq!(network::authorize_fast_pay(&p,&[2;32],fast,card,100).await.unwrap()["replayed"],true);
+ assert_eq!(network::detail(&p,&[2;32],fast).await.unwrap()["payment_method"],"fast_pay");
+ network::step(&p,&[1;32],fast,"cancel",None,None).await.unwrap();
  let k=Uuid::new_v4();atm::movement(&p,&[2;32],k,"velora-demo","withdraw",10000).await.unwrap();assert_eq!(atm::movement(&p,&[2;32],k,"velora-demo","withdraw",10000).await.unwrap()["replayed"],true);atm::movement(&p,&[2;32],Uuid::new_v4(),"velora-demo","deposit",1000).await.unwrap();assert_eq!(atm::snapshot(&p,&[2;32]).await.unwrap()["wallet_minor"],"9000");
  p.close().await;std::fs::remove_dir_all(path).unwrap();
 }

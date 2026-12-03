@@ -357,6 +357,20 @@ const transitions = {
   authorized: [['capture','Списать резерв'],['cancel','Отменить счёт']],
   captured: [['refund','Вернуть оплату']],
 };
+function paymentFees(detail,p){
+  const label={fast_pay:'Velora Fast Pay',card:'Карта Velora'}[p.payment_method];
+  if(label)detail.append(el('p','Способ: '+label,'muted'));
+  if(p.status==='pending'){detail.append(el('p','Комиссия продавца определяется после выбора способа оплаты. Сумма покупателя не меняется.','muted'));return;}
+  if(typeof p.fee_minor==='string'&&/^\d{1,13}$/.test(p.fee_minor)){
+    const fee=['cancelled','expired'].includes(p.status)?'Комиссия не списана':
+      (p.status==='refunded'?'Комиссия возвращена: ':p.status==='authorized'?'Комиссия при списании: ':'Комиссия продавца: ')+money(p.fee_minor);
+    detail.append(el('p',fee,'muted'));
+    if(['authorized','captured','refunded'].includes(p.status)&&typeof p.merchant_net_minor==='string'&&/^\d{1,13}$/.test(p.merchant_net_minor)){
+      const text=p.status==='authorized'?'К зачислению':p.status==='refunded'?'Зачислено до возврата':'Зачислено продавцу';
+      detail.append(el('p',text+': '+money(p.merchant_net_minor),'muted'));
+    }
+  }
+}
 async function openPayment(paymentId) {
   if (dialogBusy) return;
   const version = dialog('Детали счёта',el('p','Загрузка…','muted'));
@@ -369,6 +383,7 @@ async function openPayment(paymentId) {
     detail.append(statusLabel(p.status),el('p',money(p.amount_minor),'amount'),el('h3',p.description),
       el('p',p.merchant + ' · ' + p.terminal),el('p','Создан: ' + date(p.created_at),'muted'),
       el('p','Действует до: ' + date(p.expires_at),'muted'),el('code',p.id));
+    paymentFees(detail,p);
     if (p.status === 'pending') {
       const link = checkoutLink(p);
       detail.append(field('Ссылка на оплату',readOnlyInput(link)),btn('Копировать ссылку',()=>copy(link)));
@@ -388,6 +403,7 @@ async function openPayment(paymentId) {
 function confirmAction(payment, action, label) {
   const details = el('div',undefined,'detail'), controls = el('div',undefined,'dialog-actions');
   details.append(el('p',payment.description),el('p',money(payment.amount_minor),'amount'));
+  paymentFees(details,payment);
   const button = btn('Подтвердить', async () => {
     if (dialogBusy) return;
     setDialogBusy(true); button.disabled=true;

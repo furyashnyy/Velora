@@ -78,7 +78,7 @@ def main():
     with ThreadPoolExecutor(2) as pool:
         results=list(pool.map(lambda _:ok(route+'/capture',token=merchant,method='POST'),range(2)))
     assert sorted(x['replayed'] for x in results)==[False,True]
-    assert personal(buyer)==(start[0]-2500,start[1]) and corporate()==start_company+2500
+    assert personal(buyer)==(start[0]-2500,start[1]) and corporate()==start_company+2450
     assert req(route+'/cancel',token=buyer,method='POST')[0]==409
     assert ok(route+'/refund',token=merchant,method='POST')['status']=='refunded'
     assert ok(route+'/refund',token=merchant,method='POST')['replayed']
