@@ -25,7 +25,15 @@ export class VeloraPay {
     const d=await this.#request(this.#path(),{amount_minor:amountMinor,description},idempotencyKey);
     const expected=(this.#test?'/pay/test/':'/pay/')+d.id;
     if(!uuid.test(d.id)||d.checkout_path!==expected||(this.#test&&d.test_mode!==true))throw new Error('Invalid checkout response');
-    return {...d,checkoutUrl:new URL(expected,this.#base).href};
+    let checkoutUrl = new URL(expected,this.#base).href;
+    if (d.checkout_url != null && d.checkout_url !== expected) {
+      const hosted = new URL(d.checkout_url);
+      const hostedPath = (this.#test ? '/test/' : '/') + d.id;
+      if (hosted.protocol !== 'https:' || hosted.username || hosted.password || hosted.search || hosted.hash ||
+          ![expected, hostedPath].includes(hosted.pathname)) throw new Error('Invalid hosted checkout URL');
+      checkoutUrl = hosted.href;
+    }
+    return {...d,checkoutUrl};
   }
   getPayment(id){return this.#request(this.#path(id));}
   capturePayment(id){if(this.#test)throw new Error('Sandbox checkout captures on confirmation');return this.#request(this.#path(id)+'/capture',{});}

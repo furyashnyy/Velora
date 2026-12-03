@@ -1,0 +1,78 @@
+/* A narrow thermal ticket. Screen and print use the same DT/DD markup. */
+#pos-result {
+  width: min(100%, 440px);
+  margin: 21px auto 16px;
+  min-width: 0;
+  color: #f3eff8;
+  text-align: center;
+}
+#pos-result[hidden] { display: none; }
+#pos-result .vpr-title { margin: 0; font-size: clamp(18px, 5vw, 24px); line-height: 1.2; letter-spacing: -.024em; }
+#pos-result .vpr-note { margin: 5px 0 0; color: #bfbac9; font-size: 13px; overflow-wrap: anywhere; }
+#pos-result .vpr-output { overflow: hidden; width: min(100%, 292px); padding: 0 6px 12px; margin: 14px auto 0; }
+.vpr-paper {
+  --vpr-paper: #f9f8f3;
+  --vpr-ink: #171714;
+  width: 100%; margin: 0; padding: 12px 12px 16px;
+  background: var(--vpr-paper); color: var(--vpr-ink);
+  overflow-wrap: anywhere; position: relative; text-align: start;
+  font: 11px/1.26 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-variant-numeric: tabular-nums; letter-spacing: -.012em;
+}
+#pos-result .vpr-paper { box-shadow: 0 4px 11px #0006; }
+#pos-result .vpr-paper::after {
+  content: ""; position: absolute; pointer-events: none; inset: auto 0 -4px; height: 5px;
+  background: linear-gradient(135deg, var(--vpr-paper) 50%, transparent 51%) 0 0 / 8px 5px repeat-x,
+              linear-gradient(225deg, var(--vpr-paper) 50%, transparent 51%) 0 0 / 8px 5px repeat-x;
+}
+.vpr-paper-head { text-align: center; display: grid; justify-items: center; gap: 2px; padding: 0 0 7px; }
+.vpr-bank-symbol { width: 21px; height: 21px; display: block; }
+.vpr-bank-initials {
+  border-block: 1px solid currentColor; padding: 0 2px;
+  font-size: 11px; font-weight: 850; letter-spacing: .13em;
+}
+.vpr-bank-name { font: 800 17px/1 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: -.045em; }
+.vpr-paper p { margin: 0; }
+.vpr-paper-caption { font-size: 10px; text-transform: uppercase; }
+.vpr-paper-merchant { text-align: center; padding: 5px 0; border-top: 1px dashed #7b7b71; }
+.vpr-merchant-name { font-weight: 800; }
+.vpr-details { display: grid; margin: 0; padding: 5px 0; border-block: 1px dashed #7b7b71; gap: 3px; }
+.vpr-row { display: grid; grid-template-columns: minmax(0, .56fr) minmax(0, 1fr); align-items: baseline; gap: 7px; }
+.vpr-row dd { margin: 0; text-align: end; font-weight: 700; min-width: 0; overflow-wrap: anywhere; }
+.vpr-total { font-size: 14px; font-weight: 800; margin: 2px 0; }
+.vpr-paper-footer { text-align: center; padding-top: 8px; font-size: 9px; }
+.vpr-paper-footer p:first-child { font-weight: 800; }
+#pos-result .vpr-actions { display: flex; justify-content: center; gap: 8px; margin-top: 2px; flex-wrap: wrap; }
+#pos-result .vpr-actions button {
+  appearance: none; min-height: 44px; padding: 7px 13px; border: 0;
+  color: #f2eef8; background: transparent; cursor: pointer; font: inherit;
+}
+#pos-result .vpr-actions button:hover { text-decoration: underline; }
+#pos-result .vpr-actions .vpr-print { color: #dccbff; font-weight: 740; }
+#pos-result .vpr-actions button:focus-visible { outline: 2px solid #c9b8ee; outline-offset: -2px; }
+@media (prefers-reduced-motion: no-preference) {
+  #pos-result:not([hidden]) .vpr-paper { animation: vpr-feed .78s cubic-bezier(.27,.64,.26,.99) both; }
+  @keyframes vpr-feed {
+    0% { transform: translateY(-100%); }
+    43% { transform: translateY(-36%); }
+    64% { transform: translateY(-36%); }
+    100% { transform: translateY(0); }
+  }
+}
+@media print {
+  .vpr-paper { width: min(76mm, 100%); margin: 0 auto; padding: 2mm; background: white; color: black; box-shadow: none; }
+  .vpr-paper::after { display: none; }
+}
+
+#pos-result:is([data-result=error],[data-result=neutral]) .vpr-intro { margin-bottom:18px; }
+#pos-result:is([data-result=error],[data-result=neutral]) .vpr-intro::before {
+  display:grid; place-items:center; width:56px; height:56px; margin:0 auto 15px;
+  border:2px solid currentColor; border-radius:50%; font:500 38px/1 system-ui;
+}
+#pos-result[data-result=error] .vpr-intro::before { content:"×"; color:#ffaba2; }
+#pos-result[data-result=neutral] .vpr-intro::before { content:"i"; color:#e3d999; }
+#pos-result .vpr-actions button { flex:1 1 130px; min-height:48px; }
+
+.pos-result-window { background:var(--surface); }
+#pos-result .vpr-actions .vpr-close { background:var(--primary); color:var(--on-primary); font-weight:660; }
+#pos-result .vpr-actions .vpr-print { background:var(--control); color:var(--ink); }

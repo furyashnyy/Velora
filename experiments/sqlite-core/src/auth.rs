@@ -58,7 +58,7 @@ pub async fn developer_snapshot(pool:&SqlitePool,t:&[u8])->Result<Value>{let mut
 pub async fn developer_revoke(pool:&SqlitePool,t:&[u8],kid:Uuid)->Result<()> {let mut tx=writer(pool).await?;let u=actor(&mut tx,t).await?;if sqlx::query("UPDATE developer_keys SET revoked_at=COALESCE(revoked_at,unixepoch()) WHERE user_id=? AND id=?").bind(u).bind(kid.to_string()).execute(&mut *tx).await?.rows_affected()!=1{return Err(Error::NotFound);}tx.commit().await?;Ok(())}
 pub async fn developer_read(pool:&SqlitePool,token:&str,scope:&str)->Result<Value>{if token.len()!=69||!token.starts_with("vdev_")||!token[5..].bytes().all(|b|b.is_ascii_hexdigit()){return Err(Error::Unauthorized);}rate(pool,"developer_read:global",300).await?;let mut tx=pool.begin().await?;let (u,s):(String,String)=sqlx::query_as("SELECT user_id,scope FROM developer_keys WHERE token_hash=? AND revoked_at IS NULL AND expires_at>unixepoch()").bind(digest(token)).fetch_optional(&mut *tx).await?.ok_or(Error::Unauthorized)?;if s!=scope{return Err(Error::ScopeDenied);}let q=match scope{"accounts:read"=>include_str!("../queries/developer_accounts.sql"),"history:read"=>include_str!("../queries/developer_history.sql"),_=>return Err(Error::ScopeDenied)};let raw:String=sqlx::query_scalar(q).bind(u).fetch_one(&mut *tx).await?;tx.commit().await?;serde_json::from_str(&raw).map_err(|_|Error::Invalid)}
 pub async fn cleanup(pool:&SqlitePool)->Result<()>{let mut tx=writer(pool).await?;let r=cleanup_tx(&mut tx).await?;tx.commit().await?;Ok(r)}
-pub(crate) async fn cleanup_tx(tx:&mut Transaction<'_,Sqlite>)->Result<()>{sqlx::query("DELETE FROM mfa_pending WHERE expires_at<=unixepoch()").execute(&mut **tx).await?;sqlx::query("DELETE FROM mfa_events WHERE created_at<unixepoch()-2592000").execute(&mut **tx).await?;sqlx::query("DELETE FROM developer_keys WHERE expires_at<unixepoch()-2592000").execute(&mut **tx).await?;Ok(())}
+pub(crate) async fn cleanup_tx(tx:&mut Transaction<'_,Sqlite>)->Result<()>{sqlx::query("DELETE FROM owner_recovery_codes WHERE expires_at<=unixepoch()").execute(&mut **tx).await?;sqlx::query("DELETE FROM mfa_pending WHERE expires_at<=unixepoch()").execute(&mut **tx).await?;sqlx::query("DELETE FROM mfa_events WHERE created_at<unixepoch()-2592000").execute(&mut **tx).await?;sqlx::query("DELETE FROM developer_keys WHERE expires_at<unixepoch()-2592000").execute(&mut **tx).await?;Ok(())}
 #[cfg(test)]mod tests{use super::*;#[test]fn rfc4226(){assert_eq!(code(b"12345678901234567890",0),"755224");assert_eq!(code(b"12345678901234567890",1),"287082");}#[test]fn encrypted_seed_is_bound_to_factor(){let u=id();let f=id();let k=[7;32];let s=[1;20];let b=seal(Some(&k),&u,&f,&s).unwrap();assert_eq!(unseal(Some(&k),&u,&f,&b).unwrap(),s);assert!(unseal(Some(&k),&u,&id(),&b).is_err());assert!(unseal(None,&u,&f,&b).is_err());}}
 #[cfg(test)]
 mod live_tests {
@@ -66,5 +66,58 @@ mod live_tests {
  #[tokio::test]
  async fn mfa_enrollment_and_recovery() {
   let dir=std::env::temp_dir().join(format!("velora-mfa-port-{}",id()));std::fs::create_dir(&dir).unwrap();let pool=open(&dir.join("db.sqlite3")).await.unwrap();let key=[9;32];let r=register_user(&pool,"alice","long-password-test".into()).await.unwrap();let t=digest(r["token"].as_str().unwrap());let user=user_for_token(&pool,&t).await.unwrap();begin(&pool,&t,Some(&key),"long-password-test".into()).await.unwrap();let (fid,blob):(String,Vec<u8>)=sqlx::query_as("SELECT id,sealed FROM mfa_pending WHERE user_id=?").bind(&user).fetch_one(&pool).await.unwrap();let seed=unseal(Some(&key),&user,&fid,&blob).unwrap();let c=code(&seed,counter().unwrap());let codes=activate(&pool,&t,Some(&key),&c).await.unwrap();assert_eq!(codes.len(),8);assert!(matches!(status(&pool,&t).await,Err(Error::Unauthorized)));assert!(matches!(login(&pool,Some(&key),"alice","long-password-test".into(),None).await,Err(Error::MfaRequired)));assert!(matches!(login(&pool,None,"alice","long-password-test".into(),Some(&codes[0])).await,Err(Error::MfaUnavailable)));let r=login(&pool,Some(&key),"alice","long-password-test".into(),Some(&codes[0])).await.unwrap();let t=digest(r["token"].as_str().unwrap());assert_eq!(status(&pool,&t).await.unwrap()["recovery_remaining"],7);assert!(matches!(login(&pool,Some(&key),"alice","long-password-test".into(),Some(&codes[0])).await,Err(Error::MfaInvalid)));let new=change(&pool,&t,Some(&key),"long-password-test".into(),&codes[1],true).await.unwrap();assert_eq!(new.len(),8);pool.close().await;std::fs::remove_dir_all(dir).unwrap();
+ }
+}
+
+#[cfg(test)]
+mod owner_sign_in_tests {
+ use super::*;
+
+ #[tokio::test]
+ async fn short_lived_owner_code_requires_existing_mfa_and_cannot_replay() {
+    let path=std::env::temp_dir().join(format!("velora-owner-mfa-{}.sqlite3",id()));
+    let pool=open(&path).await.unwrap();
+    let r=super::super::register(&pool,"ownerfixture","$argon2id$fixture",&[81;32]).await.unwrap();
+    let uid=r.user_id;
+    let email="owner@example.test";
+    sqlx::query("UPDATE users SET email=?,email_verified=1 WHERE id=?").bind(email).bind(&uid).execute(&pool).await.unwrap();
+    sqlx::query("INSERT INTO telegram_links(user_id,telegram_id) VALUES(?,123)").bind(&uid).execute(&pool).await.unwrap();
+    let factor=id();
+    let key=[39;32];
+    let seed=[21;20];
+    sqlx::query("INSERT INTO mfa_factors(user_id,id,sealed,last_counter) VALUES(?,?,?,0)")
+       .bind(&uid).bind(&factor).bind(seal(Some(&key),&uid,&factor,&seed).unwrap()).execute(&pool).await.unwrap();
+    let owner=telegram::owner_session(&pool,123).await.unwrap();
+    let credential=owner["token"].as_str().unwrap();
+    let expired=owner_recovery::issue(&pool,123,credential).await.unwrap();
+    let remaining:i64=sqlx::query_scalar("SELECT expires_at-unixepoch() FROM owner_recovery_codes").fetch_one(&pool).await.unwrap();
+    assert!((28..=30).contains(&remaining));
+    sqlx::query("UPDATE owner_recovery_codes SET expires_at=unixepoch()").execute(&pool).await.unwrap();
+    assert!(matches!(owner_recovery::redeem(&pool,Some(&key),email,&expired,None,|_|true).await,Err(Error::Unauthorized)));
+    let revoked=owner_recovery::issue(&pool,123,credential).await.unwrap();
+    telegram::owner_logout(&pool,credential).await.unwrap();
+    assert!(matches!(owner_recovery::redeem(&pool,Some(&key),email,&revoked,None,|_|true).await,Err(Error::Unauthorized)));
+    let owner=telegram::owner_session(&pool,123).await.unwrap();
+    let credential=owner["token"].as_str().unwrap();
+    let replaced=owner_recovery::issue(&pool,123,credential).await.unwrap();
+    let live=owner_recovery::issue(&pool,123,credential).await.unwrap();
+    assert!(matches!(owner_recovery::redeem(&pool,Some(&key),email,&replaced,None,|_|true).await,Err(Error::Unauthorized)));
+    assert!(matches!(owner_recovery::redeem(&pool,Some(&key),"other@example.test",&live,None,|_|true).await,Err(Error::Unauthorized)));
+    assert!(matches!(owner_recovery::redeem(&pool,Some(&key),email,&live,None,|_|false).await,Err(Error::Unauthorized)));
+    assert!(matches!(owner_recovery::redeem(&pool,Some(&key),email,&live,None,|n|n==123).await,Err(Error::MfaRequired)));
+    assert!(matches!(owner_recovery::redeem(&pool,Some(&key),email,&live,Some("incorrect"),|n|n==123).await,Err(Error::MfaInvalid)));
+    let proof=code(&seed,counter().unwrap());
+    let (a,b)=tokio::join!(
+        owner_recovery::redeem(&pool,Some(&key),email,&live,Some(&proof),|n|n==123),
+        owner_recovery::redeem(&pool,Some(&key),email,&live,Some(&proof),|n|n==123));
+    let token=match (a,b) {
+        (Ok((token,_)),Err(Error::Unauthorized))|(Err(Error::Unauthorized),Ok((token,_)))=>token,
+        _=>panic!("only one simultaneous redemption should succeed")
+    };
+    assert_eq!(user_for_token(&pool,&digest(&token)).await.unwrap(),uid);
+    let used:i64=sqlx::query_scalar("SELECT count(*) FROM owner_recovery_events WHERE action='owner_recovery_used'").fetch_one(&pool).await.unwrap();
+    assert_eq!(used,1);
+    pool.close().await;
+    std::fs::remove_file(path).unwrap();
  }
 }

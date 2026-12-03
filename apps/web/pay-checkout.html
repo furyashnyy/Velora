@@ -1,18 +1,22 @@
 <!doctype html>
 <html lang="ru"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#101012"><meta name="robots" content="noindex, nofollow"><title>Velora Pay · Оплата счёта</title>
+<meta name="theme-color" content="#191c1f"><meta name="robots" content="noindex, nofollow"><title>Velora Pay · Оплата счёта</title>
 <link rel="stylesheet" href="/assets/pay-checkout.css"><script defer src="/assets/pay-checkout.js"></script>
 </head><body>
 <header class="pay-top"><a class="pay-brand" href="/pay">velora<span> pay</span></a><span class="simulation">СИМУЛЯЦИЯ</span></header>
 <main class="pay-shell">
+  <div class="checkout">
   <section class="summary" aria-labelledby="merchant">
     <p class="eyebrow">Счёт к оплате</p>
     <h1 id="merchant">Загружаем счёт</h1>
     <p id="description" class="description"></p>
-    <p id="amount" class="amount" hidden></p>
-    <p id="state" class="state" role="status">Проверяем ссылку…</p>
-    <p id="expires" class="metadata" hidden></p>
+    <div class="total-line">
+      <p id="amount" class="amount" hidden></p>
+      <p id="state" class="state" role="status">Проверяем ссылку…</p>
+      <p id="expires" class="metadata" hidden></p>
+    </div>
+    <button class="refresh" type="button" id="refresh" hidden>Обновить статус</button>
   </section>
   <section id="methods" class="methods" aria-labelledby="methods-heading" hidden>
     <h2 id="methods-heading">Способ оплаты</h2>
@@ -22,9 +26,9 @@
     </article>
     <article class="method" id="fast-pay" hidden>
       <div class="method-header"><span class="method-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5M9 9h6v6H9z"/></svg></span><div><h3>Velora Fast Pay</h3><p>Откройте сканер в Telegram-боте Velora командой <code>/pay</code> или кнопкой в меню.</p></div></div>
-      <details id="qr-details"><summary>Показать QR</summary><figure><img id="qr" width="216" height="216" alt="QR этого счёта для сканера Velora Fast Pay" hidden><figcaption id="qr-help">Наведите камеру на код и подтвердите сумму в Velora.</figcaption></figure></details>
+      <details id="qr-details"><summary>Показать QR <svg class="qr-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><figure><img id="qr" width="216" height="216" alt="QR этого счёта для сканера Velora Fast Pay" hidden><figcaption id="qr-help">Наведите камеру на код и подтвердите сумму в Velora.</figcaption></figure></details>
     </article>
   </section>
-  <button class="refresh" type="button" id="refresh" hidden>Обновить статус</button>
-  <footer>Только виртуальные VLR. Никогда не вводите реквизиты настоящей карты.</footer>
+  </div>
+  <footer class="pay-footer">Только виртуальные VLR. Никогда не вводите реквизиты настоящей карты.</footer>
 </main></body></html>

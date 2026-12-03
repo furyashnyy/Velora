@@ -1,4 +1,7 @@
 use super::*;
+pub(crate) fn recovery_owner(id:i64)->bool {
+    permitted_in(&std::env::var("TELEGRAM_OWNER_IDS").unwrap_or_default(),id)
+}
 pub(crate) fn permitted(id:i64)->bool {
     let raw=std::env::var("TELEGRAM_OWNER_IDS").unwrap_or_default();
     let admins=std::env::var("TELEGRAM_ADMIN_IDS").unwrap_or_default();

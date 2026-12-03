@@ -1,0 +1,48 @@
+.pos-pad-test { display:grid; grid-template-columns:1fr auto; align-items:center; gap:4px 12px; }
+.pos-pad-test small { color:#b9b6c4; }
+.pos-pad-test button { grid-column:2; grid-row:1 / 3; min-width:44px; }
+.pos-pad-test button, .pos-pad-actions button {
+  min-height:40px;
+  padding:6px 10px;
+  border:1px solid #52505a;
+  border-radius:6px;
+  background:#24222b;
+  color:#fafafa;
+  font:inherit;
+  cursor:pointer;
+}
+.pos-pad-test button:hover, .pos-pad-actions button:hover { background:#36333e; }
+.pos-pad-test button:focus-visible, .pos-pad-actions button:focus-visible {
+  outline:2px solid #d6cbff;
+  outline-offset:2px;
+}
+.pos-pad {
+  box-sizing:border-box;
+  width:min(94vw,720px);
+  max-width:none;
+  max-height:94dvh;
+  overflow:auto;
+  padding:12px;
+  border:1px solid #43404c;
+  border-radius:10px;
+  background:#1b1921;
+  color:#fafafa;
+}
+.pos-pad::backdrop { background:#0b0a10bd; }
+.pos-pad header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; }
+.pos-pad h2 { margin:0; font-size:clamp(1.05rem,3vw,1.3rem); }
+.pos-pad-actions { display:flex; gap:6px; }
+.pos-pad-actions button { min-height:36px; font-size:.8rem; }
+.pos-pad canvas {
+  display:block;
+  width:100%;
+  height:auto;
+  margin-top:10px;
+  background:#fff;
+  touch-action:none;
+  cursor:crosshair;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .pos-pad[open] { animation:pos-pad-enter .16s ease-out both; }
+  @keyframes pos-pad-enter { from { opacity:.85; transform:translateY(4px); } }
+}

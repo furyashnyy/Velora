@@ -78,3 +78,23 @@ dialog::backdrop{background:#0009}
  .section-title{margin:19px 0 14px}
  .section-title .primary,.panel-heading .secondary{min-height:42px}
 }
+
+/* The metal, chip and shadows above are shared with the main branch. Move the
+   whole composition on its own plane so the layers retain their alignment. */
+@media (prefers-reduced-motion:no-preference) {
+  .gate-card {animation:merchant-turn .75s cubic-bezier(.2,.78,.3,1);}
+  .gate-art {transition:transform .32s ease-out;}
+  .gate:focus-within .gate-art {transform:perspective(850px) rotateY(6deg) rotateX(3deg);}
+  @media (hover:hover) {
+    .gate-story:hover .gate-art {transform:perspective(850px) rotateY(-9deg) rotateX(5deg);}
+  }
+  @keyframes merchant-turn {
+    from {transform:perspective(850px) rotateY(-58deg) rotate(-13deg);}
+    70% {transform:perspective(850px) rotateY(5deg) rotate(-13deg);}
+    to {transform:perspective(850px) rotateY(0) rotate(-13deg);}
+  }
+  dialog[open] {animation:merchant-dialog .18s ease-out;}
+  @keyframes merchant-dialog {from {opacity:.7;scale:.985;}}
+  .sidebar nav button,.primary,.secondary,.record {transition:background-color .16s,color .16s,transform .14s;}
+  .primary:active:not(:disabled),.secondary:active:not(:disabled) {transform:scale(.98);}
+}

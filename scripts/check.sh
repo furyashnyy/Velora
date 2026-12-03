@@ -20,7 +20,7 @@ node --check apps/web/investments.js
 node --check apps/web/support.js
 
 node --check apps/web/engagement.js
-python3 -m json.tool apps/web/openapi.json >/dev/null
+python3 -m json.tool apps/web/api-specification.json >/dev/null
 
 node --check apps/web/terminal.js
 node --check apps/mobile/ui/mobile.js
