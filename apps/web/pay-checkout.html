@@ -15,6 +15,7 @@
       <p id="amount" class="amount" hidden></p>
       <p id="state" class="state" role="status">Проверяем ссылку…</p>
       <p id="expires" class="metadata" hidden></p>
+      <p id="checkout-help" class="metadata" role="status" hidden></p>
     </div>
     <button class="refresh" type="button" id="refresh" hidden>Обновить статус</button>
   </section>
@@ -26,7 +27,7 @@
     </article>
     <article class="method" id="fast-pay" hidden>
       <div class="method-header"><span class="method-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5M9 9h6v6H9z"/></svg></span><div><h3>Velora Fast Pay</h3><p>Откройте сканер в Telegram-боте Velora командой <code>/pay</code> или кнопкой в меню.</p></div></div>
-      <details id="qr-details"><summary>Показать QR <svg class="qr-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><figure><img id="qr" width="216" height="216" alt="QR этого счёта для сканера Velora Fast Pay" hidden><figcaption id="qr-help">Наведите камеру на код и подтвердите сумму в Velora.</figcaption></figure></details>
+      <details id="qr-details"><summary>Показать QR <svg class="qr-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><figure><img id="qr" width="216" height="216" alt="QR этого счёта для сканера Velora Fast Pay" hidden><figcaption id="qr-help" role="status">Наведите камеру на код и подтвердите сумму в Velora.</figcaption><button id="qr-retry" type="button" class="refresh" hidden>Загрузить QR ещё раз</button></figure></details>
     </article>
   </section>
   </div>

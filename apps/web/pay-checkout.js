@@ -6,6 +6,17 @@
     pending:'Ожидает оплаты', authorized:'Резерв подтверждён · продавец ещё не списал средства',
     captured:'Оплачено', refunded:'Средства возвращены', cancelled:'Счёт отменён', expired:'Срок действия истёк'
   };
+  const guidance = {
+    authorized:'Средства пока только в резерве. Повторно платить не нужно.',
+    captured:'Повторно платить не нужно.',
+    expired:'Попросите продавца прислать новый счёт.',
+    cancelled:'Если вы ещё хотите оплатить заказ, попросите продавца выставить новый счёт.',
+    refunded:'Возврат относится к этому счёту.'
+  };
+  function help(text) {
+    byId('checkout-help').textContent = text || '';
+    byId('checkout-help').hidden = !text;
+  }
   if (!paymentId) { byId('merchant').textContent = 'Счёт не найден'; byId('state').textContent = 'Проверьте ссылку от продавца.'; return; }
   const endpoint = '/api/v1/pay/checkout/' + paymentId;
   let timer, pending = false, inFlight = false;
@@ -24,8 +35,14 @@
       if (r.status === 404) {
         pending = false;
         byId('methods').hidden = true;
+        byId('amount').hidden = true;
+        byId('expires').hidden = true;
+        byId('refresh').hidden = true;
+        byId('description').textContent = '';
         byId('merchant').textContent = 'Счёт не найден';
+        byId('state').removeAttribute('data-status');
         byId('state').textContent = 'Проверьте ссылку от продавца.';
+        help('');
         return;
       }
       if (!r.ok) throw Error('unavailable');
@@ -42,6 +59,7 @@
         byId('state').dataset.status = p.status;
         byId('state').textContent = labels[p.status];
       }
+      help(guidance[p.status]);
       const expires = new Date(p.expires_at);
       byId('expires').hidden = p.status !== 'pending' || Number.isNaN(expires.getTime());
       if (!byId('expires').hidden) byId('expires').textContent = 'Действует до ' + expires.toLocaleString('ru-RU', {dateStyle:'medium', timeStyle:'short'});
@@ -51,20 +69,33 @@
       pending = ['pending','authorized'].includes(p.status);
       byId('refresh').hidden = !pending;
     } catch {
-      byId('state').textContent = 'Не удалось получить состояние счёта.';
-      byId('state').removeAttribute('data-status');
+      const lastStatus = byId('state').dataset.status;
+      if (!lastStatus) byId('state').textContent = 'Не удалось получить состояние счёта.';
+      byId('methods').hidden = true;
+      byId('expires').hidden = true;
+      help(lastStatus ? 'Показан последний подтверждённый статус. Не удалось его обновить.' :
+        'Действия с оплатой появятся после проверки статуса.');
       byId('refresh').hidden = false;
     } finally { clearTimeout(timeout); byId('refresh').disabled = false; inFlight = false; refreshSoon(); }
   }
+  function loadQr() {
+    byId('qr-retry').hidden = true;
+    byId('qr-help').textContent = 'Загружаем QR…';
+    byId('qr').src = endpoint + '/qr.svg';
+  }
   byId('qr-details').addEventListener('toggle', e => {
-    if (e.currentTarget.open && !byId('qr').hasAttribute('src')) {
-      byId('qr').src = endpoint + '/qr.svg'; byId('qr').hidden = false;
-    }
+    if (e.currentTarget.open && !byId('qr').hasAttribute('src')) loadQr();
+  });
+  byId('qr').addEventListener('load', () => {
+    byId('qr').hidden = false;
+    byId('qr-help').textContent = 'Наведите камеру на код и подтвердите сумму в Velora.';
   });
   byId('qr').addEventListener('error', () => {
     byId('qr').hidden = true; byId('qr').removeAttribute('src');
-    byId('qr-help').textContent = 'Код недоступен. Проверьте срок действия счёта или выберите оплату картой.';
+    byId('qr-help').textContent = 'Код не загрузился. Повторите загрузку или выберите оплату картой.';
+    byId('qr-retry').hidden = false;
   });
+  byId('qr-retry').onclick = loadQr;
   byId('refresh').onclick = load;
   document.addEventListener('visibilitychange', () => { if (pending && !document.hidden) load(); else clearTimeout(timer); });
   load();

@@ -227,3 +227,25 @@ h2 { margin-top: 13px; font-size: clamp(41px,5.3vw,68px); }
 .visual.bank-art,.visual.pay-art { background:#303338; border-radius:8px; }
 .feature .kicker,.world .kicker { color:#d5e4ff; }
 @media(max-width:819px){ .hero {min-height:0;} }
+
+/* Preserve access to the site sections on narrow screens, without JS. */
+.mobile-nav{display:none}
+@media(max-width:819px){
+  .top{position:relative;gap:8px}
+  .top .nav-cta{min-height:44px;padding-inline:12px;gap:6px}
+  .mobile-nav{display:block;flex:none}
+  .mobile-nav summary{list-style:none;display:grid;place-items:center;min-width:44px;height:44px;cursor:pointer;border:1px solid var(--rule);border-radius:9px;color:var(--ink)}
+  .mobile-nav summary::-webkit-details-marker{display:none}
+  .mobile-nav summary svg{width:21px;height:21px;pointer-events:none}
+  .mobile-nav:not([open]) .mobile-nav-close,.mobile-nav[open] .mobile-nav-open{display:none}
+  .mobile-nav nav{position:absolute;z-index:5;inset-inline-end:0;inset-block-start:calc(100% - 5px);display:grid;width:min(78vw,260px);padding:6px;background:var(--bg);border:1px solid var(--rule);border-radius:12px;box-shadow:0 12px 30px #0005}
+  .mobile-nav:not([open]) nav{display:none}
+  .mobile-nav a{min-height:48px;display:flex;align-items:center;padding:8px 12px;border-radius:7px;text-decoration:none}
+  .mobile-nav a:hover,.mobile-nav a:focus-visible{background:#303338}
+  .mobile-nav a:focus-visible{outline-offset:-3px}
+}
+@media(max-width:360px){
+  .top .wordmark{font-size:30px}
+  .top .nav-cta{font-size:13px}
+  .top .nav-cta .arrow{display:none}
+}

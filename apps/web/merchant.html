@@ -69,8 +69,9 @@
             <label>Найти<input id="filter-search" type="search" maxlength="120" placeholder="Назначение или ID счёта"></label>
             <label>Статус<select id="filter-status"><option value="">Все статусы</option><option value="pending">Ожидает оплаты</option><option value="authorized">В резерве</option><option value="captured">Оплачено</option><option value="refunded">Возврат</option><option value="cancelled">Отменён</option><option value="expired">Срок истёк</option></select></label>
             <label>Касса<select id="filter-terminal"></select></label>
-            <button type="submit" class="secondary">Найти</button>
+            <div class="filter-actions"><button type="submit" class="secondary">Найти</button><button id="filter-reset" type="button" class="filter-reset" hidden>Сбросить</button></div>
           </form>
+          <p id="filter-result" class="filter-result" role="status" hidden></p>
           <div id="all-payments" class="records" aria-live="polite"></div>
           <button id="more" class="secondary more" type="button" hidden>Показать ещё</button>
         </section>

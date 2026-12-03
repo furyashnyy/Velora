@@ -133,7 +133,8 @@ function statusLabel(status) {
 function renderPayments(id, items) {
   const container = byId(id);
   container.replaceChildren();
-  if (!items.length) container.append(el('p','Платежей по этим условиям пока нет.','empty'));
+  if (!items.length) container.append(el('p',id === 'all-payments' && Object.keys(currentFilters).length
+    ? 'По выбранным фильтрам платежей нет.' : 'Платежей пока нет.','empty'));
   for (const payment of items) {
     const node = btn('', () => openPayment(payment.id), 'record');
     const text = el('span',undefined,'record-text');
@@ -196,6 +197,10 @@ async function loadPayments(more = false) {
   params.set('limit','14');
   if (more && state.cursor) params.set('before',state.cursor);
   const target = byId('all-payments'), next = byId('more');
+  const activeFilters = Object.keys(currentFilters).length > 0;
+  const summary = byId('filter-result');
+  byId('filter-reset').hidden = !activeFilters;
+  summary.hidden = true;
   target.setAttribute('aria-busy','true');
   next.disabled = true;
   try {
@@ -205,6 +210,10 @@ async function loadPayments(more = false) {
     state.cursor = result.next_cursor;
     next.hidden = !state.cursor;
     renderPayments('all-payments',state.payments);
+    if (activeFilters) {
+      summary.textContent = 'Показано по фильтрам: ' + state.payments.length;
+      summary.hidden = false;
+    }
   } catch (e) {
     if (sequence === state.feed && generation === state.generation) note('global-message',explain(e),true);
   } finally {
@@ -240,6 +249,11 @@ byId('filters').onsubmit = e => {
     if (value) currentFilters[key] = value;
   }
   void loadPayments();
+};
+byId('filter-reset').onclick = () => {
+  byId('filters').reset();
+  byId('filter-search').focus();
+  byId('filters').requestSubmit();
 };
 byId('more').onclick = () => { if (state.cursor) void loadPayments(true); };
 

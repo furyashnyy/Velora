@@ -98,3 +98,13 @@ dialog::backdrop{background:#0009}
   .sidebar nav button,.primary,.secondary,.record {transition:background-color .16s,color .16s,transform .14s;}
   .primary:active:not(:disabled),.secondary:active:not(:disabled) {transform:scale(.98);}
 }
+
+/* Explicit, discoverable feedback for a filtered payment list. */
+.filter-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.filter-reset{min-height:44px;background:transparent;color:var(--muted);padding:8px 10px;border:0;border-radius:8px;font-weight:650}
+.filter-reset:hover{background:var(--field,#eaeef4);color:var(--ink)}
+.filter-result{font-size:13px;font-variant-numeric:tabular-nums;color:var(--muted)}
+@media(max-width:850px){
+  .filter-actions{align-items:flex-end}
+  .filter-actions button{flex:1}
+}

@@ -543,13 +543,13 @@
     },
     {
       "path": "apps/web/landing.css",
-      "bytes": 16197,
-      "sha256": "31593e4480cc171b1e1a44a90ca95145dcdec6bbafe57db494b89af77fe3c057"
+      "bytes": 17520,
+      "sha256": "784075f267bd6c15f602ead691b5340753e8d6ee123b885ef246fad5708804d8"
     },
     {
       "path": "apps/web/landing.html",
-      "bytes": 8938,
-      "sha256": "009a24e70fe43d88c263c874a7d3ab66aa7fe844aa1328232651955298bf69cc"
+      "bytes": 9543,
+      "sha256": "206609774d4d425f4abaf60e7787e55035a2a05e9fbc559eda4e78dbe3e3e48e"
     },
     {
       "path": "apps/web/management.js",
@@ -558,18 +558,18 @@
     },
     {
       "path": "apps/web/merchant.css",
-      "bytes": 14491,
-      "sha256": "916fe81a4c944051d60865c12d3d95039a888258779cab838f580f9f28248c8b"
+      "bytes": 15018,
+      "sha256": "5ac32f22aaef95e01d3233746a933cad684cfb5d7a98f5e93fd12ec711236684"
     },
     {
       "path": "apps/web/merchant.html",
-      "bytes": 7418,
-      "sha256": "c2949e8064c0029b60cb1c0a8197deefa86826472ccbd6e28b9c6fab46e989d1"
+      "bytes": 7625,
+      "sha256": "9a0725a5ed88fb57b1adc5a0ead2c35c6258204e764504bd6608baab83b46fc7"
     },
     {
       "path": "apps/web/merchant.js",
-      "bytes": 26027,
-      "sha256": "b484dfce500057f965506e2374580708bc8d4374ea83cf4045c0b2aa882e2548"
+      "bytes": 26604,
+      "sha256": "7cbfeba69c2660f974002bd3232cd404c2c1ff9da27ba65d184ffdab26137950"
     },
     {
       "path": "apps/web/mfa.js",
@@ -618,18 +618,18 @@
     },
     {
       "path": "apps/web/pay-checkout.css",
-      "bytes": 10708,
-      "sha256": "eaac2f5ae949db2ccc32adddb886c036b52ae7a9d0f4a6b9827261cf9d1c08fd"
+      "bytes": 10742,
+      "sha256": "758e3f0f4f3ab14535d1cc3f0df95e7261ff4980376707a9e8a0fb9dae9e0381"
     },
     {
       "path": "apps/web/pay-checkout.html",
-      "bytes": 2933,
-      "sha256": "0a7dd71524490c4638989633d68634891d99c343cbfb31af2a5592019d40d0f2"
+      "bytes": 3121,
+      "sha256": "ab6556318fc4a3da61a58c3df0e983ddba52a2ebeb720c51688ae6fa1e54c1f0"
     },
     {
       "path": "apps/web/pay-checkout.js",
-      "bytes": 4118,
-      "sha256": "f0a21bfe24870bc66e4dc15e36f46ffbb6851e6f47de2e857f309ef22880d7c6"
+      "bytes": 5760,
+      "sha256": "6af32b4ec434b146c38a991c8ee48e3d9f2a050a466fef87f00bb84cf553baee"
     },
     {
       "path": "apps/web/pay-home.html",
@@ -2398,8 +2398,8 @@
     },
     {
       "path": "tests/landing_ui.py",
-      "bytes": 8402,
-      "sha256": "f65184077491a70a044995ba24dfda12eea83649884bcaafc28de3f695dd641d"
+      "bytes": 9492,
+      "sha256": "d11794a635f131780e00a38167a1e748feea169514ffae82ab56233fef2238ea"
     },
     {
       "path": "tests/ledger_checks.sql",
@@ -2528,8 +2528,8 @@
     },
     {
       "path": "tests/merchant_ui.py",
-      "bytes": 9544,
-      "sha256": "344ddf0b6b6e97aebb9fa98bfcb01864b37e773a82abe22077d342c09fb78d3d"
+      "bytes": 10213,
+      "sha256": "16a1f15224c5ac4262f080b96971304107087604094ed48637402cc79c963f30"
     },
     {
       "path": "tests/mfa_permissions.sql",
@@ -2593,8 +2593,8 @@
     },
     {
       "path": "tests/pay_checkout_ui.py",
-      "bytes": 9851,
-      "sha256": "04699e24c62d69a197151ad2125e898e0a22052bc24bca1cfd09394890c3b2c8"
+      "bytes": 10748,
+      "sha256": "7605b1761aab8dcb87f6551ae07a0500ed53ecd4b1bd92fd63801d8dcdb05fc3"
     },
     {
       "path": "tests/pay_sandbox_smoke.py",

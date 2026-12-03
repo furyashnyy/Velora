@@ -131,6 +131,7 @@ details[open] .qr-chevron { transform: rotate(180deg); }
 figure { margin: 16px auto 4px; text-align: center; }
 figure img { display: block; margin-inline: auto; max-width: 100%; height: auto; border-radius: 10px; background: #fff; image-rendering: pixelated; }
 figcaption { margin-top: 9px; color: var(--dim); font-size: .77rem; line-height: 1.45; }
+#qr-retry { margin: 4px auto 0; }
 .refresh {
   display: inline-flex;
   align-items: center;

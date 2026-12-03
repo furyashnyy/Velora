@@ -69,10 +69,12 @@ with sync_playwright() as pw:
     p.route(hosted, lambda r: r.fulfill(body=asset('pay-checkout.html'), content_type='text/html'))
     p.route('**/assets/pay-checkout.css', lambda r: r.fulfill(body=asset('pay-checkout.css'), content_type='text/css'))
     p.route('**/assets/pay-checkout.js', lambda r: r.fulfill(body=asset('pay-checkout.js'), content_type='text/javascript'))
-    p.route('**' + endpoint, lambda r: r.fulfill(json=pinfo))
+    failures = {'status': False, 'qr': True}
+    p.route('**' + endpoint, lambda r: r.fulfill(status=503, json={}) if failures['status'] else r.fulfill(json=pinfo))
     qr_file = os.environ.get('VELORA_QR_FIXTURE')
     svg = Path(qr_file).read_text() if qr_file else '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 42 42"><rect width="42" height="42" fill="#fff"/><path d="M5 5h12v12H5zM25 5h12v12H25zM5 25h12v12H5z"/></svg>'
-    p.route('**' + endpoint + '/qr.svg', lambda r: r.fulfill(body=svg, content_type='image/svg+xml'))
+    p.route('**' + endpoint + '/qr.svg', lambda r: r.fulfill(status=503) if failures['qr']
+            else r.fulfill(body=svg, content_type='image/svg+xml'))
     p.goto(hosted)
     p.locator('#methods').wait_for()
     assert p.locator('#card-link').get_attribute('href') == pinfo['bank_url']
@@ -84,13 +86,27 @@ with sync_playwright() as pw:
     p.screenshot(path=str(out / 'velora-pay-checkout-desktop.png'), full_page=True)
     p.set_viewport_size({'width': 390, 'height': 844})
     p.locator('#qr-details summary').click()
+    p.locator('#qr-retry').wait_for()
+    assert p.locator('#qr').is_hidden()
+    failures['qr'] = False
+    p.locator('#qr-retry').click()
     p.locator('#qr').wait_for()
+    assert p.locator('#qr-retry').is_hidden()
     assert p.locator('#qr').get_attribute('src') == endpoint + '/qr.svg'
     if qr_file:
         p.wait_for_function("document.getElementById('qr').naturalWidth > 0")
         p.locator('#qr').screenshot(path=str(out / 'velora-fast-pay-qr-crop.png'))
         p.screenshot(path=str(out / 'velora-pay-qr-mobile.png'), full_page=True)
     p.screenshot(path=str(out / 'velora-pay-fast-pay-mobile.png'), full_page=True)
+    failures['status'] = True
+    p.locator('#refresh').click()
+    p.locator('#checkout-help').get_by_text('Показан последний подтверждённый статус. Не удалось его обновить.').wait_for()
+    assert p.locator('#state').get_attribute('data-status') == 'pending'
+    assert p.locator('#methods').is_hidden()
+    p.screenshot(path=str(out / 'velora-pay-status-retry-mobile.png'), full_page=True)
+    failures['status'] = False
+    p.locator('#refresh').click()
+    p.locator('#methods').wait_for()
     pinfo['status'] = 'expired'
     p.locator('#refresh').click()
     p.wait_for_function("document.getElementById('state').dataset.status==='expired'")
