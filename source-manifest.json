@@ -513,8 +513,8 @@
     },
     {
       "path": "apps/web/bank.js",
-      "bytes": 81640,
-      "sha256": "452d11ab2a27539162ad6ebacc6704c8ef34117bea6d9f92fd2f94b72135c88d"
+      "bytes": 83630,
+      "sha256": "2107052e3c0581b07f7946f684594dfad84d743f6984e208d03b41c8840bbc3d"
     },
     {
       "path": "apps/web/developers.css",
@@ -688,8 +688,8 @@
     },
     {
       "path": "apps/web/style.css",
-      "bytes": 222573,
-      "sha256": "f6014ab7e2b524e237503fe656d525be24d69e62da1adac621adb27ab799c84a"
+      "bytes": 223504,
+      "sha256": "0e323ec657a161c5cb9b8986f677acc7d8c342bf50596668bed8f59a0ec6d3ee"
     },
     {
       "path": "apps/web/support.js",
@@ -2372,6 +2372,11 @@
       "sha256": "bf37f932def30e77b1b763661d33d19b8878aded0294fa957f797f85541b3ce5"
     },
     {
+      "path": "tests/bank_scroll_indicator_ui.py",
+      "bytes": 5126,
+      "sha256": "87cab056e57be5b834eba4fffe991746c77bc0166d2bbc37deae9481cbd0c10b"
+    },
+    {
       "path": "tests/bank_search_ui.py",
       "bytes": 6772,
       "sha256": "705f5b243e08b6ba7cb0ca2b2bdfa74ce148bc5ee9b1ea2bdb06c1d8274e5dc4"
@@ -2673,8 +2678,8 @@
     },
     {
       "path": "tests/mini_card_navigation_ui.py",
-      "bytes": 5183,
-      "sha256": "38b1a6f62caed72b042cbd579d0b35104e60bf2a00d9bed860091d155d6b49dd"
+      "bytes": 5322,
+      "sha256": "96d828b0de13d9b47145a953eaf9a3870a04ce797cf4947b2bd82a4d7f42ea9a"
     },
     {
       "path": "tests/mini_smoke.py",

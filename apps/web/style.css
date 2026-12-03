@@ -2700,3 +2700,16 @@ body.bank #dashboard .vtransfer-footer .vpay-primary:not(:disabled):hover{backgr
 @media(min-width:700px){
   #mfa-panel #mfa-email-next,#mfa-panel #mfa-begin>.primary,#mfa-panel #mfa-confirm>.primary,#mfa-panel #mfa-change>.primary,#password-change-panel #password-change-submit{width:auto;justify-self:start}
 }
+
+/* Desktop banking's visual thumb floats over the page; it never owns layout or input. */
+.bank-scroll-indicator{display:none;position:fixed;z-index:31;pointer-events:none;user-select:none;
+  top:2px;right:2px;width:2px;height:calc(100% - 4px);fill:rgba(70,78,93,.4)}
+body.dark>.bank-scroll-indicator{fill:rgba(160,174,197,.52)}
+@media (hover:hover) and (pointer:fine){
+  html:has(body.bank.bank-scroll-ready:not(.mini-bank) #dashboard:not([hidden])),
+  body.bank.mini-bank.bank-scroll-ready:has(#dashboard:not([hidden])){scrollbar-width:none}
+  html:has(body.bank.bank-scroll-ready:not(.mini-bank) #dashboard:not([hidden]))::-webkit-scrollbar,
+  body.bank.mini-bank.bank-scroll-ready:has(#dashboard:not([hidden]))::-webkit-scrollbar{display:none}
+  body.bank.bank-scroll-ready:has(#dashboard:not([hidden]))>.bank-scroll-indicator{display:block}
+  body.bank.bank-scroll-ready:has(dialog[open])>.bank-scroll-indicator{opacity:0}
+}

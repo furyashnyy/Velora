@@ -38,7 +38,12 @@ def inspect(browser, origin, token, card_id, mobile):
     page.goto(origin + '/mini/bank')
     expect(page.locator('body.mini-bank #velora-preloader')).to_have_class(re.compile('is-done'))
     expect(page.locator('#dashboard')).to_be_visible()
-    assert page.evaluate("getComputedStyle(document.body).scrollbarWidth") == ('none' if mobile else 'thin')
+    assert page.evaluate("getComputedStyle(document.body).scrollbarWidth") == 'none'
+    indicator = page.locator('.bank-scroll-indicator')
+    if mobile:
+        expect(indicator).to_be_hidden()
+    else:
+        expect(indicator).to_be_visible()
     capture(page, 'mini-home-' + label)
     assert page.evaluate("""() => {
       document.body.scrollTop=128;

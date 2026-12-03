@@ -828,3 +828,41 @@ document.querySelectorAll('[data-step-up]').forEach(b=>b.addEventListener('click
 }));
 
 document.addEventListener('visibilitychange',()=>document.body.classList.toggle('app-background',document.hidden));
+
+// A visual scrollbar only: the page keeps its native scroll container and input.
+function installBankScrollIndicator(){
+  const body=document.body,dashboard=$('dashboard'),mini=body.classList.contains('mini-bank');
+  const desktop=matchMedia('(hover:hover) and (pointer:fine)');
+  const port=mini?body:document.scrollingElement;
+  if(!dashboard||!port||typeof ResizeObserver!=='function')return;
+  const ns='http://www.w3.org/2000/svg',indicator=document.createElementNS(ns,'svg');
+  const thumb=document.createElementNS(ns,'rect');
+  indicator.classList.add('bank-scroll-indicator');
+  indicator.setAttribute('aria-hidden','true');
+  indicator.setAttribute('focusable','false');
+  thumb.setAttribute('width','2');thumb.setAttribute('rx','1');thumb.setAttribute('visibility','hidden');
+  indicator.append(thumb);body.append(indicator);
+  let frame=0;
+  function queue(){if(desktop.matches&&!frame)frame=requestAnimationFrame(draw);}
+  function draw(){
+    frame=0;
+    const track=indicator.clientHeight,view=port.clientHeight,maximum=port.scrollHeight-view;
+    if(!desktop.matches||dashboard.hidden||track<=0||maximum<1){
+      thumb.setAttribute('visibility','hidden');return;
+    }
+    const height=Math.min(track,Math.max(18,track*view/(view+maximum)));
+    const scroll=Math.max(0,Math.min(maximum,port.scrollTop));
+    indicator.setAttribute('viewBox','0 0 2 '+track);
+    thumb.setAttribute('height',String(height));
+    thumb.setAttribute('y',String((track-height)*scroll/maximum));
+    thumb.setAttribute('visibility','visible');
+  }
+  (mini?body:window).addEventListener('scroll',queue,{passive:true});
+  window.addEventListener('resize',queue,{passive:true});
+  desktop.addEventListener?.('change',queue);
+  const layout=new ResizeObserver(queue);
+  layout.observe(dashboard);layout.observe(port);
+  new MutationObserver(queue).observe(dashboard,{attributes:true,attributeFilter:['hidden']});
+  body.classList.add('bank-scroll-ready');queue();
+}
+installBankScrollIndicator();
