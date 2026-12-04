@@ -297,6 +297,41 @@
       "sha256": "4633fa0d409f4cdba700102d808f9023deb4eef7a953331b145b2c7c89b08099"
     },
     {
+      "path": "apps/sqlite-server/src/control_access.rs",
+      "bytes": 35458,
+      "sha256": "280c603dee1552fa4d8006e39141ed4c77f53832b39e3a6762550a88da2e66a5"
+    },
+    {
+      "path": "apps/sqlite-server/src/control_adjustments.rs",
+      "bytes": 14055,
+      "sha256": "e5adff93bb30411b2385d4b498c15cb6a2f893da47dc79d882dfc371f5fb429c"
+    },
+    {
+      "path": "apps/sqlite-server/src/control_center.rs",
+      "bytes": 24831,
+      "sha256": "2b3ddcbff16086d2ae0b5ef59b593949c5bd79f2edfca92735b98da202bad81b"
+    },
+    {
+      "path": "apps/sqlite-server/src/control_finance_api.rs",
+      "bytes": 21005,
+      "sha256": "96f4517f6760eaded2e0d479e46e474cee72cb25d388982b69285bae3c715ae4"
+    },
+    {
+      "path": "apps/sqlite-server/src/control_ops.rs",
+      "bytes": 54600,
+      "sha256": "4109e7bf9f478aa8f0811fc209e45c024d7f38fb283fadfa0135d850afcac250"
+    },
+    {
+      "path": "apps/sqlite-server/src/control_registry.rs",
+      "bytes": 62216,
+      "sha256": "67e83405569aacad2c3243be6a97f5d627fa28a08a862a8321f1d51f489935b0"
+    },
+    {
+      "path": "apps/sqlite-server/src/control_risk.rs",
+      "bytes": 23853,
+      "sha256": "7f86d2595fa96c9dd9fe7e0e31cdd01119822ca69df84e35f6ced770f02ca703"
+    },
+    {
       "path": "apps/sqlite-server/src/devices.rs",
       "bytes": 2601,
       "sha256": "dcd3fc73217eed04cb852d800bbc3ce7a5a002c2a541c40e5e2b8a4ff2ac9db9"
@@ -353,8 +388,8 @@
     },
     {
       "path": "apps/sqlite-server/src/main.rs",
-      "bytes": 39830,
-      "sha256": "0c336952173d9d8ebd302598c67a57814a9f40563a2b0f3975bf9e05fbb96af5"
+      "bytes": 41148,
+      "sha256": "1bbf72348222c324a53af8ba73bf3b0a03c27ab41710cf5d00d5bfb81cb5efb3"
     },
     {
       "path": "apps/sqlite-server/src/maintenance.rs",
@@ -378,8 +413,8 @@
     },
     {
       "path": "apps/sqlite-server/src/mini.rs",
-      "bytes": 8324,
-      "sha256": "bf215e98dcb3fb5232ba339d83a96868be037235791c0f6584d6e0e10f2478de"
+      "bytes": 8476,
+      "sha256": "25732dc5d6c0ee226c7f658dca2b8838a852d1f0ced146ce65109d45d1d4bd7b"
     },
     {
       "path": "apps/sqlite-server/src/monetary.rs",
@@ -388,8 +423,8 @@
     },
     {
       "path": "apps/sqlite-server/src/network.rs",
-      "bytes": 7496,
-      "sha256": "77c05535b283cd425e192b6b1824d0f3b3c1672d735c9eb7f93187de59003812"
+      "bytes": 7508,
+      "sha256": "e84f46c78732469a6fc2b7c1a2b829f3e15b4b845fc363397cec2dee8af45ab0"
     },
     {
       "path": "apps/sqlite-server/src/oidc.rs",
@@ -398,8 +433,8 @@
     },
     {
       "path": "apps/sqlite-server/src/pay_checkout.rs",
-      "bytes": 4731,
-      "sha256": "deeeb7658dc71b72be5d80edd8202bd7589f1c7d01a914101de39cbecbbf0b6b"
+      "bytes": 4978,
+      "sha256": "cfa7edac8a953d08020b0e9646052d4aa9046508d97ef83488f70d7e292dff84"
     },
     {
       "path": "apps/sqlite-server/src/pay_hooks.rs",
@@ -443,8 +478,8 @@
     },
     {
       "path": "apps/sqlite-server/src/telegram.rs",
-      "bytes": 20329,
-      "sha256": "5dcf32cbbc62a74e6228552bf75b611bf855f4a067aa4255318a3c18283b510c"
+      "bytes": 20407,
+      "sha256": "9bfe48b5f74d951992f6a94f9fc7df067dd39bc64022d0f104ea5f3625fc4946"
     },
     {
       "path": "apps/sqlite-server/src/terminal_authorization.rs",
@@ -502,6 +537,21 @@
       "sha256": "656688581cff8369f77254d122e35c3f207097af65a781467d22e08ce29404dc"
     },
     {
+      "path": "apps/web/control-center.css",
+      "bytes": 17950,
+      "sha256": "3f456b9dcba66cfc06a1c398f735391c22e5efde9f7db509f7bd05777f249e94"
+    },
+    {
+      "path": "apps/web/control-center.html",
+      "bytes": 3829,
+      "sha256": "45281f0bf51897c67b42979d5f3d468acb2b4835ad0efb30ecbff5d831d335f0"
+    },
+    {
+      "path": "apps/web/control-center.js",
+      "bytes": 42655,
+      "sha256": "955a0e316811d3394600bbf4202a1e5af06af49a71a82b82b7a24887a442c2fa"
+    },
+    {
       "path": "apps/web/developers.css",
       "bytes": 7774,
       "sha256": "d8d0a1b128aeb11b13ea82d55887bc84f2346c1673d5fcee0c11aeb690d9d00b"
@@ -518,8 +568,8 @@
     },
     {
       "path": "apps/web/engagement.js",
-      "bytes": 11278,
-      "sha256": "4f01f6812fea36917218bd16fb004b797fae50fc53ff17f3ce0044d14f3d6b35"
+      "bytes": 11359,
+      "sha256": "d70e8e017d47ce551885f3e1293c05359d6f80c151d0b5974ae3c72b08b706c2"
     },
     {
       "path": "apps/web/extensions.js",
@@ -598,8 +648,8 @@
     },
     {
       "path": "apps/web/mini.js",
-      "bytes": 22032,
-      "sha256": "84cbc659dce1c3f0baa4b94a82c452eb15885c3ef69c273e4615ccc6352e7233"
+      "bytes": 22093,
+      "sha256": "95d106eaa4a94afd6c7ede626a59ecff89d88b222f590a8f8348478b60ad40e1"
     },
     {
       "path": "apps/web/monetary.js",
@@ -780,6 +830,26 @@
       "path": "docs/CARD-AUTHORIZATION.md",
       "bytes": 8573,
       "sha256": "a15af3704d014b8eed629dfd9508e54578e49c880a16097dd7b0b6fcba73ddcb"
+    },
+    {
+      "path": "docs/CONTROL-ACCESS.md",
+      "bytes": 5300,
+      "sha256": "599f454773085246dc73413fee561fe5c97056a0e55b04c571c33b4db0dd8863"
+    },
+    {
+      "path": "docs/CONTROL-ADJUSTMENTS.md",
+      "bytes": 3701,
+      "sha256": "380d265ae97dcb768ead3bf94843ff908994c34f9674827cac8395cac2491d6e"
+    },
+    {
+      "path": "docs/CONTROL-CENTER-API.md",
+      "bytes": 7851,
+      "sha256": "4414ac35258841c168554f1808987832a8f3cb0e7ccea81a04c83b8b604975ac"
+    },
+    {
+      "path": "docs/CONTROL-REGISTRY.md",
+      "bytes": 5363,
+      "sha256": "f10831d2d8049c29b93507bd426a49b18f406d69720df5eab7b3845fa890c008"
     },
     {
       "path": "docs/COOLIFY.md",
@@ -1327,6 +1397,11 @@
       "sha256": "346a0949859e2d30add9d5911af8a23f22f2e40c8e51030a1ab5edaa90a357b3"
     },
     {
+      "path": "experiments/sqlite-core/build.rs",
+      "bytes": 264,
+      "sha256": "d9cb215b765989053adae90f0fbcda34d52307786d91914d8eb8a1dc1c266db2"
+    },
+    {
       "path": "experiments/sqlite-core/migrations/0001_core.sql",
       "bytes": 9421,
       "sha256": "5141c766d0686a849fb3ad17fa32c4f406521cf4f935609a402b3d8f0cc806f8"
@@ -1582,6 +1657,71 @@
       "sha256": "0f7d19c3c3272fe763863502f63ae257d8314e25eaf70169bd87d46ba8086af0"
     },
     {
+      "path": "experiments/sqlite-core/migrations/0054_control_access.sql",
+      "bytes": 4303,
+      "sha256": "279c43e14a17babb4d95eb2cd41a089fbf9af9828255d506776712a22e4b55d3"
+    },
+    {
+      "path": "experiments/sqlite-core/migrations/0055_merchant_fund_controls.sql",
+      "bytes": 15221,
+      "sha256": "a610bcd3824fda68b8a83c2397c137da6c36ef40d691746df8b42005d016eba4"
+    },
+    {
+      "path": "experiments/sqlite-core/migrations/0056_payment_returns_and_disputes.sql",
+      "bytes": 17929,
+      "sha256": "abfda7486b2184c34ae4a37f83135f09855b183254d64f288d13c4da45a331b5"
+    },
+    {
+      "path": "experiments/sqlite-core/migrations/0057_scheduled_payouts_and_capture.sql",
+      "bytes": 8691,
+      "sha256": "91546de60a6ab24cc0252ac29b770e9fc2be91458ee9155666515fdeaf973f59"
+    },
+    {
+      "path": "experiments/sqlite-core/migrations/0058_control_registry_holds.sql",
+      "bytes": 1506,
+      "sha256": "812101f13a75bf1ef003f98a7463335414d74200c3b319813c97c9cf919033e5"
+    },
+    {
+      "path": "experiments/sqlite-core/migrations/0059_control_registry_workflows.sql",
+      "bytes": 3674,
+      "sha256": "1cbb3549b80ed4f8ed22adc5b8991d3b10f1a28977e9799f278d91372e0aed7b"
+    },
+    {
+      "path": "experiments/sqlite-core/migrations/0060_control_operations.sql",
+      "bytes": 3386,
+      "sha256": "6b1b427b71b93122f76e75c560143c6e134faeb3dcbe8d0c7cbb14370477a9af"
+    },
+    {
+      "path": "experiments/sqlite-core/migrations/0061_control_notices.sql",
+      "bytes": 2613,
+      "sha256": "972f3dbf8d1021437fb127782696e8bf7bdbddd8442f4cde78d527704fecaab3"
+    },
+    {
+      "path": "experiments/sqlite-core/migrations/0062_control_risk.sql",
+      "bytes": 7291,
+      "sha256": "64e7c6317783da1f087cd91425512a38599d7003165b1c066ab94cf92ca39a94"
+    },
+    {
+      "path": "experiments/sqlite-core/migrations/0063_control_merchant_tariffs.sql",
+      "bytes": 2550,
+      "sha256": "1531d99d01a79baba051654442304fa53dbc462a33eb45e2408bf8c2755a4047"
+    },
+    {
+      "path": "experiments/sqlite-core/migrations/0064_control_operation_receipts.sql",
+      "bytes": 1066,
+      "sha256": "f0e6a241740fa4f560f678049d3ab5621295a2185a7ddb2fff1732ff6e11b0e0"
+    },
+    {
+      "path": "experiments/sqlite-core/migrations/0065_control_adjustments.sql",
+      "bytes": 12189,
+      "sha256": "e1da3351ae4655ac3964a35a9aaf4230feef2c80352089c76d3f5147162b168d"
+    },
+    {
+      "path": "experiments/sqlite-core/migrations/0066_control_adjustments_active_accounts.sql",
+      "bytes": 1028,
+      "sha256": "9e42c5b0b59627fda39fd9631937da247deb08de826240c9ef80808b1b059c36"
+    },
+    {
       "path": "experiments/sqlite-core/queries/account_deletion_status.sql",
       "bytes": 552,
       "sha256": "1d51ea6e7c35ca335baeed23245e913a550c47a685a36789619991716eb36808"
@@ -1593,8 +1733,8 @@
     },
     {
       "path": "experiments/sqlite-core/queries/accounts_network.sql",
-      "bytes": 907,
-      "sha256": "20b6a7487fb949eb79650053a7a4e7478feaa88950eadc474292b9671c57805c"
+      "bytes": 1157,
+      "sha256": "a191b009f1c2c73511b02947f16f80e0be4f34a8e0378445cc6526eb811c8817"
     },
     {
       "path": "experiments/sqlite-core/queries/atm_snapshot.sql",
@@ -1663,13 +1803,13 @@
     },
     {
       "path": "experiments/sqlite-core/queries/device_detail.sql",
-      "bytes": 1156,
-      "sha256": "422d8b8aabfc696b57f65d5415a9b1592968a79a01d380c3831a20df6d8dde36"
+      "bytes": 1405,
+      "sha256": "0ece940578149a8e516d9852aa6eb26d59edee20a04132c91abf4670105c985e"
     },
     {
       "path": "experiments/sqlite-core/queries/device_list.sql",
-      "bytes": 1310,
-      "sha256": "4c0128f148874e5e3b440acf48f9570a4b25273ab21ad9ede33bf4457645c825"
+      "bytes": 1545,
+      "sha256": "4716a443fd8ebea97879cd343443deca5f9fe89308ab61b2e2a8ecd52408bea8"
     },
     {
       "path": "experiments/sqlite-core/queries/distributions.sql",
@@ -1713,8 +1853,8 @@
     },
     {
       "path": "experiments/sqlite-core/queries/inbox_snapshot.sql",
-      "bytes": 759,
-      "sha256": "8bb1c6dd4764533f8a06c1e323e5ca60281592443d199f96bfdfc96dd538f372"
+      "bytes": 975,
+      "sha256": "f9a0174ccb8d024b46079b527ffc54bf35b14f5d9e4ef17c097fba7e9c9ddb61"
     },
     {
       "path": "experiments/sqlite-core/queries/jobs.sql",
@@ -1743,8 +1883,8 @@
     },
     {
       "path": "experiments/sqlite-core/queries/merchant_payments.sql",
-      "bytes": 2631,
-      "sha256": "69800a2c32994bb58060d64fa4f7c72cbeda04cd5e50b54671494d5bf30e97dd"
+      "bytes": 2925,
+      "sha256": "f5a20af6ddb6078a386c3950b2b9eebf61c8e154bd3647cd70171e5660640559"
     },
     {
       "path": "experiments/sqlite-core/queries/merchants.sql",
@@ -1788,13 +1928,13 @@
     },
     {
       "path": "experiments/sqlite-core/queries/payment_detail.sql",
-      "bytes": 1566,
-      "sha256": "b6a646184e92c64800f5a366293fe39b3590aff1d146f39d6dd4b18914087acc"
+      "bytes": 1815,
+      "sha256": "498dbdd38112a51fa994767c64f4bb7a3009f95753cd46b74719013e464df2e7"
     },
     {
       "path": "experiments/sqlite-core/queries/payment_list.sql",
-      "bytes": 1507,
-      "sha256": "5119cc7c242eed6bb70aded49d94f7754ea1f29b0262ef6f745dfc2f5191390e"
+      "bytes": 1742,
+      "sha256": "30f7ce4df414a5b3d4474d69278f34f814af60868a4f1010677f98c3748aa7ed"
     },
     {
       "path": "experiments/sqlite-core/queries/planning_snapshot.sql",
@@ -1908,13 +2048,13 @@
     },
     {
       "path": "experiments/sqlite-core/src/auth.rs",
-      "bytes": 23863,
-      "sha256": "1e1daa76b7510a127220bbd5604acb9c25dad1f76813ad493c3d5ef30dc553a6"
+      "bytes": 27691,
+      "sha256": "743517884183b798dced69db72aa2e4b798b0f7f36f492043a7d26386d940c87"
     },
     {
       "path": "experiments/sqlite-core/src/business.rs",
-      "bytes": 12031,
-      "sha256": "d3131a24db9c3cc35a0681f3bc6e06a02d7210b6f5925753688ca5827397e259"
+      "bytes": 13154,
+      "sha256": "f61e25837c6db7577f3f0b9fd6345f7757c0b921af51a0c4954d1c5aa2dd9c24"
     },
     {
       "path": "experiments/sqlite-core/src/card_cvv.rs",
@@ -1925,6 +2065,21 @@
       "path": "experiments/sqlite-core/src/card_transfers.rs",
       "bytes": 7883,
       "sha256": "8abbd2f2b1a378e3268b3ffab40a9148f0dbf46f38dfd8dbe52a569388ded6c0"
+    },
+    {
+      "path": "experiments/sqlite-core/src/control_finance.rs",
+      "bytes": 4570,
+      "sha256": "2581cb676f5fd996645a2cf10c17060b70962bee8cc4982df246772c4080c6ac"
+    },
+    {
+      "path": "experiments/sqlite-core/src/control_finance/returns.rs",
+      "bytes": 7340,
+      "sha256": "40e2d8f9388215d9fb9f1baa3dc6d7ce252581b0a29d6aa097405b71c6e2fa0b"
+    },
+    {
+      "path": "experiments/sqlite-core/src/control_finance/schedule.rs",
+      "bytes": 4574,
+      "sha256": "8a70265455ce9d4e14d659475d55d0e3a71632f44f8edafb96271ab890f2a788"
     },
     {
       "path": "experiments/sqlite-core/src/currency_burn.rs",
@@ -1963,8 +2118,8 @@
     },
     {
       "path": "experiments/sqlite-core/src/institutions.rs",
-      "bytes": 22813,
-      "sha256": "a1362a9884af912c6ad40f2ad4bc5140e3683cdb5aafcb0849df29f93fb19b83"
+      "bytes": 23596,
+      "sha256": "04c6add4460e7f0e883fdb7cadd3adba46ac7aba28ad464989d15123bfdc58e0"
     },
     {
       "path": "experiments/sqlite-core/src/issuer_authorization.rs",
@@ -1973,13 +2128,13 @@
     },
     {
       "path": "experiments/sqlite-core/src/lib.rs",
-      "bytes": 10199,
-      "sha256": "04dea4410eee2858d64b51704d6da3b9f154cdf702134d19d154ffffe0f84179"
+      "bytes": 10224,
+      "sha256": "f0b59ae6fde602f61c1ddfa67baa1eb83bc7bd9ea8f9902d41d3ed1d87b0eb86"
     },
     {
       "path": "experiments/sqlite-core/src/maintenance.rs",
-      "bytes": 4284,
-      "sha256": "7d0ebdff130155c95ac739bec1b2ed87eaace6aeedc1f855290a34013c972f6b"
+      "bytes": 4425,
+      "sha256": "70c97961f2e95e9ae18804583db7742b5e375e6a3a39043fd23e3c4e3360f006"
     },
     {
       "path": "experiments/sqlite-core/src/merchant_authorization.rs",
@@ -1988,8 +2143,8 @@
     },
     {
       "path": "experiments/sqlite-core/src/network.rs",
-      "bytes": 17524,
-      "sha256": "d943275b13fb7977982bb63eebc897b4cea1d685aca45de580016d9358d3bcb7"
+      "bytes": 17855,
+      "sha256": "219743e8672e8c2f7d40b8a74dee95c7790698f37a00bbc1496b17aaa4683502"
     },
     {
       "path": "experiments/sqlite-core/src/payment_fees.rs",
@@ -2467,6 +2622,21 @@
       "sha256": "bbe3bdd66ce5ccb61ef670832843ddb1e310d273cf485119453dab84bd706c15"
     },
     {
+      "path": "tests/control_center_browser.py",
+      "bytes": 5608,
+      "sha256": "987309365fb67b6f23d8d88eeadab5436cdbe8b7c3c57133febe968c6efa9e39"
+    },
+    {
+      "path": "tests/control_center_live.py",
+      "bytes": 11961,
+      "sha256": "502282e9361034cebe9a0e5c8e40e5cf886fb0316741deb2186e5f0dd18d62c6"
+    },
+    {
+      "path": "tests/control_registry_migration_test.py",
+      "bytes": 3665,
+      "sha256": "0fa34ebf8476a3357a8c2323faf22c72eff371124c7779e10f3e7e2908ee8262"
+    },
+    {
       "path": "tests/currency_burn_live.py",
       "bytes": 9500,
       "sha256": "4df8af711a6fbe5475f9281c6f493cd29b903aa567b0a9d0291309d5fbed0089"
@@ -2892,6 +3062,11 @@
       "sha256": "56999b4187b5ece4a5e8df88690928b0b1e5f354874e56b9e6c24a362f2e8594"
     },
     {
+      "path": "tests/sqlite_control_adjustments_test.py",
+      "bytes": 8650,
+      "sha256": "99e5367bf50c12423a45ee66f73bd4a6360c75e08e34252c82849720e9dc87d4"
+    },
+    {
       "path": "tests/sqlite_core_test.py",
       "bytes": 7893,
       "sha256": "afc3f6a204ebaed69f5d0aa19cb803c54afc8f1bd54d7822f03464f8e03cd8cb"
@@ -2925,6 +3100,11 @@
       "path": "tests/sqlite_merchant_authorization_test.py",
       "bytes": 3802,
       "sha256": "d80faacf781b72bb10d47b8738558c18bb0d91276e88cff2bb06c1bba47cc011"
+    },
+    {
+      "path": "tests/sqlite_merchant_fund_controls_test.py",
+      "bytes": 15175,
+      "sha256": "cce5e6498b73029be8319af03e0939d897c5805430551b2ecebcf8238b05b56e"
     },
     {
       "path": "tests/sqlite_merchant_test.py",

@@ -35,6 +35,13 @@ mod pay_hooks;
 mod service_hosts;
 mod pay_checkout;
 mod terminal_web;
+mod control_access;
+mod control_center;
+mod control_ops;
+mod control_registry;
+mod control_risk;
+mod control_finance_api;
+mod control_adjustments;
 use axum::{Router, Json, extract::{State, Request}, http::{HeaderMap, StatusCode, header}, middleware::{self, Next}, response::{IntoResponse, Response, Html}, routing::{get, post}};
 use serde::Deserialize;
 use serde_json::{Value,json};
@@ -51,6 +58,8 @@ struct App { db:SqlitePool,hosts:Arc<Vec<String>>,password_slots:Arc<Semaphore>,
 type Api<T>=Result<T,ApiError>;
 impl IntoResponse for ApiError {fn into_response(self)->Response{let mut r=(self.0,Json(json!({"error":self.1}))).into_response();r.extensions_mut().insert(diagnostics::ErrorCode(self.1));r}}
 impl From<sqlx::Error> for ApiError {fn from(e:sqlx::Error)->Self{if let Some(db)=e.as_database_error(){match db.message(){
+ "merchant_acquiring_paused"=>return Self(StatusCode::CONFLICT,"merchant_acquiring_paused"),
+ "mini_bank_paused"=>return Self(StatusCode::SERVICE_UNAVAILABLE,"mini_bank_disabled"),
  "admin_suspended"=>return Self(StatusCode::FORBIDDEN,"account_suspended"),
  "product_limit"=>return Self(StatusCode::CONFLICT,"limit"),
  "recall unavailable"|"recall forbidden"|"recall conflict"=>return Self(StatusCode::FORBIDDEN,"forbidden"),
@@ -211,6 +220,7 @@ async fn frozen(State(app): State<App>, req: Request, next: Next) -> Response {
 async fn policy(State(app): State<App>, req: Request, next: Next) -> Response {
     let host=req.headers().get(header::HOST).and_then(|v|v.to_str().ok()).unwrap_or("").to_ascii_lowercase();
     if req.uri().path()!="/healthz" && !app.hosts.contains(&host) { return StatusCode::MISDIRECTED_REQUEST.into_response(); }
+    if control_center::path_is_control(req.uri().path()) && control_center::bank_authority(&app)!=Some(host.as_str()) { return StatusCode::NOT_FOUND.into_response(); }
     if let Some(response)=service_hosts::guard(&app,&host,&req) { return response; }
     let is_mini=matches!(req.uri().path(),"/mini"|"/mini/bank");
     if req.uri().path().starts_with("/api/v1/") && !matches!(*req.method(),axum::http::Method::GET|axum::http::Method::HEAD|axum::http::Method::OPTIONS) && (browser::session_cookie(req.headers()).is_some() && !req.headers().contains_key(header::AUTHORIZATION) || (req.uri().path().starts_with("/api/v1/auth/browser/")||req.uri().path()=="/api/v1/auth/telegram/finish")) && !browser::same_origin(req.headers(),&host){return (StatusCode::FORBIDDEN,Json(json!({"error":"forbidden"}))).into_response();}
@@ -288,6 +298,17 @@ let password_slots=bounded_env("VELORA_PASSWORD_SLOTS",1,1,8)?;
  let pay_targets=pay_hooks::configure(&app.db).await?;pay_hooks::spawn(app.db.clone(),pay_targets)?;
  telegram::spawn(app.clone());maintenance::spawn(app.db.clone());account::spawn_purge(app.db.clone());
     let router=Router::new()
+    .route("/control",get(control_center::page))
+    .route("/assets/control-center.css",get(control_center::css))
+    .route("/assets/control-center.js",get(control_center::js))
+    .route("/api/v1/control/bootstrap",get(control_center::bootstrap))
+    .route("/api/v1/control/step-up",post(control_access::step_up))
+    .route("/api/v1/control/search",get(control_center::search))
+    .route("/api/v1/control/resources/reports/export",get(control_center::export_reports))
+    .route("/api/v1/control/resources/{section}",get(control_center::list))
+    .route("/api/v1/control/resources/{section}/{id}",get(control_center::detail))
+    .route("/api/v1/control/resources/{section}/{id}/actions/{action}",post(control_center::act))
+    .route("/api/v1/control/resources/{section}/bulk/{action}",post(control_center::bulk))
     .route("/api/v1/diagnostics/page",post(diagnostics::page))
     .route("/api/v1/service-links",get(service_hosts::links))
     .route("/pay",get(pay_home))

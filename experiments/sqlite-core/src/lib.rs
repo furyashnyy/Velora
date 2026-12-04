@@ -27,6 +27,7 @@ pub mod economy;
 pub mod institutions;
 pub mod issuer_authorization;
 pub mod merchant_authorization;
+pub mod control_finance;
 pub mod shares;
 pub mod fx;
 pub mod maintenance;

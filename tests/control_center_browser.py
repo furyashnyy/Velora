@@ -1,0 +1,101 @@
+"""Browser interactions against the real Rust router and a disposable SQLite DB."""
+import os
+from pathlib import Path
+import secrets
+import socket
+import sqlite3
+import subprocess
+import tempfile
+import time
+
+from playwright.sync_api import expect, sync_playwright
+
+from control_center_live import ROOT, SESSION, api, ok, run
+from mfa_smoke import totp
+
+
+def main():
+    binary = Path(os.getenv('VELORA_HOST_TEST_BINARY', ROOT/'target/debug/velora-server'))
+    chromium = os.getenv('CHROMIUM_PATH')
+    with tempfile.TemporaryDirectory(prefix='velora-qa-control-browser-') as tmp:
+        with socket.socket() as sock:
+            sock.bind(('127.0.0.1',0))
+            port = sock.getsockname()[1]
+        host = f'localhost:{port}'
+        base = f'http://{host}'
+        db_path = str(Path(tmp)/'control.sqlite3')
+        env = dict(PATH=os.environ['PATH'],APP_ENV='development',APP_BIND=f'127.0.0.1:{port}',
+                   SQLITE_PATH=db_path,ALLOWED_HOSTS=host,VELORA_LOG_HTTP='false',
+                   VELORA_MFA_KEY=secrets.token_hex(32))
+        subprocess.run([binary,'--init'],env=env,check=True,timeout=30)
+        owner = {'username':'owner_console_browser','password':secrets.token_hex(18)}
+        visitor = {'username':'visitor_console_browser','password':secrets.token_hex(18)}
+        with run(binary,env):
+            initial = ok(api(port,'/api/v1/auth/register',owner,host=host))['token']
+            ok(api(port,'/api/v1/auth/register',visitor,host=host))
+            auth = {'Authorization':'Bearer '+initial}
+            enrollment = ok(api(port,'/api/v1/security/mfa/begin',{'password':owner['password']},headers=auth,host=host))
+            counter = int(time.time())//30
+            secret = enrollment['secret']
+            first = totp(secret,counter)
+            recovery = ok(api(port,'/api/v1/security/mfa/confirm',{'code':first},headers=auth,host=host))['recovery_codes'][0]
+            token = ok(api(port,'/api/v1/auth/login',{**owner,'code':recovery},host=host))['token']
+        with sqlite3.connect(db_path) as db:
+            owner_id = db.execute('SELECT id FROM users WHERE username=?',(owner['username'],)).fetchone()[0]
+
+        with run(binary,{**env,'VELORA_CONTROL_BOOTSTRAP_USER_ID':owner_id}), sync_playwright() as pw:
+            with pw.chromium.launch(executable_path=chromium, headless=True, args=['--no-sandbox']) as browser:
+                context = browser.new_context(viewport={'width':1366,'height':920}, device_scale_factor=1)
+                page = context.new_page()
+                errors = []
+                page.on('pageerror', lambda error: errors.append(str(error)))
+                page.goto(base+'/bank')
+                assert page.evaluate('''async token => {
+                  const response=await fetch('/api/v1/auth/browser/session',{
+                    method:'POST',headers:{Authorization:'Bearer '+token},credentials:'same-origin'});
+                  return response.status;
+                }''', token) == 200
+                actual_cookie = next((c for c in context.cookies() if c['name']==SESSION), {})
+                assert actual_cookie.get('httpOnly') and actual_cookie.get('secure')
+                page.goto(base+'/control')
+                expect(page.locator('#access')).to_be_visible(timeout=5000)
+                page.locator('#access-password').fill(owner['password'])
+                fresh = totp(secret,counter+1)
+                if fresh == first:
+                    time.sleep(31)
+                    fresh = totp(secret,counter+2)
+                page.locator('#access-code').fill(fresh)
+                page.locator('#authorize').click()
+                expect(page.locator('#actor-name')).to_have_text(owner['username'],timeout=6000)
+                nav=page.locator('#nav')
+                section=nav.get_by_role('button',name='Пользователи',exact=True)
+                if not section.is_visible():
+                    nav.get_by_role('button',name='Участники').click()
+                section.click()
+                expect(page.locator('#title')).to_have_text('Пользователи')
+                row = page.get_by_text(visitor['username'], exact=True)
+                expect(row).to_be_visible()
+                row.click()
+                expect(page.locator('#drawer')).to_be_visible()
+                expect(page.locator('#detail').get_by_text(visitor['username'], exact=True).first).to_be_visible()
+                page.locator('#close-detail').click()
+                expect(page.locator('#drawer')).not_to_be_visible()
+                shots = os.environ.get('VELORA_CONTROL_SHOTS')
+                if shots:
+                    Path(shots).mkdir(parents=True,exist_ok=True)
+                    page.screenshot(path=str(Path(shots)/'control-live-desktop.png'), full_page=True)
+                page.set_viewport_size({'width':390,'height':844})
+                expect(page.locator('#open-nav')).to_be_visible()
+                page.locator('#open-nav').click()
+                expect(page.locator('#nav-dialog')).to_be_visible()
+                page.locator('#close-nav').click()
+                expect(page.locator('#nav-dialog')).not_to_be_visible()
+                assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+                if shots:
+                    page.screenshot(path=str(Path(shots)/'control-live-mobile.png'), full_page=True)
+                assert not errors, errors
+    print('PASS: real Chromium with password+TOTP, participant drilldown and narrow mobile navigation')
+
+
+if __name__ == '__main__':
+    main()

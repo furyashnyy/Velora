@@ -68,3 +68,22 @@ pub async fn issue_card_in_bank(pool:&SqlitePool,t:&[u8],key:Uuid,design:&str,ne
  let c=id();sqlx::query("INSERT INTO virtual_cards(id,owner_id,account_id,issue_key,design,network,currency) VALUES(?,?,?,?,?,?,?)").bind(&c).bind(&u).bind(a).bind(key).bind(design).bind(network).bind(currency).execute(&mut *tx).await?;if multicurrency {sqlx::query("INSERT INTO virtual_multicurrency_cards(card_id) VALUES(?)").bind(&c).execute(&mut *tx).await?;}card_event(&mut tx,&u,&c,"issued",1).await?;tx.commit().await?;Ok(json!({"id":c,"replayed":false}))
 }
 pub async fn change_card(pool:&SqlitePool,t:&[u8],card:Uuid,v:i64,status:&str)->Result<Value>{if !matches!(status,"active"|"frozen"|"closed"){return Err(Error::Invalid);}let mut tx=writer(pool).await?;let u=actor(&mut tx,t).await?;let c=card.to_string();let (old,version,expired):(String,i64,i64)=sqlx::query_as("SELECT status,version,expires_at<=unixepoch() FROM virtual_cards WHERE id=? AND owner_id=?").bind(&c).bind(&u).fetch_optional(&mut *tx).await?.ok_or(Error::NotFound)?;if version!=v{return Err(Error::CardVersionChanged);}if old==status{tx.commit().await?;return Ok(json!({"id":c,"status":status,"version":v}));}if old=="closed"||(status=="active"&&(expired!=0||!card_license(&mut tx).await?)){return Err(Error::CardUnavailable);}if status=="active"&&sqlx::query_scalar::<_,i64>("SELECT EXISTS(SELECT 1 FROM admin_card_locks WHERE card_id=?)").bind(&c).fetch_one(&mut *tx).await?!=0{return Err(Error::CardUnavailable);}let next=v.checked_add(1).ok_or(Error::Invalid)?;sqlx::query("UPDATE virtual_cards SET status=?,version=? WHERE id=? AND owner_id=? AND version=?").bind(status).bind(next).bind(&c).bind(&u).bind(v).execute(&mut *tx).await?;card_event(&mut tx,&u,&c,status,next).await?;tx.commit().await?;Ok(json!({"id":c,"status":status,"version":next}))}
+
+/// Records the ordinary immutable card and outbox events within the caller's
+/// validated control transaction, honoring the existing card version guard.
+pub async fn close_card_via_control(
+ tx: &mut Transaction<'_,Sqlite>, actor_id:&str, card:Uuid, version:i64,
+)->Result<Value>{
+    let c=card.to_string();
+    let (state,current):(String,i64)=sqlx::query_as("SELECT status,version FROM virtual_cards WHERE id=?")
+        .bind(&c).fetch_optional(&mut **tx).await?.ok_or(Error::NotFound)?;
+    if current!=version{return Err(Error::CardVersionChanged);}
+    if state=="closed"{return Err(Error::CardUnavailable);}
+    let next=version.checked_add(1).ok_or(Error::Invalid)?;
+    sqlx::query("UPDATE virtual_cards SET status='closed',version=?2 WHERE id=?1 AND version=?3")
+        .bind(&c).bind(next).bind(version).execute(&mut **tx).await?;
+    sqlx::query("INSERT INTO control_card_closures(card_id,version,actor_id) VALUES(?,?,?)")
+        .bind(&c).bind(next).bind(actor_id).execute(&mut **tx).await?;
+    card_event(tx,actor_id,&c,"closed",next).await?;
+    Ok(json!({"id":c,"version":next,"status":"closed"}))
+}

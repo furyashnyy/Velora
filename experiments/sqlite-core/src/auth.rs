@@ -39,6 +39,47 @@ pub(crate) async fn consume(tx:&mut Tx<'_>,u:&str,k:Option<&[u8;32]>,provided:Op
  else if let Some(d)=recovery_digest(s){if sqlx::query(include_str!("../queries/mfa_consume_recovery.sql")).bind(&fid).bind(d).bind(u).execute(&mut **tx).await?.rows_affected()==1{event(tx,u,"recovery_used").await?;return Ok(true);}}
  Err(Error::MfaInvalid)
 }
+
+/// Single-use password validation proof; password and verifier are never returned over HTTP.
+#[doc(hidden)]
+pub struct ControlPasswordProof {
+    user_id: String,
+    password_hash: String,
+}
+
+/// Validate an existing password outside the SQLite writer, then bind it to the caller's account.
+pub async fn prepare_control_password(
+    pool: &SqlitePool,
+    user_id: &str,
+    password: String,
+) -> Result<ControlPasswordProof> {
+    let password_hash = password_for(pool, user_id, password).await?;
+    Ok(ControlPasswordProof { user_id: user_id.to_owned(), password_hash })
+}
+
+/// Recheck eligibility in the writer and consume a fresh TOTP using the existing anti-replay counter.
+/// Recovery or email codes and Telegram-only accounts are not accepted here.
+pub async fn consume_control_password_and_totp(
+    tx: &mut Transaction<'_, Sqlite>,
+    token_hash: &[u8],
+    user_id: &str,
+    key: Option<&[u8; 32]>,
+    proof: ControlPasswordProof,
+    code: &str,
+) -> Result<String> {
+    if proof.user_id != user_id || actor(tx, token_hash).await? != user_id {
+        return Err(Error::Unauthorized);
+    }
+    password_still(tx, user_id, &proof.password_hash).await?;
+    if code.len() != 6 || !code.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(Error::MfaInvalid);
+    }
+    if !consume(tx, user_id, key, Some(code)).await? {
+        return Err(Error::MfaRequired);
+    }
+    Ok(sqlx::query_scalar("SELECT id FROM mfa_factors WHERE user_id=?")
+        .bind(user_id).fetch_one(&mut **tx).await?)
+}
 async fn new_recovery(tx:&mut Tx<'_>,fid:&str)->Result<Vec<String>>{let mut codes=Vec::new();while codes.len()<8{let s=hex(&random::<16>());if codes.contains(&s){continue;}sqlx::query("INSERT INTO mfa_recovery VALUES(?,?)").bind(fid).bind(recovery_digest(&s).ok_or(Error::Invalid)?).execute(&mut **tx).await?;codes.push(s);}Ok(codes)}
 /// High-level registration: hash passwords and generate token inside trusted Rust.
 /// Bounded, absolute session lifetime; the SQLite migration enforces the same upper limit.
@@ -131,4 +172,50 @@ mod live_tests {
  async fn mfa_enrollment_and_recovery() {
   let dir=std::env::temp_dir().join(format!("velora-mfa-port-{}",id()));std::fs::create_dir(&dir).unwrap();let pool=open(&dir.join("db.sqlite3")).await.unwrap();let key=[9;32];let r=register_user(&pool,"alice","long-password-test".into()).await.unwrap();let t=digest(r["token"].as_str().unwrap());let user=user_for_token(&pool,&t).await.unwrap();begin(&pool,&t,Some(&key),"long-password-test".into()).await.unwrap();let (fid,blob):(String,Vec<u8>)=sqlx::query_as("SELECT id,sealed FROM mfa_pending WHERE user_id=?").bind(&user).fetch_one(&pool).await.unwrap();let seed=unseal(Some(&key),&user,&fid,&blob).unwrap();let c=code(&seed,counter().unwrap());let codes=activate(&pool,&t,Some(&key),&c).await.unwrap();assert_eq!(codes.len(),8);assert!(matches!(status(&pool,&t).await,Err(Error::Unauthorized)));assert!(matches!(login(&pool,Some(&key),"alice","long-password-test".into(),None).await,Err(Error::MfaRequired)));assert!(matches!(login(&pool,None,"alice","long-password-test".into(),Some(&codes[0])).await,Err(Error::MfaUnavailable)));let r=login(&pool,Some(&key),"alice","long-password-test".into(),Some(&codes[0])).await.unwrap();let t=digest(r["token"].as_str().unwrap());assert_eq!(status(&pool,&t).await.unwrap()["recovery_remaining"],7);assert!(matches!(login(&pool,Some(&key),"alice","long-password-test".into(),Some(&codes[0])).await,Err(Error::MfaInvalid)));let new=change(&pool,&t,Some(&key),"long-password-test".into(),&codes[1],true).await.unwrap();assert_eq!(new.len(),8);pool.close().await;std::fs::remove_dir_all(dir).unwrap();
  }
+}
+
+#[cfg(test)]
+mod control_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn control_step_up_rejects_recovery_and_replays() {
+        let dir=std::env::temp_dir().join(format!("velora-control-totp-{}",id()));
+        std::fs::create_dir(&dir).unwrap();
+        let pool=open(&dir.join("db.sqlite3")).await.unwrap();
+        let key=[14;32];
+        let password = "long-control-test-passphrase";
+        let r=register_user(&pool,"control_test",password.into()).await.unwrap();
+        let token=digest(r["token"].as_str().unwrap());
+        let user=user_for_token(&pool,&token).await.unwrap();
+        begin(&pool,&token,Some(&key),password.into()).await.unwrap();
+        let (factor_id,blob):(String,Vec<u8>)=sqlx::query_as(
+            "SELECT id,sealed FROM mfa_pending WHERE user_id=?",
+        ).bind(&user).fetch_one(&pool).await.unwrap();
+        let seed=unseal(Some(&key),&user,&factor_id,&blob).unwrap();
+        let codes=activate(&pool,&token,Some(&key),&code(&seed,counter().unwrap())).await.unwrap();
+        let r=login(&pool,Some(&key),"control_test",password.into(),Some(&codes[0])).await.unwrap();
+        let token=digest(r["token"].as_str().unwrap());
+        let proof=prepare_control_password(&pool,&user,password.into()).await.unwrap();
+        let mut tx=writer(&pool).await.unwrap();
+        assert!(matches!(consume_control_password_and_totp(
+            &mut tx,&token,&user,Some(&key),proof,&codes[1],
+        ).await,Err(Error::MfaInvalid)));
+        tx.rollback().await.unwrap();
+        let next=code(&seed,counter().unwrap()+1);
+        let proof=prepare_control_password(&pool,&user,password.into()).await.unwrap();
+        let mut tx=writer(&pool).await.unwrap();
+        assert_eq!(consume_control_password_and_totp(
+            &mut tx,&token,&user,Some(&key),proof,&next,
+        ).await.unwrap(),factor_id);
+        tx.commit().await.unwrap();
+        let proof=prepare_control_password(&pool,&user,password.into()).await.unwrap();
+        let mut tx=writer(&pool).await.unwrap();
+        assert!(matches!(consume_control_password_and_totp(
+            &mut tx,&token,&user,Some(&key),proof,&next,
+        ).await,Err(Error::MfaInvalid)));
+        tx.rollback().await.unwrap();
+        pool.close().await;
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

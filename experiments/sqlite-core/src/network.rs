@@ -107,14 +107,18 @@ async fn step_with_method(tx:&mut Transaction<'_,Sqlite>,u:Option<&str>,pid:&str
     capture_amount=Some(amount);
   }
   if action=="refund" {
-    let fee:i64=sqlx::query_scalar("SELECT fee_minor FROM payment_actuals WHERE id=?").bind(pid).fetch_one(&mut **tx).await?;
-    if balance(tx,&p.merchant_account).await?<captured.ok_or(Error::Invalid)?-fee{return Err(Error::InsufficientFunds);}
+    let u=u.ok_or(Error::Unauthorized)?;
+    if let Some(result)=control_finance::finish_network_refund_in_tx(tx,u,pid).await? { return Ok(result); }
+    let (fee,rolling):(i64,i64)=sqlx::query_as("SELECT captured_fee,reserve_available FROM control_payment_return_context WHERE id=?")
+        .bind(pid).fetch_one(&mut **tx).await?;
+    if balance(tx,&p.merchant_account).await?<captured.ok_or(Error::Invalid)?-fee-rolling{return Err(Error::InsufficientFunds);}
   }
 
  }
  sqlx::query("INSERT INTO payment_actions(id,payment_id,action,actor,card_id,expected_amount,payment_method,fee_bps,fee_minor,capture_amount,issuer_hold_seconds) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
   .bind(id()).bind(pid).bind(next).bind(u).bind(c).bind(if action=="authorize"{expected}else{None})
   .bind(fee_snapshot.map(|_|method.as_str())).bind(fee_snapshot.map(|(bps,_)|bps)).bind(fee_snapshot.map(|(_,fee)|fee).unwrap_or(0)).bind(capture_amount).bind(issuer_hold_seconds).execute(&mut **tx).await?;
+ let next=if action=="authorize"&&control_finance::capture_on_authorize_in_tx(tx,pid).await?{"captured"}else{next};
  let captured:Option<i64>=sqlx::query_scalar("SELECT captured_amount FROM payment_actuals WHERE id=?").bind(pid).fetch_one(&mut **tx).await?;
  Ok(transition_result(pid,next,false,captured))
 }

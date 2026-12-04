@@ -43,7 +43,7 @@ Ok(Json(result))
 }
 pub(crate) async fn detail(State(app):State<App>,Path(id):Path<Uuid>,h:HeaderMap)->Api<Json<Value>> {
 let mut result=core::network::detail(&app.db,&session_hash(&h)?,id).await?;
-let available=result["status"]=="pending" && mini::fast_pay_url(&app).is_some();
+let available=result["status"]=="pending" && mini::fast_pay_url(&app).await.is_some();
 result["fast_pay"]=json!(available);
 if available{result["fast_pay_chat"]=json!(telegram::pay_chat_link(id));}
 let path=format!("/pay/{id}");
@@ -134,7 +134,7 @@ pub(crate) async fn merchant_js() -> impl IntoResponse {
 
 /// Telegram Fast Pay has its own tariff; SQLite independently checks the Mini App session.
 pub(crate) async fn authorize_fast_pay(State(app):State<App>,Path(id):Path<Uuid>,h:HeaderMap,Json(b):Json<Authorization>)->Api<Json<Value>> {
-    if mini::fast_pay_url(&app).is_none(){return Err(ApiError(StatusCode::SERVICE_UNAVAILABLE,"mini_disabled"));}
+    if mini::fast_pay_url(&app).await.is_none(){return Err(ApiError(StatusCode::SERVICE_UNAVAILABLE,"mini_disabled"));}
     let hash=session_hash(&h)?;
     limit(&app,&h,"payment",60).await?;
     Ok(Json(core::network::authorize_fast_pay(&app.db,&hash,id,b.card_id,amount(&b.amount_minor)?).await?))
