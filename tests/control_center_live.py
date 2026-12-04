@@ -62,6 +62,29 @@ def run(binary, env):
             proc.wait(10)
 
 
+def prepare_merchant(port,db_path,index):
+    username=f"qa_mass_merchant_{index}"
+    seller=ok(api(port,'/api/v1/auth/register',{'username':username,'password':secrets.token_hex(18)}))['token']
+    seller_auth={'Authorization':'Bearer '+seller}
+    card=ok(api(port,'/api/v1/cards',{'design':'azure','network':'velora','currency':'SIM:VLR'},
+                headers={**seller_auth,'Idempotency-Key':str(uuid4())}))['id']
+    with sqlite3.connect(db_path) as db:
+        number=db.execute('SELECT number FROM virtual_card_numbers WHERE card_id=?',(card,)).fetchone()[0]
+    for i in range(2):
+        donor=ok(api(port,'/api/v1/auth/register',{'username':f'qa_mass_donor_{index}_{i}','password':secrets.token_hex(18)}))['token']
+        auth={'Authorization':'Bearer '+donor}
+        account=ok(api(port,'/api/v1/me',headers=auth))['accounts'][0]
+        quote=ok(api(port,'/api/v1/transfers/quote',{'from_id':account['id'],'card_number':number,'amount_minor':account['balance_minor']},headers=auth))
+        ok(api(port,'/api/v1/transfers',{'quote_id':quote['options'][0]['quote_id']},headers={**auth,'Idempotency-Key':str(uuid4())}))
+    terms=ok(api(port,'/api/v1/companies/quote',headers=seller_auth))
+    company=ok(api(port,'/api/v1/companies',{'name':f'Payout Fixture {index}','tariff_version':terms['version']},
+                   headers={**seller_auth,'Idempotency-Key':str(uuid4())}))['id']
+    terms=ok(api(port,'/api/v1/network/quote',headers=seller_auth))
+    merchant=ok(api(port,'/api/v1/network/merchants',{'company_id':company,'tariff_version':terms['version']},
+                    headers={**seller_auth,'Idempotency-Key':str(uuid4())}))['id']
+    return merchant, seller_auth
+
+
 def test_control(binary, env):
     db_path = env['SQLITE_PATH']
     owner = {'username': 'qa_console_owner', 'password': secrets.token_hex(18)}
@@ -185,6 +208,31 @@ def test_control(binary, env):
         with sqlite3.connect(db_path) as db:
             assert db.execute('SELECT COUNT(*) FROM control_operation_receipts WHERE actor_id=?',(owner_id,)).fetchone() == (2,)
             assert db.execute("SELECT COUNT(*) FROM control_audit WHERE action='users.revoke-sessions'").fetchone() == (2,)
+
+        # Virtual funds are created through the normal bank/product routes.
+        merchants=[prepare_merchant(port,db_path,i) for i in range(2)]
+        merchant_ids=[m[0] for m in merchants]
+        balance=lambda headers:int(ok(api(port,'/api/v1/me',headers=headers))['accounts'][0]['balance_minor'])
+        balances=[balance(auth) for _,auth in merchants]
+        schedule_path=PREFIX + '/resources/scheduled-payouts/new/actions/configure'
+        for mid in merchant_ids:
+            ok(api(port,schedule_path,{'merchant_id':mid,'enabled':False,'interval_seconds':3600,
+                 'minimum_minor':'10','maximum_minor':'5000','retained_minor':'0','reason':'График тестовой выплаты'},
+                 token,{**req_headers,'Idempotency-Key':str(uuid4())}))
+        payroll_section=next(s for s in updated_bootstrap['sections'] if s['id']=='scheduled-payouts')
+        assert any(a['id']=='payout' and a['fields'][0]['key']=='amount_minor' for a in payroll_section['bulk_actions'])
+        payroll_path=PREFIX+'/resources/scheduled-payouts/bulk/payout'
+        payroll_headers={**req_headers,'Idempotency-Key':str(uuid4())}
+        payroll={'ids':merchant_ids,'amount_minor':'1250','reason':'Пакетная выплата виртуальной валюты'}
+        assert api(port,payroll_path,{**payroll,'ids':[merchant_ids[0],str(uuid4())]},token,payroll_headers)[0] == 409
+        assert [balance(auth) for _,auth in merchants] == balances
+        payment=ok(api(port,payroll_path,payroll,token,payroll_headers))
+        assert payment['updated']==2 and payment['amount_minor']=='1250' and len(set(payment['payout_ids']))==2
+        assert ok(api(port,payroll_path,{**payroll,'ids':list(reversed(merchant_ids))},token,payroll_headers))==payment
+        assert api(port,payroll_path,{**payroll,'amount_minor':'1251'},token,payroll_headers)[0] == 409
+        assert [balance(auth) for _,auth in merchants] == [value+1250 for value in balances]
+        with sqlite3.connect(db_path) as db:
+            assert db.execute("SELECT COUNT(*) FROM control_audit WHERE action='scheduled-payouts.payout'").fetchone()==(2,)
 
 
 

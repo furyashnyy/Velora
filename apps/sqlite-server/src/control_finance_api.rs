@@ -15,9 +15,14 @@ struct Resource {
 const PROCESSING: Resource = Resource {
     id:"processing", label:"Карточный процессинг", group:"payments",
     columns:&[("id","Платёж"),("merchant","Мерчант"),("status","Статус"),("amount_minor","Сумма, мин. ед."),("created_at","Создан")],
-    select:"SELECT p.id, json_object('id',p.id,'merchant',p.merchant,'terminal',p.terminal,'status',p.status,
-      'amount_minor',CAST(p.amount AS TEXT),'currency','SIM:VLR','created_at',p.created_at,'changed_at',p.changed_at,
-      'expires_at',p.expires_at,'hold_expires_at',p.hold_expires_at,'description',p.description) AS record FROM payment_context p",
+    select:"SELECT p.id, json_object('id',p.id,'merchant',p.merchant,'terminal',p.terminal,
+      'status',CASE WHEN r.fully_refunded THEN 'refunded' ELSE p.status END,
+      'amount_minor',CAST(p.amount AS TEXT),'captured_minor',CAST(v.captured_amount AS TEXT),
+      'returned_minor',CAST(COALESCE(r.returned_minor,0) AS TEXT),'payment_method',v.payment_method,
+      'fee_minor',CAST(v.fee_minor AS TEXT),'currency',a.currency,'created_at',p.created_at,'changed_at',p.changed_at,
+      'expires_at',p.expires_at,'hold_expires_at',CASE WHEN p.buyer IS NOT NULL THEN COALESCE(p.hold_expires_at,p.expires_at) END,
+      'description',p.description) AS record FROM payment_context p JOIN payment_actuals v ON v.id=p.id
+      JOIN accounts a ON a.id=p.merchant_account LEFT JOIN control_payment_return_display r ON r.id=p.id",
     order:"created_at",
 };
 const TRANSACTIONS: Resource = Resource {
@@ -110,8 +115,27 @@ const AUTO_CAPTURE: Resource = Resource {
       LEFT JOIN control_auto_capture_policies p ON p.merchant_id=m.id",
     order:"changed_at",
 };
+const FAST_PAY_PARTICIPANTS: Resource = Resource {
+    id:"fast-pay-participants",label:"Участники Velora Fast Pay",group:"payments",
+    columns:&[("bank","Банк"),("currency","Валюта"),("status","Доступ"),("version","Версия"),("updated_at","Обновлено")],
+    select:"SELECT id,json_object('id',id,'bank',bank,'currency',currency,'status',status,'version',version,
+      'licensed',json(CASE licensed WHEN 1 THEN 'true' ELSE 'false' END),
+      'route_available',json(CASE route_available WHEN 1 THEN 'true' ELSE 'false' END),
+      'policy_enabled',json(CASE policy_enabled WHEN 1 THEN 'true' ELSE 'false' END),
+      'eligible',json(CASE eligible WHEN 1 THEN 'true' ELSE 'false' END),'updated_at',updated_at) AS record
+      FROM control_fast_pay_participants",
+    order:"id",
+};
+const FAST_PAY_LINKS: Resource = Resource {
+    id:"fast-pay-links",label:"Платёжные ссылки Fast Pay",group:"payments",
+    columns:&[("merchant","Мерчант"),("terminal","Терминал"),("amount_minor","Сумма, мин. ед."),("status","Статус"),("expires_at","Действует до")],
+    select:"SELECT id,json_object('id',id,'terminal_id',terminal_id,'merchant',merchant,'terminal',terminal,'description',description,
+      'currency',currency,'amount_minor',amount_minor,'status',status,'created_at',created_at,'expires_at',expires_at,
+      'revoked_at',revoked_at,'public_path',public_path,'qr_path',qr_path) AS record FROM control_fast_pay_links",
+    order:"created_at",
+};
 const RESOURCES: &[Resource] = &[
-    PROCESSING,TRANSACTIONS,CLEARING,RECEIPTS,PAYOUTS,RESERVE,RECONCILIATION,REFUNDS,DISPUTES,SCHEDULED_PAYOUTS,AUTO_CAPTURE
+    PROCESSING,TRANSACTIONS,CLEARING,RECEIPTS,PAYOUTS,RESERVE,RECONCILIATION,REFUNDS,DISPUTES,SCHEDULED_PAYOUTS,AUTO_CAPTURE,FAST_PAY_PARTICIPANTS,FAST_PAY_LINKS
 ];
 
 fn payment_fields() -> Value {
@@ -159,6 +183,9 @@ fn statuses(section:&str) -> &'static [(&'static str,&'static str)] {
         "refunds" | "payouts" => &[("completed","Проведён"),("mismatch","Требует сверки")],
         "disputes" => &[("open","Открыт"),("upheld","Удовлетворён"),("rejected","Отклонён")],
         "rolling-reserve" => &[("held","Удержан"),("due","Ожидает освобождения"),("released","Освобождён")],
+        "fast-pay-links" => &[("active","Действует"),("revoked","Отозвана"),("expired","Истекла"),("unavailable","Недоступна")],
+        "fast-pay-participants" => &[("active","Активен"),("disabled","Выключен"),
+          ("route_unavailable","Нет маршрута"),("license_unavailable","Нет лицензии"),("acquiring_unavailable","Эквайринг недоступен")],
         "receipts" => &[("captured","Списание"),("refund","Возврат"),("chargeback","Возврат по спору")],
         _ => &[],
     }
@@ -174,6 +201,12 @@ pub(crate) fn sections() -> Vec<Value> {
             "payouts" => json!([{"id":"create","label":"Провести выплату","fields":payment_fields()}]),
             "rolling-reserve" => json!([{"id":"configure","label":"Настроить резерв мерчанта","fields":reserve_fields()}]),
             "scheduled-payouts" => json!([schedule_action(true)]),
+            "fast-pay-links" => json!([{"id":"create","label":"Выпустить статический QR и ссылку","fields":[
+                {"key":"terminal_id","label":"Идентификатор терминала","type":"text","required":true},
+                {"key":"amount_minor","label":"Фиксированная сумма, мин. ед.","type":"text","required":true},
+                {"key":"lifetime_seconds","label":"Срок действия (60–2678400 с)","type":"integer","required":true},
+                {"key":"description","label":"Описание платежа для покупателя","type":"text","required":true}
+            ]}]),
             "refunds" => json!([{"id":"create","label":"Провести возврат","fields":return_fields()}]),
             "disputes" => json!([{"id":"open","label":"Открыть спор","fields":return_fields()}]),
             _ => json!([]),
@@ -233,7 +266,13 @@ pub(crate) async fn detail(db:&SqlitePool,section:&str,id:&str)->Result<Option<V
     let mut record=decode(&raw)?;
     if section == "processing" {
         let events: Vec<String> = sqlx::query_scalar(
-            "SELECT json_object('status',action,'created_at',created_at,'operation_reference',journal_id) FROM payment_events WHERE payment_id=? ORDER BY created_at,id")
+            "SELECT entry FROM (
+              SELECT id,created_at,json_object('status',action,'created_at',created_at,'operation_reference',journal_id) AS entry
+              FROM payment_events WHERE payment_id=?1
+              UNION ALL
+              SELECT id,created_at,json_object('status',kind,'created_at',created_at,'operation_reference',id,'amount_minor',amount_minor)
+              FROM control_refund_overview WHERE payment_id=?1 AND NOT EXISTS (SELECT 1 FROM payment_events e WHERE e.id=control_refund_overview.id)
+            ) ORDER BY created_at,id")
             .bind(id).fetch_all(db).await?;
         record["events"]=json!(events.iter().map(|raw|decode(raw)).collect::<Result<Vec<_>,_>>()?);
     }
@@ -261,6 +300,16 @@ pub(crate) async fn detail(db:&SqlitePool,section:&str,id:&str)->Result<Option<V
         } else {
             json!([{"id":"automatic","label":"Автоматически списывать фиксированные платежи"}])
         };
+    }
+    if section == "fast-pay-participants" {
+        actions = json!([{"id":"configure","label":"Настроить допуск банка","fields":[
+            {"key":"enabled","label":"Разрешить банку участвовать при наличии лицензии и расчётного маршрута","type":"checkbox",
+              "default":record["policy_enabled"]},
+            {"key":"version","label":"Версия правила","type":"integer","required":true,"default":record["version"]}
+        ]}]);
+    }
+    if section == "fast-pay-links" && matches!(record["status"].as_str(),Some("active" | "unavailable")) {
+        actions = json!([{"id":"revoke","label":"Отозвать платёжную ссылку"}]);
     }
     Ok(Some(json!({"record":record,"actions":actions})))
 }
@@ -311,6 +360,23 @@ pub(crate) async fn mutate(tx:&mut Transaction<'_,Sqlite>,actor:&ControlActor,se
             let result = control_finance::auto_capture_policy_in_tx(tx,&actor.user_id,merchant,mode=="automatic",string(body,"reason")?).await?;
             (result,Some(mode.to_owned()))
         },
+        ("fast-pay-participants",bank,"configure") => {
+            let enabled = body["enabled"].as_bool().ok_or_else(||bad("invalid_action"))?;
+            let result = core::fast_pay_control::configure_in_tx(tx,&actor.user_id,bank,enabled,
+                number_arg(body,"version")?,string(body,"reason")?).await?;
+            (result,Some(if enabled {"enabled"} else {"disabled"}.to_owned()))
+        },
+        ("fast-pay-links","new","create") => {
+            let terminal = uuid_field(body,"terminal_id")?;
+            let result = core::fast_pay_control::issue_in_tx(tx,&actor.user_id,terminal,amount_arg(body)?,
+                number_arg(body,"lifetime_seconds")?,string(body,"description")?,key).await?;
+            (result,Some("active".to_owned()))
+        },
+        ("fast-pay-links",record_id,"revoke") => {
+            let link=Uuid::parse_str(record_id).map_err(|_|bad("invalid_action"))?;
+            let result=core::fast_pay_control::revoke_in_tx(tx,&actor.user_id,link).await?;
+            (result,Some("revoked".to_owned()))
+        },
         ("refunds","new","create") => {
             let payment = uuid_field(body,"payment_id")?;
             let result = control_finance::refund_in_tx(tx,&actor.user_id,payment,amount_arg(body)?,key,string(body,"reason")?).await?;
@@ -335,4 +401,61 @@ pub(crate) async fn mutate(tx:&mut Transaction<'_,Sqlite>,actor:&ControlActor,se
         _ => return Ok(None),
     };
     Ok(Some(Mutation {response,from_state:None,to_state}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::{self, business, network};
+
+    fn id(data:&Value)->Uuid {
+        Uuid::parse_str(data["id"].as_str().unwrap()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn processing_projection_matches_merchant_after_partial_and_full_returns() {
+        let path=std::env::temp_dir().join(format!("velora-control-payment-{}.sqlite3",Uuid::new_v4()));
+        let pool=core::open(&path).await.unwrap();
+        let seller=[1u8;32];
+        let buyer=[2u8;32];
+        let donor=[3u8;32];
+        let s=core::register(&pool,"control_seller","$argon2id$fixture",&seller).await.unwrap();
+        let b=core::register(&pool,"control_buyer","$argon2id$fixture",&buyer).await.unwrap();
+        let d=core::register(&pool,"control_donor","$argon2id$fixture",&donor).await.unwrap();
+        let seller_account=Uuid::parse_str(&s.account_id).unwrap();
+        core::transfer(&pool,&buyer,Uuid::new_v4(),Uuid::parse_str(&b.account_id).unwrap(),seller_account,100000).await.unwrap();
+        core::transfer(&pool,&donor,Uuid::new_v4(),Uuid::parse_str(&d.account_id).unwrap(),seller_account,100000).await.unwrap();
+        let company=id(&business::establish(&pool,&seller,Uuid::new_v4(),"Console test company",1).await.unwrap());
+        business::company_move(&pool,&seller,Uuid::new_v4(),company,"payment",Uuid::parse_str(&b.account_id).unwrap(),5000).await.unwrap();
+        let merchant=id(&network::register_merchant(&pool,&seller,Uuid::new_v4(),company,1).await.unwrap());
+        let terminal=id(&network::register_terminal(&pool,&seller,Uuid::new_v4(),merchant,1,"Console till").await.unwrap());
+        let payment=id(&network::create(&pool,&seller,Uuid::new_v4(),terminal,1500,"Test purchase",Default::default()).await.unwrap());
+        let card=id(&business::issue_card(&pool,&buyer,Uuid::new_v4(),"azure","velora","SIM:VLR").await.unwrap());
+        network::step(&pool,&buyer,payment,"authorize",Some(card),Some(1500)).await.unwrap();
+        network::step(&pool,&seller,payment,"capture",None,None).await.unwrap();
+        let mut tx=pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+        control_finance::refund_in_tx(&mut tx,&d.user_id,payment,450,Uuid::new_v4(),"First exact partial return").await.unwrap();
+        tx.commit().await.unwrap();
+
+        let row=detail(&pool,"processing",&payment.to_string()).await.unwrap().unwrap();
+        assert_eq!(row["record"]["status"],"captured");
+        assert_eq!(row["record"]["captured_minor"],"1500");
+        assert_eq!(row["record"]["returned_minor"],"450");
+        assert_eq!(row["record"]["events"].as_array().unwrap().iter().filter(|e|e["status"]=="refund").count(),1);
+        let mut tx=pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+        control_finance::refund_in_tx(&mut tx,&d.user_id,payment,1050,Uuid::new_v4(),"Return remaining capture").await.unwrap();
+        tx.commit().await.unwrap();
+
+        let row=detail(&pool,"processing",&payment.to_string()).await.unwrap().unwrap();
+        let merchant_view=network::detail(&pool,&seller,payment).await.unwrap();
+        assert_eq!(row["record"]["status"],merchant_view["status"]);
+        assert_eq!(row["record"]["status"],"refunded");
+        assert_eq!(row["record"]["returned_minor"],merchant_view["returned_amount_minor"]);
+        assert_eq!(row["record"]["returned_minor"],"1500");
+        let filtered=list_filtered(&pool,"processing","",1,"","refunded").await.unwrap().unwrap();
+        assert_eq!(filtered["total"],1);
+        assert_eq!(filtered["rows"][0]["id"],payment.to_string());
+        pool.close().await;
+        std::fs::remove_file(path).unwrap();
+    }
 }

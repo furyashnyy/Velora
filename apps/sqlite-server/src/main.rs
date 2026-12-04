@@ -34,6 +34,7 @@ mod pay_test;
 mod pay_hooks;
 mod service_hosts;
 mod pay_checkout;
+mod fast_pay_links;
 mod terminal_web;
 mod control_access;
 mod control_center;
@@ -42,6 +43,9 @@ mod control_registry;
 mod control_risk;
 mod control_finance_api;
 mod control_adjustments;
+mod control_notice_delivery;
+mod control_backup;
+mod control_invites;
 use axum::{Router, Json, extract::{State, Request}, http::{HeaderMap, StatusCode, header}, middleware::{self, Next}, response::{IntoResponse, Response, Html}, routing::{get, post}};
 use serde::Deserialize;
 use serde_json::{Value,json};
@@ -92,7 +96,7 @@ fn decision(s:&str)->Api<bool>{match s{"approve"=>Ok(true),"reject"=>Ok(false),_
 fn json_text(s:&str)->Api<Json<Value>>{serde_json::from_str(s).map(Json).map_err(|_|ApiError(StatusCode::INTERNAL_SERVER_ERROR,"database_error"))}
 fn merge(target:&mut Value,source:Value)->Api<()>{let t=target.as_object_mut().ok_or_else(||bad("invalid_projection"))?;let s=source.as_object().ok_or_else(||bad("invalid_projection"))?;for(k,v)in s{t.insert(k.clone(),v.clone());}Ok(())}
 fn password_permit(app:&App)->Api<tokio::sync::OwnedSemaphorePermit>{app.password_slots.clone().try_acquire_owned().map_err(|_|ApiError(StatusCode::TOO_MANY_REQUESTS,"busy"))}
-async fn actor_tx(tx:&mut Transaction<'_,Sqlite>,t:&[u8])->Api<String>{sqlx::query_scalar("SELECT user_id FROM sessions WHERE token_hash=? AND expires_at>unixepoch()").bind(t).fetch_optional(&mut **tx).await?.ok_or_else(unauthorized)}
+async fn actor_tx(tx:&mut Transaction<'_,Sqlite>,t:&[u8])->Api<String>{sqlx::query_scalar("SELECT s.user_id FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>unixepoch() AND u.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM admin_suspensions a WHERE a.user_id=s.user_id)").bind(t).fetch_optional(&mut **tx).await?.ok_or_else(unauthorized)}
 async fn actor(app:&App,h:&HeaderMap)->Api<String>{let t=session_hash(h)?;let mut tx=app.db.begin().await?;let u=actor_tx(&mut tx,&t).await?;tx.commit().await?;Ok(u)}
 async fn throttle(app:&App,key:&str,max:i64)->Api<()>{if !core::security::throttle(&app.db,key,max).await?{return Err(ApiError(StatusCode::TOO_MANY_REQUESTS,"rate_limited"));}Ok(())}
 async fn limit(app:&App,h:&HeaderMap,key:&str,max:i64)->Api<()>{let u=actor(app,h).await?;throttle(app,&format!("{key}:{u}"),max).await}
@@ -252,6 +256,7 @@ fn bounded_env(key:&str,default:u32,min:u32,max:u32)->Result<u32,Box<dyn std::er
 async fn main()->Result<(),Box<dyn std::error::Error>>{
  if std::env::args().nth(1).as_deref()==Some("--healthcheck"){std::process::exit(if healthcheck(){0}else{1});}
  tracing_subscriber::fmt().with_ansi(false).with_max_level(diagnostics::level()).init();
+ diagnostics::init_process_metrics();
  if std::env::args().nth(1).as_deref()==Some("--version"){println!("velora-server SQLite candidate {}",env!("CARGO_PKG_VERSION"));return Ok(());}
  let raw=std::env::var("SQLITE_PATH")?;let path=Path::new(&raw);if !path.is_absolute()||path.file_name().is_none(){return Err("SQLITE_PATH must be an absolute file path".into());}
  let env=std::env::var("APP_ENV")?;if env!="development"{return Err("SQLite candidate only: APP_ENV=development required until live parity is verified".into());}
@@ -296,7 +301,7 @@ let password_slots=bounded_env("VELORA_PASSWORD_SLOTS",1,1,8)?;
  let app=App{db,hosts:Arc::new(hosts),password_slots:Arc::new(Semaphore::new(password_slots as usize)),bank_host,landing_host,services,mfa_key:mfa::configured_key()?};
  tracing::info!(event="startup_config",smtp_configured=mail::configured(),mini_configured=mini::launch_url(&app).is_some(),oidc_configured=oidc::enabled(&app),mfa_configured=app.mfa_key.is_some(),http_logging=diagnostics::enabled("VELORA_LOG_HTTP"),navigation_logging=diagnostics::enabled("VELORA_LOG_NAVIGATION"),currency_burn_enabled=currency_burn_enabled(),"Velora runtime configuration");
  let pay_targets=pay_hooks::configure(&app.db).await?;pay_hooks::spawn(app.db.clone(),pay_targets)?;
- telegram::spawn(app.clone());maintenance::spawn(app.db.clone());account::spawn_purge(app.db.clone());
+ telegram::spawn(app.clone());control_notice_delivery::spawn(app.db.clone());control_backup::spawn(app.db.clone());maintenance::spawn(app.db.clone());account::spawn_purge(app.db.clone());
     let router=Router::new()
     .route("/control",get(control_center::page))
     .route("/assets/control-center.css",get(control_center::css))
@@ -377,6 +382,7 @@ let password_slots=bounded_env("VELORA_PASSWORD_SLOTS",1,1,8)?;
     .route("/api/v1/pay/checkout/{id}",get(pay_checkout::detail))
     .route("/api/v1/pay/checkout/{id}/qr.svg",get(pay_checkout::qr))
     .merge(terminal_web::routes())
+    .merge(fast_pay_links::routes())
     .route("/api/v1/network/terminals/{id}/authorization",get(terminal_authorization::get).post(terminal_authorization::update))
     .route("/api/v1/cards/{id}/reveal/challenge",post(products::card_reveal_challenge))
     .route("/api/v1/cards/{id}/reveal",post(products::card_reveal))

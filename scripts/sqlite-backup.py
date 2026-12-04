@@ -34,6 +34,9 @@ def verify(db):
         if db.execute("SELECT r.id FROM money_requests r WHERE (r.status='paid')<>EXISTS(SELECT 1 FROM settlement_batches s WHERE s.id=r.id AND s.event_type='money_request') LIMIT 1").fetchone():raise ValueError('money request settlement mismatch')
         if db.execute("SELECT s.id FROM settlement_batches s LEFT JOIN money_requests r ON r.id=s.id WHERE s.event_type='money_request' AND r.id IS NULL LIMIT 1").fetchone():raise ValueError('orphan request settlement')
 
+    if db.execute("SELECT 1 FROM sqlite_schema WHERE type='view' AND name='control_reconciliation'").fetchone():
+        if db.execute("SELECT id FROM control_reconciliation LIMIT 1").fetchone():raise ValueError('control finance reconciliation failed')
+
     if db.execute("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='payment_intents'").fetchone():
         if db.execute("SELECT m.id FROM merchants m LEFT JOIN settlement_batches s ON s.id=m.id AND s.event_type='merchant_fee' WHERE s.id IS NULL UNION ALL SELECT t.id FROM payment_terminals t LEFT JOIN settlement_batches s ON s.id=t.id AND s.event_type='terminal_fee' WHERE s.id IS NULL LIMIT 1").fetchone():raise ValueError('missing network registration fee')
         if db.execute("SELECT p.id FROM payment_intents p LEFT JOIN payment_actions e ON e.id=p.last_event WHERE e.id IS NULL OR e.payment_id<>p.id OR p.status<>CASE e.action WHEN 'created' THEN 'pending' ELSE e.action END OR NOT EXISTS(SELECT 1 FROM payment_actions c WHERE c.payment_id=p.id AND c.action='created') LIMIT 1").fetchone():raise ValueError('payment state audit mismatch')

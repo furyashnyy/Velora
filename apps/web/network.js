@@ -152,6 +152,29 @@ function fastPayPaymentId(text){
   if(typeof text!=='string')return null;
   return text.match(/^velora-fast-pay:v1:([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$/)?.[1]||null;
 }
+function decodeFastPayQr(text){
+  const dynamic=fastPayPaymentId(text);
+  if(dynamic)return {id:dynamic,staticLink:false};
+  if(typeof text!=='string'||text.length>300)return null;
+  let id=text.match(/^velora-fast-pay-link:v1:([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$/)?.[1];
+  if(!id){
+    // Decode the identifier only. Never fetch, navigate to, or trust the
+    // scanned origin. The signed-in bank resolves it from its own database.
+    try{
+      const link=new URL(text);
+      if(link.protocol!=='https:'||link.username||link.password||link.search||link.hash)return null;
+      id=link.pathname.match(/^\/(?:pay\/)?fast\/([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$/)?.[1];
+    }catch{return null;}
+  }
+  return id?{id,staticLink:true}:null;
+}
+function openStaticFastPay(id,key=crypto.randomUUID()){
+  if(!uuid().test(id))return Promise.reject(new Error('invalid_payment'));
+  return api('/network/fast-pay-links/'+id+'/intent','POST',undefined,key).then(data=>{
+    if(typeof data.id!=='string'||!uuid().test(data.id))throw new Error('invalid_payment');
+    return data.id;
+  });
+}
 function showFastPayScanner(){
   if(!MINI_BANK||!token)return;
   const box=$('fast-pay-scanner'), button=$('fast-pay-scan'), status=$('fast-pay-scan-status'), tg=window.Telegram?.WebApp;
@@ -168,11 +191,15 @@ function showFastPayScanner(){
     try{
       tg.showScanQrPopup({text:'Наведите камеру на QR Velora Fast Pay'},text=>{
         if(!token||ep!==epoch)return true;
-        const id=fastPayPaymentId(text);
-        if(!id){status.textContent='Это не QR Velora Fast Pay. Попробуйте ещё раз.';return true;}
+        const qr=decodeFastPayQr(text);
+        if(!qr){status.textContent='Это не QR Velora Fast Pay. Попробуйте ещё раз.';return true;}
         status.textContent='Проверяем счёт…';
-        $('payment-id').value=id;
-        lookupCheckout(id,{scanned:true}).finally(()=>{if(ep===epoch)status.textContent='';});
+        (qr.staticLink?openStaticFastPay(qr.id):Promise.resolve(qr.id)).then(id=>{
+          if(!token||ep!==epoch)return;
+          $('payment-id').value=id;
+          status.textContent='';
+          return lookupCheckout(id,{scanned:true});
+        }).catch(error=>{if(token&&ep===epoch)status.textContent=error.status===404?'Платёжная ссылка недоступна.':err(error);});
         return true;
       });
     }catch{status.textContent='Не удалось открыть сканер. Введите номер счёта вручную.';}

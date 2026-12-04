@@ -131,6 +131,20 @@ const SPECS: &[Spec] = &[
         query: "SELECT n.id,n.title,n.body,u.username AS recipient,CASE WHEN r.read_at IS NOT NULL THEN 'read' ELSE 'in_inbox' END AS status,n.created_at,r.read_at,n.template_id,n.template_version FROM control_inbox_notices n JOIN users u ON u.id=n.recipient LEFT JOIN inbox_read r ON r.recipient=n.recipient AND r.event_id=('control:'||n.id)",
     },
     Spec {
+        id: "notice-deliveries",
+        label: "Доставка уведомлений",
+        group: "operations",
+        order: "created_at",
+        columns: &[
+            ("channel", "Канал"),
+            ("recipient", "Пользователь"),
+            ("state", "Состояние"),
+            ("attempts", "Попытки"),
+            ("created_at", "Поставлено в очередь"),
+        ],
+        query: "SELECT d.id,d.channel,u.username AS recipient,d.state,d.attempts,d.created_at,d.updated_at,d.result_class,d.next_attempt_at,d.notice_id FROM control_notice_deliveries d JOIN control_inbox_notices n ON n.id=d.notice_id JOIN users u ON u.id=n.recipient",
+    },
+    Spec {
         id: "mobile-banking",
         label: "Мобильный банкинг",
         group: "operations",
@@ -192,13 +206,16 @@ const SPECS: &[Spec] = &[
         group: "operations",
         order: "id",
         columns: &[
-            ("id", "Задача"),
+            ("label", "Показатель или задача"),
+            ("source", "Источник"),
+            ("value", "Значение"),
+            ("unit", "Ед."),
             ("failures", "Сбоев подряд"),
             ("last_success_at", "Последний успех"),
             ("last_count", "Объектов"),
             ("next_run_at", "Следующий запуск"),
         ],
-        query: "SELECT name AS id,failures,last_success_at,last_count,next_run_at,last_attempt_at,last_error,period_seconds FROM maintenance_schedules",
+        query: "SELECT name AS id,name AS label,'scheduler' AS source,NULL AS value,NULL AS unit,NULL AS description,failures,last_success_at,last_count,next_run_at,last_attempt_at,last_error,period_seconds FROM maintenance_schedules UNION ALL SELECT json_extract(value,'$.id'),json_extract(value,'$.label'),'process',json_extract(value,'$.value'),json_extract(value,'$.unit'),json_extract(value,'$.description'),NULL,NULL,NULL,NULL,NULL,NULL,NULL FROM json_each(?1)",
     },
     Spec {
         id: "incidents",
@@ -226,6 +243,20 @@ const SPECS: &[Spec] = &[
             ("institution_count", "Институтов"),
         ],
         query: "SELECT c.code AS id,c.name,c.decimals,(SELECT count(*) FROM institutions i WHERE i.currency=c.code) AS institution_count FROM currencies c",
+    },
+    Spec {
+        id: "backups",
+        label: "Локальные снимки SQLite",
+        group: "control",
+        order: "created_at",
+        columns: &[
+            ("state", "Состояние"),
+            ("created_at", "Запрошен"),
+            ("finished_at", "Завершён"),
+            ("bytes", "Размер, байт"),
+            ("operator", "Администратор"),
+        ],
+        query: "SELECT b.id,b.state,b.created_at,b.finished_at,b.bytes,b.error_class,u.username AS operator FROM control_backups b JOIN users u ON u.id=b.requested_by",
     },
     Spec {
         id: "settings",
@@ -274,6 +305,9 @@ pub(crate) fn sections() -> Vec<Value> {
             v["actions"]=json!([operation("register","Создать шаблон", vec![
                 field("title","Заголовок"),field("body","Текст уведомления")
             ])]);
+        }
+        if spec.id == "backups" && crate::control_backup::enabled() {
+            v["actions"]=json!([operation("create","Создать локальный снимок базы",vec![])]);
         }
         if spec.id == "reports" {
             v["export_url"]=json!("/api/v1/control/resources/reports/export");
@@ -347,6 +381,13 @@ fn search_pattern(input: &str) -> String {
     pattern.push('*');
     pattern
 }
+fn runtime_rows(section: &str) -> String {
+    if section == "monitoring" {
+        diagnostics::process_metrics().to_string()
+    } else {
+        "[]".into()
+    }
+}
 pub(crate) async fn list(
     db: &SqlitePool,
     section: &str,
@@ -359,25 +400,28 @@ pub(crate) async fn list(
     };
     let page = page.max(1);
     let q = search_pattern(q);
+    let source = runtime_rows(section);
     let mut tx = db.begin().await?;
     let predicate = spec
         .columns
         .iter()
         .filter(|(k, _)| *k != "id")
-        .map(|(k, _)| format!(" OR CAST(r.\"{k}\" AS TEXT) GLOB ?1"))
+        .map(|(k, _)| format!(" OR CAST(r.\"{k}\" AS TEXT) GLOB ?2"))
         .collect::<String>();
     let filtered = format!(
-        "FROM ({}) r WHERE ?1='**' OR r.id GLOB ?1{}",
+        "FROM ({}) r WHERE ?2='**' OR r.id GLOB ?2{}",
         spec.query, predicate
     );
     let total: i64 = sqlx::query_scalar(&format!("SELECT count(*) {filtered}"))
+        .bind(&source)
         .bind(&q)
         .fetch_one(&mut *tx)
         .await?;
     let rows = sqlx::query(&format!(
-        "SELECT r.* {filtered} ORDER BY {} LIMIT ?2 OFFSET ?3",
+        "SELECT r.* {filtered} ORDER BY {} LIMIT ?3 OFFSET ?4",
         sort_clause(spec, sort)
     ))
+    .bind(&source)
     .bind(&q)
     .bind(i64::from(PAGE))
     .bind(i64::from(page - 1) * i64::from(PAGE))
@@ -421,7 +465,8 @@ pub(crate) async fn detail(
         return Ok(None);
     };
     let mut tx = db.begin().await?;
-    let Some(row) = sqlx::query(&format!("SELECT r.* FROM ({}) r WHERE r.id=?", spec.query))
+    let Some(row) = sqlx::query(&format!("SELECT r.* FROM ({}) r WHERE r.id=?2", spec.query))
+        .bind(runtime_rows(section))
         .bind(id)
         .fetch_optional(&mut *tx)
         .await?
@@ -481,22 +526,60 @@ pub(crate) async fn detail(
                 Vec::new()
             }
         }
-        "notice-templates" if record["status"] == "active" => vec![
-            operation(
-                "revise",
-                "Изменить шаблон",
-                vec![
-                    field("title", "Новый заголовок"),
-                    field("body", "Новый текст"),
-                ],
-            ),
-            operation(
-                "send",
-                "Отправить в банк",
-                vec![field("recipient", "Логин получателя")],
-            ),
-            operation("archive", "Архивировать", vec![]),
-        ],
+        "notice-templates" if record["status"] == "active" => {
+            use crate::control_notice_delivery::Channel;
+            let mut actions = vec![
+                operation(
+                    "revise",
+                    "Изменить шаблон",
+                    vec![
+                        field("title", "Новый заголовок"),
+                        field("body", "Новый текст"),
+                    ],
+                ),
+                operation(
+                    "send",
+                    "Отправить в банк",
+                    vec![field("recipient", "Логин получателя")],
+                ),
+                operation("archive", "Архивировать", vec![]),
+            ];
+            for (channel, id, label) in [
+                (
+                    Channel::Email,
+                    "send-email",
+                    "Отправить на подтверждённую почту",
+                ),
+                (
+                    Channel::Telegram,
+                    "send-telegram",
+                    "Отправить в привязанный Telegram",
+                ),
+            ] {
+                if channel.enabled() {
+                    actions.push(operation(
+                        id,
+                        label,
+                        vec![
+                            field("recipient", "Логин одного получателя"),
+                            field("confirmation", "Для отправки вне банка введите ОТПРАВИТЬ"),
+                        ],
+                    ));
+                }
+            }
+            actions
+        }
+        "notice-deliveries" => {
+            let attempts=sqlx::query("SELECT attempt,started_at,finished_at,result_class FROM control_notice_attempts WHERE delivery_id=? ORDER BY attempt")
+                .bind(id).fetch_all(&mut *tx).await?;
+            record["attempt_history"] = json!(
+                attempts
+                    .iter()
+                    .map(projection)
+                    .collect::<Result<Vec<_>, _>>()?
+            );
+            Vec::new()
+        }
         "webhooks" if record["status"] == "retry" => {
             vec![operation("retry", "Повторить доставку", vec![])]
         }
@@ -520,7 +603,7 @@ pub(crate) async fn detail(
                 json!(keys.iter().map(projection).collect::<Result<Vec<_>, _>>()?);
             Vec::new()
         }
-        "monitoring" => {
+        "monitoring" if record["source"] == "scheduler" => {
             let runs=sqlx::query("SELECT id,started_at,finished_at,outcome,affected,error_class FROM maintenance_runs WHERE name=? ORDER BY finished_at DESC,id LIMIT 25")
                 .bind(id).fetch_all(&mut *tx).await?;
             record["latest_runs"] =
@@ -570,6 +653,14 @@ pub(crate) async fn mutate(
     body: &Value,
 ) -> Api<Option<Mutation>> {
     match (section, action) {
+        ("backups", "create") if id == "new" => {
+            if actor.role != "owner" {
+                return Err(ApiError(StatusCode::FORBIDDEN, "forbidden"));
+            }
+            let job = crate::control_backup::enqueue(tx, &actor.user_id).await?;
+            Ok(done(json!({"id":job,"status":"queued"}), None, "queued"))
+        }
+
         ("api-keys", "revoke") => {
             changed(sqlx::query("UPDATE developer_keys SET revoked_at=unixepoch() WHERE id=? AND revoked_at IS NULL AND expires_at>unixepoch()")
                 .bind(id).execute(&mut **tx).await?.rows_affected())?;
@@ -787,7 +878,11 @@ pub(crate) async fn mutate(
                 &description,
             ))
         }
-        ("notice-templates", "send") => {
+        ("notice-templates", "send" | "send-email" | "send-telegram") => {
+            let channel = crate::control_notice_delivery::Channel::from_action(action);
+            if channel.is_some() && text(body, "confirmation", 1, 16)? != "ОТПРАВИТЬ" {
+                return Err(bad("external_notice_confirmation_required"));
+            }
             let recipient = text(body, "recipient", 3, 32)?.to_ascii_lowercase();
             let uid:Option<String>=sqlx::query_scalar("SELECT id FROM users WHERE username=? AND deleted_at IS NULL AND deletion_requested_at IS NULL AND NOT EXISTS(SELECT 1 FROM admin_principals p WHERE p.user_id=users.id)")
                 .bind(&recipient).fetch_optional(&mut **tx).await?;
@@ -799,12 +894,22 @@ pub(crate) async fn mutate(
             }
             let nid = Uuid::new_v4().to_string();
             changed(sqlx::query("INSERT INTO control_inbox_notices(id,recipient,template_id,template_version,title,body,authored_by) SELECT ?,?,id,version,title,body,? FROM control_notice_templates WHERE id=? AND active=1")
-                .bind(&nid).bind(uid).bind(&actor.user_id).bind(id).execute(&mut **tx).await?.rows_affected())?;
-            Ok(done(
-                json!({"id":id,"notice_id":nid,"status":"in_inbox"}),
-                Some("active".into()),
-                "published",
-            ))
+                .bind(&nid).bind(&uid).bind(&actor.user_id).bind(id).execute(&mut **tx).await?.rows_affected())?;
+            if let Some(channel) = channel {
+                let delivery =
+                    crate::control_notice_delivery::enqueue(tx, &nid, &uid, channel).await?;
+                Ok(done(
+                    json!({"id":id,"notice_id":nid,"delivery_id":delivery,"status":"queued"}),
+                    Some("active".into()),
+                    "queued",
+                ))
+            } else {
+                Ok(done(
+                    json!({"id":id,"notice_id":nid,"status":"in_inbox"}),
+                    Some("active".into()),
+                    "published",
+                ))
+            }
         }
         ("incidents", "register") if id == "new" => {
             let title = text(body, "title", 3, 100)?;
@@ -884,6 +989,21 @@ mod tests {
                 );
             }
         }
+        let monitoring = list(&db, "monitoring", "", 1, "source:asc")
+            .await
+            .unwrap()
+            .unwrap();
+        let rows = monitoring["rows"].as_array().unwrap();
+        assert!(rows.iter().any(|r| r["source"] == "scheduler"));
+        assert!(rows.iter().any(|r| r["source"] == "process"
+            && r["id"] == "process:uptime"
+            && r["value"].is_string()));
+        let clock = detail(&db, "monitoring", "process:uptime")
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(clock["record"]["description"].is_string());
+        assert_eq!(clock["actions"], json!([]));
         let found = list(&db, "support", "кАрТа [тЕсТ]*", 1, "subject:asc")
             .await
             .unwrap()

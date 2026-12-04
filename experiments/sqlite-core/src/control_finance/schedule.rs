@@ -41,21 +41,38 @@ pub async fn payout_schedule_in_tx(
 }
 
 pub(crate) async fn payouts_due_in_tx(tx: &mut Transaction<'_, Sqlite>) -> Result<usize> {
+    use sqlx::Acquire;
     let due: Vec<String>=sqlx::query_scalar(
        "SELECT merchant_id FROM control_payout_schedules WHERE enabled=1 AND next_run_at<=unixepoch()
         ORDER BY next_run_at,merchant_id LIMIT 100",
     ).fetch_all(&mut **tx).await?;
+    let mut processed=0;
     for merchant in &due {
-        sqlx::query(
+        // A failing payout must not rollback another merchant's payment or
+        // earlier authorization expiry and reserve release in this worker tick.
+        let mut one=tx.begin().await?;
+        let result=sqlx::query(
             "INSERT INTO control_payout_runs(id,merchant_id,due_at,status,amount)
              SELECT ?,merchant_id,next_run_at,
                CASE WHEN destination IS NULL THEN 'restricted' WHEN amount<minimum THEN 'below_minimum'
                     ELSE 'completed' END,
                CASE WHEN destination IS NOT NULL AND amount>=minimum THEN amount ELSE 0 END
              FROM control_payout_due_amount WHERE merchant_id=?",
-        ).bind(id()).bind(merchant).execute(&mut **tx).await?;
+        ).bind(id()).bind(merchant).execute(&mut *one).await;
+        match result {
+            Ok(_)=>{one.commit().await?;processed+=1;}
+            Err(_)=>{
+                one.rollback().await?;
+                sqlx::query("UPDATE control_payout_schedules SET next_run_at=unixepoch()+300 WHERE merchant_id=?")
+                    .bind(merchant).execute(&mut **tx).await?;
+                sqlx::query(
+                    "INSERT INTO maintenance_runs(id,name,started_at,finished_at,outcome,error_class)
+                     VALUES(?,'payments',unixepoch(),unixepoch(),'retry','merchant_payout_database_error')",
+                ).bind(id()).execute(&mut **tx).await?;
+            }
+        }
     }
-    Ok(due.len())
+    Ok(processed)
 }
 
 pub async fn auto_capture_policy_in_tx(

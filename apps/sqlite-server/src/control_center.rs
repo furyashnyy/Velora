@@ -3,7 +3,7 @@ use axum::extract::{Path as RoutePath, Query};
 use serde_json::Map;
 
 use crate::control_access::{self, AuditEvent, ControlActor};
-use crate::{control_adjustments, control_finance_api, control_ops, control_registry, control_risk};
+use crate::{control_adjustments, control_finance_api, control_invites, control_ops, control_registry, control_risk};
 
 pub(crate) struct Mutation {
     pub(crate) response: Value,
@@ -81,11 +81,16 @@ fn sections() -> Vec<Value> {
     result.extend(control_risk::sections());
     result.extend(control_finance_api::sections());
     result.extend(control_adjustments::sections());
+    result.extend(control_invites::sections());
     result
 }
 
+fn section_read_allowed(actor: &ControlActor, section: &str) -> bool {
+    (section != "backups" || actor.role == "owner") && actor.allows(&format!("{section}.read"))
+}
+
 fn descriptor(actor: &ControlActor, section: &str) -> Api<Value> {
-    if !slug(section) || !actor.allows(&format!("{section}.read")) {
+    if !slug(section) || !section_read_allowed(actor, section) {
         return Err(not_found());
     }
     let mut entry = sections().into_iter()
@@ -99,6 +104,7 @@ fn bulk_options(section: &str) -> &'static [(&'static str,&'static str)] {
     match section {
         "users" => &[("revoke-sessions","Завершить сессии выбранных пользователей")],
         "cards" => &[("block","Заблокировать выбранные карты"),("unblock","Разблокировать выбранные карты")],
+        "scheduled-payouts" => &[("payout","Выплатить одинаковую сумму выбранным мерчантам")],
         _ => &[],
     }
 }
@@ -106,7 +112,12 @@ fn bulk_options(section: &str) -> &'static [(&'static str,&'static str)] {
 fn section_controls(actor: &ControlActor, section: &str, item: &mut Value) {
     redact_actions(actor, section, item);
     let allowed: Vec<Value> = bulk_options(section).iter().filter_map(|(id,label)| {
-        actor.allows(&format!("{section}.{id}")).then(||json!({"id":id,"label":label}))
+        actor.allows(&format!("{section}.{id}")).then(|| {
+            if *id == "payout" {
+                json!({"id":id,"label":label,"fields":[{"key":"amount_minor",
+                    "label":"Сумма на одного мерчанта, в мин. ед.","type":"text","required":true}]})
+            } else { json!({"id":id,"label":label}) }
+        })
     }).collect();
     if !allowed.is_empty() { item["bulk_actions"] = json!(allowed); }
 }
@@ -142,7 +153,8 @@ async fn records(db: &SqlitePool, section: &str, q: &str, page: u32, sort: &str)
     if let Some(value) = control_access::list(db, section, q, page, sort).await? { return Ok(value); }
     if let Some(value) = control_risk::list(db, section, q, page, sort).await? { return Ok(value); }
     if let Some(value) = control_finance_api::list(db, section, q, page, sort).await? { return Ok(value); }
-    control_adjustments::list(db, section, q, page, sort).await?.ok_or_else(not_found)
+    if let Some(value) = control_adjustments::list(db, section, q, page, sort).await? { return Ok(value); }
+    control_invites::list(db, section, q, page, sort).await?.ok_or_else(not_found)
 }
 
 async fn dashboard_attention(db: &SqlitePool, actor: &ControlActor) -> Api<Vec<Value>> {
@@ -183,7 +195,7 @@ pub(crate) async fn bootstrap(State(app): State<App>, h: HeaderMap) -> Api<Json<
     let actor = control_access::actor(&app, &h).await?;
     let mut accessible: Vec<_> = sections().into_iter().filter(|section| {
         let id = label(&section["id"]);
-        slug(id) && actor.allows(&format!("{id}.read"))
+        slug(id) && section_read_allowed(&actor,id)
     }).collect();
     for section in &mut accessible {
         let id = label(&section["id"]).to_owned();
@@ -218,8 +230,10 @@ pub(crate) async fn bootstrap(State(app): State<App>, h: HeaderMap) -> Api<Json<
         }
     }
     let attention = dashboard_attention(&app.db, &actor).await?;
+    let units: Vec<(String, i64)> = sqlx::query_as("SELECT code,decimals FROM currencies ORDER BY code").fetch_all(&app.db).await?;
+    let currency_units: std::collections::BTreeMap<_,_> = units.into_iter().collect();
     Ok(Json(json!({"actor":{"label":actor.label,"role":actor.role},"csrf":actor.csrf(),
-        "sections": accessible, "overview":overview, "attention":attention})))
+        "sections": accessible, "overview":overview, "attention":attention, "currency_units":currency_units})))
 }
 
 pub(crate) async fn list(
@@ -253,7 +267,7 @@ pub(crate) async fn search(State(app): State<App>, h: HeaderMap, Query(input): Q
     let mut groups = Vec::new();
     for entry in sections() {
         let section = label(&entry["id"]);
-        if !slug(section) || !actor.allows(&format!("{section}.read")) { continue; }
+        if !slug(section) || !section_read_allowed(&actor,section) { continue; }
         let result = records(&app.db, section, query, 1, "").await?;
         let rows: Vec<&Value> = result["rows"].as_array().into_iter().flatten().take(3).collect();
         if !rows.is_empty() {
@@ -278,7 +292,8 @@ pub(crate) async fn detail(
         else if let Some(value) = control_access::detail(&app.db, &section, &id).await? { value }
         else if let Some(value) = control_risk::detail(&app.db, &section, &id).await? { value }
         else if let Some(value) = control_finance_api::detail(&app.db, &section, &id).await? { value }
-        else { control_adjustments::detail(&app.db, &section, &id).await?.ok_or_else(not_found)? };
+        else if let Some(value) = control_adjustments::detail(&app.db, &section, &id).await? { value }
+        else { control_invites::detail(&app.db, &section, &id).await?.ok_or_else(not_found)? };
     redact_actions(&actor, &section, &mut result);
     if section == "admins" && id == actor.user_id { result["actions"] = json!([]); }
     if section == "financial-operations" && result["record"]["proposer"] == actor.user_id {
@@ -318,14 +333,15 @@ async fn dispatch(
     if let Some(r) = control_access::mutate(tx, actor, section, id, action, body).await? { return Ok(r); }
     if let Some(r) = control_risk::mutate(tx, actor, section, id, action, body).await? { return Ok(r); }
     if let Some(r) = control_finance_api::mutate(tx, actor, section, id, action, body, key).await? { return Ok(r); }
-    control_adjustments::mutate(tx, actor, section, id, action, body).await?.ok_or_else(not_found)
+    if let Some(r) = control_adjustments::mutate(tx, actor, section, id, action, body).await? { return Ok(r); }
+    control_invites::mutate(tx, actor, section, id, action, body).await?.ok_or_else(not_found)
 }
 
 fn receipt_projection(response: &Value) -> Value {
     // Operations are explicitly re-read through RBAC; immutable receipts retain
     // only identifiers and scalar result metadata, never records or secrets.
     const ALLOWED: &[&str] = &["id","status","version","enabled","amount_minor","basis_points","hold_seconds",
-        "sessions_terminated","replayed","updated","count","decision_id","dispute_id","payment_id"];
+        "sessions_terminated","replayed","updated","count","decision_id","dispute_id","payment_id","expires_at"];
     let mut result = Map::new();
     result.insert("ok".to_owned(),json!(true));
     for field in ALLOWED {
@@ -362,7 +378,7 @@ pub(crate) async fn act(
     throttle(&app, &format!("control-write:{}", actor.user_id), 30).await?;
     let mut tx = app.db.begin_with("BEGIN IMMEDIATE").await?;
     let current = control_access::require_mutation(&app, &mut tx, &h, &permission).await?;
-    if current.user_id != actor.user_id || !current.allows(&format!("{section}.read")) { return Err(forbidden()); }
+    if current.user_id != actor.user_id || !section_read_allowed(&current,&section) { return Err(forbidden()); }
 
     let existing: Option<(String, String, String, Vec<u8>, String)> = sqlx::query_as(
         "SELECT section,resource_id,action,request_hash,response_json FROM control_operation_receipts WHERE actor_id=? AND idem=?"
@@ -398,6 +414,7 @@ pub(crate) async fn act(
 pub(crate) struct BulkRequest {
     ids: Vec<Uuid>,
     reason: String,
+    amount_minor: Option<String>,
 }
 
 pub(crate) async fn bulk(
@@ -415,11 +432,18 @@ pub(crate) async fn bulk(
     if !actor.allows(&permission) { return Err(forbidden()); }
 
     let mut ids = input.ids;
-    if !(1..=15).contains(&ids.len()) || ids.iter().any(Uuid::is_nil) { return Err(bad("invalid_bulk_ids")); }
+    if !(1..=25).contains(&ids.len()) || ids.iter().any(Uuid::is_nil) { return Err(bad("invalid_bulk_ids")); }
     ids.sort_unstable();
     if ids.windows(2).any(|p|p[0]==p[1]) { return Err(bad("invalid_bulk_ids")); }
+    let payout = section=="scheduled-payouts" && action=="payout";
+    let amount = match (payout,input.amount_minor.as_deref()) {
+        (true,Some(s)) if s.bytes().all(|b|b.is_ascii_digit()) => Some(s.parse::<i64>().ok()
+            .filter(|n|(1..=1_000_000_000_000).contains(n)).ok_or_else(||bad("invalid_amount"))?),
+        (false,None) => None,
+        _ => return Err(bad("invalid_bulk_action_fields")),
+    };
     let (reason,body,_) = action_body(json!({"reason":input.reason}))?;
-    let payload = json!({"ids":ids,"reason":reason});
+    let payload = json!({"ids":ids,"reason":reason,"amount_minor":amount.map(|n|n.to_string())});
     let fingerprint = Sha256::digest(serde_json::to_vec(&payload).map_err(|_|bad("invalid_action"))?).to_vec();
     let key=idem(&h)?;
     let idem=key.to_string();
@@ -427,7 +451,7 @@ pub(crate) async fn bulk(
 
     let mut tx=app.db.begin_with("BEGIN IMMEDIATE").await?;
     let current=control_access::require_mutation(&app,&mut tx,&h,&permission).await?;
-    if current.user_id!=actor.user_id || !current.allows(&format!("{section}.read")) { return Err(forbidden()); }
+    if current.user_id!=actor.user_id || !section_read_allowed(&current,&section) { return Err(forbidden()); }
     let existing: Option<(String,String,String,Vec<u8>,String)> = sqlx::query_as(
         "SELECT section,resource_id,action,request_hash,response_json FROM control_operation_receipts WHERE actor_id=? AND idem=?"
     ).bind(&current.user_id).bind(&idem).fetch_optional(&mut *tx).await?;
@@ -439,15 +463,38 @@ pub(crate) async fn bulk(
         return json_text(&response);
     }
 
-    for id in &ids {
-        let id=id.to_string();
-        let state=dispatch(&mut tx,&current,&section,&id,&action,&body,key).await?;
-        control_access::append_audit(&mut tx,&current,AuditEvent {
-            action:&permission,target_kind:&section,target_id:&id,reason:&reason,
-            from_state:state.from_state.as_deref(),to_state:state.to_state.as_deref(),
-        }).await?;
-    }
-    let response=json!({"ok":true,"updated":ids.len(),"ids":ids});
+    let response = if let Some(amount) = amount {
+        let mut rows = Vec::with_capacity(ids.len());
+        for id in &ids {
+            let exists:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM control_payout_schedules WHERE merchant_id=?)")
+                .bind(id.to_string()).fetch_one(&mut *tx).await?;
+            if !exists { return Err(conflict("bulk_payout_schedule_missing")); }
+            rows.push(core::control_finance::PayoutRow {merchant:*id,amount_minor:amount});
+        }
+        let result=core::control_finance::bulk_payout_in_tx(&mut tx,&current.user_id,&rows,key,&reason).await?;
+        let outcomes=result["payouts"].as_array().ok_or(ApiError(StatusCode::INTERNAL_SERVER_ERROR,"invalid_action_result"))?;
+        if outcomes.len()!=ids.len() { return Err(ApiError(StatusCode::INTERNAL_SERVER_ERROR,"invalid_action_result")); }
+        let mut payout_ids=Vec::with_capacity(ids.len());
+        for outcome in outcomes {
+            let id=Uuid::parse_str(label(&outcome["id"])).map_err(|_|ApiError(StatusCode::INTERNAL_SERVER_ERROR,"invalid_action_result"))?;
+            control_access::append_audit(&mut tx,&current,AuditEvent {
+                action:&permission,target_kind:"payouts",target_id:&id.to_string(),reason:&reason,
+                from_state:None,to_state:Some("completed"),
+            }).await?;
+            payout_ids.push(id);
+        }
+        json!({"ok":true,"updated":ids.len(),"ids":ids,"amount_minor":amount.to_string(),"payout_ids":payout_ids})
+    } else {
+        for id in &ids {
+            let id=id.to_string();
+            let state=dispatch(&mut tx,&current,&section,&id,&action,&body,key).await?;
+            control_access::append_audit(&mut tx,&current,AuditEvent {
+                action:&permission,target_kind:&section,target_id:&id,reason:&reason,
+                from_state:state.from_state.as_deref(),to_state:state.to_state.as_deref(),
+            }).await?;
+        }
+        json!({"ok":true,"updated":ids.len(),"ids":ids})
+    };
     sqlx::query("INSERT INTO control_operation_receipts(actor_id,idem,section,resource_id,action,request_hash,response_json) VALUES(?,?,?,?,?,?,?)")
         .bind(&current.user_id).bind(&idem).bind(&section).bind(":batch").bind(&action)
         .bind(fingerprint).bind(response.to_string()).execute(&mut *tx).await?;
@@ -471,15 +518,13 @@ mod tests {
     #[tokio::test]
     async fn kpi_uses_the_authorization_deadline() {
         let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
-        sqlx::query("CREATE TABLE payment_intents(status TEXT,expires_at INTEGER,hold_expires_at INTEGER)")
-            .execute(&pool).await.unwrap();
-        sqlx::query("INSERT INTO payment_intents VALUES
+        // A CTE supplies controlled timestamps while executing the exact production query.
+        let fixture=format!("WITH payment_intents(status,expires_at,hold_expires_at) AS (VALUES
             ('authorized',unixepoch()-1,unixepoch()+90),
             ('authorized',unixepoch()+90,unixepoch()-1),
             ('authorized',unixepoch()+90,NULL),
-            ('pending',unixepoch()+90,NULL)")
-            .execute(&pool).await.unwrap();
-        let count:i64=sqlx::query_scalar(OPEN_AUTHORIZATIONS).fetch_one(&pool).await.unwrap();
+            ('pending',unixepoch()+90,NULL)) {OPEN_AUTHORIZATIONS}");
+        let count:i64=sqlx::query_scalar(&fixture).fetch_one(&pool).await.unwrap();
         assert_eq!(count,2);
     }
     #[test]

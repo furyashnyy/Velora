@@ -60,7 +60,7 @@ CREATE VIEW control_payout_schedule_overview AS
     SELECT s.merchant_id AS id,c.name AS merchant,s.enabled,s.interval_seconds,
         CAST(s.minimum AS TEXT) AS minimum_minor,CAST(s.maximum AS TEXT) AS maximum_minor,
         CAST(s.retained AS TEXT) AS retained_minor,s.next_run_at,s.changed_by,s.reason,s.changed_at,s.version,
-        (SELECT r.status FROM control_payout_runs r 
+        (SELECT r.status FROM control_payout_runs r
          WHERE r.merchant_id=s.merchant_id ORDER BY r.due_at DESC LIMIT 1) AS last_status
     FROM control_payout_schedules s JOIN merchants m ON m.id=s.merchant_id JOIN companies c ON c.id=m.company_id;
 
@@ -129,4 +129,60 @@ WHEN NEW.outcome='upheld' BEGIN
           FROM control_disputes x JOIN control_payment_return_context q ON q.id=x.payment_id
           WHERE x.id=NEW.dispute_id) n ON n.id=p.id
     WHERE d.id=NEW.dispute_id;
+END;
+
+-- Extend the same signed and leased durable queue rather than creating a
+-- different webhooks path. Preserve old event IDs, leases and retry counts.
+DROP TRIGGER pay_webhook_enqueue;
+DROP INDEX pay_webhook_due;
+ALTER TABLE pay_webhook_events RENAME TO pay_webhook_events_legacy;
+CREATE TABLE pay_webhook_events (
+    enqueue_order INTEGER PRIMARY KEY,
+    id TEXT NOT NULL UNIQUE,
+    terminal_id TEXT NOT NULL,
+    version TEXT NOT NULL,
+    payload TEXT NOT NULL CHECK(json_valid(payload)),
+    created_at INTEGER NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0 CHECK(attempts BETWEEN 0 AND 12),
+    next_attempt_at INTEGER NOT NULL DEFAULT(unixepoch()),
+    lease_until INTEGER NOT NULL DEFAULT 0,
+    delivered_at INTEGER
+) STRICT;
+INSERT INTO pay_webhook_events(id,terminal_id,version,payload,created_at,attempts,next_attempt_at,lease_until,delivered_at)
+ SELECT id,terminal_id,version,payload,created_at,attempts,next_attempt_at,lease_until,delivered_at
+ FROM pay_webhook_events_legacy ORDER BY created_at,id;
+DROP TABLE pay_webhook_events_legacy;
+CREATE INDEX pay_webhook_due ON pay_webhook_events(terminal_id,version,next_attempt_at,created_at,enqueue_order)
+ WHERE delivered_at IS NULL AND attempts<12;
+CREATE TRIGGER control_webhook_source_guard BEFORE INSERT ON pay_webhook_events BEGIN
+ SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM payment_actions WHERE id=NEW.id)
+             AND NOT EXISTS(SELECT 1 FROM control_payment_returns WHERE id=NEW.id)
+             THEN RAISE(ABORT,'unknown payment webhook event') END;
+END;
+CREATE TRIGGER pay_webhook_enqueue AFTER INSERT ON payment_actions BEGIN
+ INSERT INTO pay_checkout_returns(payment_id,return_url)
+ SELECT NEW.payment_id,t.return_url FROM payment_intents p
+ JOIN pay_webhook_targets t ON t.terminal_id=p.terminal_id
+ WHERE p.id=NEW.payment_id AND NEW.action='created' AND t.return_url IS NOT NULL;
+ INSERT INTO pay_webhook_events(id,terminal_id,version,payload,created_at)
+ SELECT NEW.id,p.terminal_id,t.version,json_object(
+ 'id',NEW.id,'type','payment.'||NEW.action,'created_at',NEW.created_at,
+ 'data',json_patch(json_object('id',p.id,'terminal_id',p.terminal_id,'amount_minor',CAST(CASE WHEN NEW.action='captured' THEN COALESCE(NEW.capture_amount,p.amount) WHEN NEW.action='refunded' THEN COALESCE(a.captured_amount,p.amount) ELSE p.amount END AS TEXT),
+ 'currency','SIM:VLR','status',CASE WHEN NEW.action='created' THEN 'pending' ELSE NEW.action END),
+ CASE WHEN p.card_authorization=1 THEN json_object('card_authorization',json('true'),'authorized_ceiling_minor',CAST(p.amount AS TEXT)) ELSE json('{}') END)),NEW.created_at
+ FROM payment_intents p JOIN payment_actuals a ON a.id=p.id JOIN pay_webhook_targets t ON t.terminal_id=p.terminal_id
+ WHERE p.id=NEW.payment_id AND t.version IS NOT NULL;
+END;
+
+CREATE TRIGGER control_return_webhook_enqueue AFTER INSERT ON control_payment_returns BEGIN
+ INSERT INTO pay_webhook_events(id,terminal_id,version,payload,created_at)
+ SELECT NEW.id,p.terminal_id,t.version,json_object(
+     'id',NEW.id,'type',CASE NEW.kind WHEN 'chargeback' THEN 'payment.chargeback'
+        ELSE CASE d.fully_refunded WHEN 1 THEN 'payment.refunded' ELSE 'payment.partially_refunded' END END,
+     'created_at',NEW.created_at,'data',json_object('id',p.id,'terminal_id',p.terminal_id,
+         'amount_minor',CAST(NEW.amount AS TEXT),'returned_amount_minor',CAST(d.returned_minor AS TEXT),
+         'currency','SIM:VLR','status',CASE d.fully_refunded WHEN 1 THEN 'refunded' ELSE 'captured' END)),
+     NEW.created_at
+ FROM payment_intents p JOIN pay_webhook_targets t ON t.terminal_id=p.terminal_id
+ JOIN control_payment_return_display d ON d.id=p.id WHERE p.id=NEW.payment_id AND t.version IS NOT NULL;
 END;

@@ -27,7 +27,7 @@ impl Surface {
         if path == "/" { return true; }
         match self {
             Self::Pay => {
-                let id = path.strip_prefix("/test/").or_else(|| path.strip_prefix('/'));
+                let id = path.strip_prefix("/test/").or_else(|| path.strip_prefix("/fast/")).or_else(|| path.strip_prefix('/'));
                 path == "/test" || id.is_some_and(|id| id.len() == 36 && Uuid::parse_str(id).is_ok())
             }
             Self::Developers => matches!(path, "/api-specification.json" | "/openapi.json"),
@@ -286,6 +286,15 @@ mod tests {
         assert_eq!(route("terminal.example.test", Method::POST, setting), Route::Deny);
         assert_eq!(route("pay.example.test", Method::GET, setting), Route::Deny);
         assert_eq!(route("dev.example.test", Method::GET, "/api/v1/me"), Route::Deny);
+    }
+    #[test]
+    fn static_fast_pay_uses_clean_canonical_pay_document() {
+        let id="771762cb-5f8c-4365-9866-e9865436e2eb";
+        assert_eq!(route("pay.example.test",Method::GET,&format!("/fast/{id}")),Route::Serve);
+        assert_eq!(route("bank.example.test",Method::GET,&format!("/pay/fast/{id}?private=1")),
+            Route::Redirect(format!("https://pay.example.test/fast/{id}")));
+        assert_eq!(route("pay.example.test",Method::GET,&format!("/api/v1/pay/fast/{id}/qr.svg")),Route::Serve);
+        assert_eq!(route("pay.example.test",Method::POST,&format!("/api/v1/network/fast-pay-links/{id}/intent")),Route::Deny);
     }
     #[test] fn valid_hosts_have_no_url_syntax() {
         for h in ["pay.example.test", "localhost:8080", "127.0.0.1:8000"] { assert!(valid_authority(h)); }

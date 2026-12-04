@@ -16,6 +16,13 @@ pub fn normalize_email(s: &str) -> Option<String> {
     Some(e)
 }
 
+/// Mailbox-bound invitation lookup only. This digest is not a credential and
+/// never authorizes registration, login or verification.
+pub fn invitation_email_hash(email:&str) -> Option<Vec<u8>> {
+    let address=normalize_email(email)?;
+    Some(auth::digest(&format!("velora:control-invitation:v1:{address}")))
+}
+
 fn code_hash(email: &str, purpose: &str, code: &str) -> Vec<u8> {
     auth::digest(&format!("velora:email:{purpose}:{email}:{code}"))
 }
@@ -109,6 +116,10 @@ pub async fn verify(pool: &SqlitePool, email: &str, code: &str) -> Result<Value>
     let reverify:i64=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM admin_email_reverify WHERE user_id=? AND email=?)").bind(&uid).bind(&email).fetch_one(&mut *tx).await?;
     sqlx::query("UPDATE users SET email_verified=1 WHERE id=?").bind(&uid).execute(&mut *tx).await?;
     if reverify!=0{tx.commit().await?;return Ok(json!({"verified":true,"login_required":true}));}
+    let invite_hash=invitation_email_hash(&email).ok_or(Error::Invalid)?;
+    sqlx::query("UPDATE control_user_invitations SET status='accepted',completed_at=unixepoch(),accepted_user_id=?
+        WHERE email_hash=? AND status='pending' AND expires_at>unixepoch()")
+        .bind(&uid).bind(invite_hash).execute(&mut *tx).await?;
     sqlx::query("INSERT INTO sessions VALUES(?,?,unixepoch()+?)").bind(auth::digest(&token)).bind(&uid).bind(auth::web_session_ttl()).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(json!({"token": token, "expires_in": auth::web_session_ttl()}))
@@ -155,4 +166,46 @@ pub async fn reset(pool: &SqlitePool, email: &str, code: &str, password: String)
     sqlx::query("DELETE FROM email_codes WHERE email=?").bind(&email).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod control_invitation_test {
+    use super::*;
+
+    #[tokio::test]
+    async fn invitations_are_only_consumed_when_the_matching_mailbox_verifies() {
+        let dir = std::env::temp_dir().join(format!("velora-control-invite-{}", id()));
+        std::fs::create_dir(&dir).unwrap();
+        let db=open(&dir.join("test.sqlite")).await.unwrap();
+        for (row,email,age,ends) in [("active","first@example.test",1,3600),("late","late@example.test",90,-1)] {
+            sqlx::query("INSERT INTO control_user_invitations(id,email_hash,email_label,created_by,created_at,expires_at)
+                VALUES(?,?,?,'synthetic-owner',unixepoch()-?,unixepoch()+?)")
+                .bind(row).bind(invitation_email_hash(email).unwrap()).bind("x***@example.test")
+                .bind(age).bind(ends).execute(&db).await.unwrap();
+        }
+        let pass="synthetic-invite-password";
+        let (_,code)=register(&db,"Other@Example.Test",pass.into()).await.unwrap();
+        verify(&db,"other@example.test",&code).await.unwrap();
+        let (_,code)=register(&db,"First@Example.Test",pass.into()).await.unwrap();
+        let wrong=if code=="000000" {"000001"} else {"000000"};
+        assert!(verify(&db,"first@example.test",wrong).await.is_err());
+        let initial:String=sqlx::query_scalar("SELECT status FROM control_user_invitations WHERE id='active'")
+            .fetch_one(&db).await.unwrap();
+        assert_eq!(initial,"pending");
+        verify(&db,"first@example.test",&code).await.unwrap();
+        assert!(verify(&db,"first@example.test",&code).await.is_err());
+        let (status,assigned):(String,String)=sqlx::query_as(
+            "SELECT status,accepted_user_id FROM control_user_invitations WHERE id='active'")
+            .fetch_one(&db).await.unwrap();
+        let actual:String=sqlx::query_scalar("SELECT id FROM users WHERE email='first@example.test' AND email_verified=1")
+            .fetch_one(&db).await.unwrap();
+        assert_eq!((status,assigned),("accepted".to_string(),actual));
+        let (_,code)=register(&db,"late@example.test",pass.into()).await.unwrap();
+        verify(&db,"late@example.test",&code).await.unwrap();
+        let late:Option<String>=sqlx::query_scalar("SELECT accepted_user_id FROM control_user_invitations WHERE id='late'")
+            .fetch_one(&db).await.unwrap();
+        assert!(late.is_none());
+        db.close().await;
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

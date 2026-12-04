@@ -50,6 +50,21 @@ async fn payment_pos_and_cash_lifecycle(){
  sqlx::query("INSERT INTO mini_sessions(token_hash,user_id,expires_at) SELECT ?,user_id,expires_at FROM sessions WHERE token_hash=?")
     .bind(&[4_u8;32][..]).bind(&[2_u8;32][..]).execute(&p).await.unwrap();
  sqlx::query("INSERT INTO mini_bank_sessions(token_hash,mini_token_hash) VALUES(?,?)").bind(&[2_u8;32][..]).bind(&[4_u8;32][..]).execute(&p).await.unwrap();
+ let operator:String=sqlx::query_scalar("SELECT owner_id FROM accounts WHERE id=?")
+    .bind(a.to_string()).fetch_one(&p).await.unwrap();
+ let mut tx=p.begin().await.unwrap();
+ assert_eq!(core::fast_pay_control::configure_in_tx(&mut tx,&operator,"velora",false,0,"Disable synthetic route").await.unwrap()["eligible"],false);
+ tx.commit().await.unwrap();
+ assert!(matches!(network::authorize_fast_pay(&p,&[2;32],fast,card,100).await,Err(Error::CardUnavailable)));
+ assert_eq!(network::detail(&p,&[2;32],fast).await.unwrap()["status"],"pending");
+ assert_eq!(reads::accounts(&p,&[2;32]).await.unwrap()["accounts"][0]["reserved_minor"],"0");
+ let card_lane=id(&network::create(&p,&[1;32],Uuid::new_v4(),t2,100,"Card unaffected",Default::default()).await.unwrap());
+ assert_eq!(network::step(&p,&[2;32],card_lane,"authorize",Some(card),Some(100)).await.unwrap()["status"],"authorized");
+ network::step(&p,&[2;32],card_lane,"cancel",None,None).await.unwrap();
+ let mut tx=p.begin().await.unwrap();
+ assert!(matches!(core::fast_pay_control::configure_in_tx(&mut tx,&operator,"velora",true,0,"Outdated version").await,Err(Error::IdempotencyConflict)));
+ assert_eq!(core::fast_pay_control::configure_in_tx(&mut tx,&operator,"velora",true,1,"Enable synthetic route").await.unwrap()["eligible"],true);
+ tx.commit().await.unwrap();
  network::authorize_fast_pay(&p,&[2;32],fast,card,100).await.unwrap();
  assert_eq!(network::authorize_fast_pay(&p,&[2;32],fast,card,100).await.unwrap()["replayed"],true);
  assert_eq!(network::detail(&p,&[2;32],fast).await.unwrap()["payment_method"],"fast_pay");
@@ -209,6 +224,150 @@ async fn cross_issuer_authorization_crosses_reserves_and_honors_snapshot() {
  network::step(&p,&buyer,fixed,"cancel",None,None).await.unwrap();
  assert_eq!(reserve(&p,"test-bank").await,(15000,15000));
  assert_eq!(reserve(&p,"velora").await,(v,v));
+ let mut tx=p.begin().await.unwrap();
+ core::control_finance::reserve_policy_in_tx(&mut tx,&a.user_id,merchant,4000,60,"Cross issuer reserve").await.unwrap();
+ tx.commit().await.unwrap();
+ let routed=id(&network::create(&p,&owner,Uuid::new_v4(),terminal,4000,"Cross-bank refund",Default::default()).await.unwrap());
+ network::step(&p,&buyer,routed,"authorize",Some(card),Some(4000)).await.unwrap();
+ network::step(&p,&owner,routed,"capture",None,None).await.unwrap();
+ assert_eq!(reserve(&p,"test-bank").await,(11000,11000));
+ assert_eq!(reserve(&p,"velora").await,(v+4000,v+4000));
+ let mut tx=p.begin().await.unwrap();
+ core::control_finance::refund_in_tx(&mut tx,&a.user_id,routed,1250,Uuid::new_v4(),"Cross issuer refund").await.unwrap();
+ let dispute=id(&core::control_finance::open_dispute_in_tx(&mut tx,&a.user_id,routed,750,"Payer dispute").await.unwrap());
+ core::control_finance::decide_dispute_in_tx(&mut tx,&c.user_id,dispute,"upheld","Fulfillment not delivered").await.unwrap();
+ tx.commit().await.unwrap();
+ assert_eq!(reserve(&p,"test-bank").await,(13000,13000));
+ assert_eq!(reserve(&p,"velora").await,(v+2000,v+2000));
+ assert_eq!(network::detail(&p,&buyer,routed).await.unwrap()["returned_amount_minor"],"2000");
+ assert_eq!(sqlx::query_scalar::<_,i64>("SELECT count(*) FROM control_reconciliation").fetch_one(&p).await.unwrap(),0);
+ assert_eq!(network::step(&p,&owner,routed,"refund",None,None).await.unwrap()["status"],"refunded");
+ assert_eq!(reserve(&p,"test-bank").await,(15000,15000));
+ assert_eq!(reserve(&p,"velora").await,(v,v));
  p.close().await;
  std::fs::remove_dir_all(path).unwrap();
+}
+
+#[tokio::test]
+async fn control_acquiring_auto_capture_refund_restart_and_scheduled_payout() {
+    let path=std::env::temp_dir().join(format!("velora-control-acquiring-{}",Uuid::new_v4()));
+    std::fs::create_dir(&path).unwrap();
+    let database=path.join("test.sqlite3");
+    let p=core::open(&database).await.unwrap();
+    let owner=[1_u8;32];let buyer=[2_u8;32];let donor=[3_u8;32];
+    let a=core::register(&p,"merchant","$argon2id$fixture",&owner).await.unwrap();
+    let b=core::register(&p,"buyer","$argon2id$fixture",&buyer).await.unwrap();
+    let c=core::register(&p,"operator","$argon2id$fixture",&donor).await.unwrap();
+    let owner_account=Uuid::parse_str(&a.account_id).unwrap();
+    let buyer_account=Uuid::parse_str(&b.account_id).unwrap();
+    core::transfer(&p,&buyer,Uuid::new_v4(),buyer_account,owner_account,80000).await.unwrap();
+    core::transfer(&p,&donor,Uuid::new_v4(),Uuid::parse_str(&c.account_id).unwrap(),owner_account,100000).await.unwrap();
+    let company=id(&business::establish(&p,&owner,Uuid::new_v4(),"Control test",1).await.unwrap());
+    let merchant=id(&network::register_merchant(&p,&owner,Uuid::new_v4(),company,1).await.unwrap());
+    let terminal=id(&network::register_terminal(&p,&owner,Uuid::new_v4(),merchant,1,"Control desk").await.unwrap());
+    let card=id(&business::issue_card(&p,&buyer,Uuid::new_v4(),"azure","velora","SIM:VLR").await.unwrap());
+    sqlx::query("INSERT INTO pay_webhook_targets(terminal_id,version) VALUES(?,'test-snapshot')")
+       .bind(terminal.to_string()).execute(&p).await.unwrap(); // never starts a delivery worker
+    let mut tx=p.begin().await.unwrap();
+    core::control_finance::reserve_policy_in_tx(&mut tx,&c.user_id,merchant,5000,60,"Synthetic reserve").await.unwrap();
+    core::control_finance::auto_capture_policy_in_tx(&mut tx,&c.user_id,merchant,true,"Merchant approved").await.unwrap();
+    core::control_finance::payout_schedule_in_tx(&mut tx,&c.user_id,merchant,core::control_finance::PayoutSchedule {
+        enabled:true,interval_seconds:3600,minimum_minor:50,maximum_minor:765,retained_minor:5000,version:0,
+    },"Synthetic payout").await.unwrap();
+    tx.commit().await.unwrap();
+    let key=Uuid::new_v4();
+    let payment=id(&network::create(&p,&owner,key,terminal,5000,"Retry purchases",Default::default()).await.unwrap());
+    assert_eq!(id(&network::create(&p,&owner,key,terminal,5000,"Retry purchases",Default::default()).await.unwrap()),payment);
+    assert!(matches!(network::step(&p,&buyer,payment,"authorize",Some(card),Some(4999)).await,Err(Error::Invalid)));
+    assert_eq!(network::detail(&p,&buyer,payment).await.unwrap()["status"],"pending");
+    assert_eq!(reads::accounts(&p,&buyer).await.unwrap()["accounts"][0]["balance_minor"],"20000");
+    assert_eq!(network::step(&p,&buyer,payment,"authorize",Some(card),Some(5000)).await.unwrap()["status"],"captured");
+    assert_eq!(network::step(&p,&buyer,payment,"authorize",Some(card),Some(5000)).await.unwrap()["replayed"],true);
+    let balances=reads::accounts(&p,&buyer).await.unwrap();
+    assert_eq!(balances["accounts"][0]["balance_minor"],"15000");
+    assert_eq!(balances["accounts"][0]["reserved_minor"],"0");
+    let payment_id=payment.to_string();
+    let events:Vec<String>=sqlx::query_scalar("SELECT json_extract(payload,'$.type') FROM pay_webhook_events
+            WHERE json_extract(payload,'$.data.id')=? ORDER BY enqueue_order")
+            .bind(&payment_id).fetch_all(&p).await.unwrap();
+    assert_eq!(events,["payment.created","payment.authorized","payment.captured"]);
+    let key=Uuid::new_v4();
+    let mut tx=p.begin().await.unwrap();
+    let partial_value=core::control_finance::refund_in_tx(&mut tx,&c.user_id,payment,800,key,"Issuer adjustment").await.unwrap();
+    assert_eq!(partial_value["amount_minor"],"800");assert_eq!(partial_value["replayed"],false);
+    assert_eq!(core::control_finance::refund_in_tx(&mut tx,&c.user_id,payment,800,key,"Issuer adjustment").await.unwrap()["replayed"],true);
+    assert!(matches!(core::control_finance::refund_in_tx(&mut tx,&c.user_id,payment,801,key,"Issuer adjustment").await,Err(Error::IdempotencyConflict)));
+    tx.commit().await.unwrap();
+    p.close().await;
+    let p=core::open_existing(&database).await.unwrap();
+    let h=reads::history(&p,&buyer).await.unwrap();
+    let entries:Vec<_>=h["items"].as_array().unwrap().iter().filter(|x|x["type"]=="payment_partial_return").collect();
+    assert_eq!(entries.len(),1);
+    assert_eq!(entries[0]["amount_minor"],"800");
+    let receipt=reads::receipt(&p,&buyer,id(entries[0]),buyer_account).await.unwrap();
+    assert_eq!(receipt["details"]["merchant_name"],"Control test");
+    assert_eq!(network::step(&p,&owner,payment,"refund",None,None).await.unwrap()["status"],"refunded");
+    assert_eq!(network::step(&p,&owner,payment,"refund",None,None).await.unwrap()["replayed"],true);
+    assert_eq!(reads::accounts(&p,&buyer).await.unwrap()["accounts"][0]["balance_minor"],"20000");
+    let events:Vec<(String,String)>=sqlx::query_as(
+        "SELECT json_extract(payload,'$.type'),json_extract(payload,'$.data.returned_amount_minor')
+         FROM pay_webhook_events WHERE json_extract(payload,'$.data.returned_amount_minor') IS NOT NULL ORDER BY enqueue_order"
+    ).fetch_all(&p).await.unwrap();
+    assert_eq!(events,[(String::from("payment.partially_refunded"),String::from("800")),(String::from("payment.refunded"),String::from("5000"))]);
+    sqlx::query("UPDATE control_payout_schedules SET next_run_at=unixepoch()-1 WHERE merchant_id=?").bind(merchant.to_string()).execute(&p).await.unwrap();
+    sqlx::query("UPDATE maintenance_schedules SET next_run_at=unixepoch()+3600").execute(&p).await.unwrap();
+    sqlx::query("UPDATE maintenance_schedules SET next_run_at=unixepoch()-1 WHERE name='payments'").execute(&p).await.unwrap();
+    let start=reads::accounts(&p,&owner).await.unwrap()["accounts"][0]["balance_minor"].as_str().unwrap().parse::<i64>().unwrap();
+    assert_eq!(core::maintenance::run_due(&p).await.unwrap().unwrap()["affected"],1);
+    assert_eq!(reads::accounts(&p,&owner).await.unwrap()["accounts"][0]["balance_minor"],(start+765).to_string());
+    assert!(core::maintenance::run_due(&p).await.unwrap().is_none());
+    let mut tx=p.begin().await.unwrap();
+    let rows=[core::control_finance::PayoutRow{merchant,amount_minor:40},
+        core::control_finance::PayoutRow{merchant:Uuid::new_v4(),amount_minor:30}];
+    assert!(matches!(core::control_finance::bulk_payout_in_tx(&mut tx,&c.user_id,&rows,Uuid::new_v4(),"Atomic batch").await,Err(Error::NotFound)));
+    tx.commit().await.unwrap(); // rejected row must not leave the first payout behind
+    assert_eq!(reads::accounts(&p,&owner).await.unwrap()["accounts"][0]["balance_minor"],(start+765).to_string());
+    assert_eq!(sqlx::query_scalar::<_,i64>("SELECT count(*) FROM control_reconciliation").fetch_one(&p).await.unwrap(),0);
+    p.close().await;
+    std::fs::remove_dir_all(path).unwrap();
+}
+
+#[tokio::test]
+async fn payout_failure_does_not_rollback_pending_intent_expiry() {
+    let path=std::env::temp_dir().join(format!("velora-payout-failure-{}",Uuid::new_v4()));
+    std::fs::create_dir(&path).unwrap();
+    let p=core::open(&path.join("test.sqlite3")).await.unwrap();
+    let owner=[1_u8;32];let donor=[2_u8;32];let extra=[3_u8;32];
+    let a=core::register(&p,"merchant","$argon2id$fixture",&owner).await.unwrap();
+    let b=core::register(&p,"donor","$argon2id$fixture",&donor).await.unwrap();
+    let c=core::register(&p,"extra","$argon2id$fixture",&extra).await.unwrap();
+    let owner_account=Uuid::parse_str(&a.account_id).unwrap();
+    core::transfer(&p,&donor,Uuid::new_v4(),Uuid::parse_str(&b.account_id).unwrap(),owner_account,100000).await.unwrap();
+    core::transfer(&p,&extra,Uuid::new_v4(),Uuid::parse_str(&c.account_id).unwrap(),owner_account,100000).await.unwrap();
+    let company=id(&business::establish(&p,&owner,Uuid::new_v4(),"Isolation",1).await.unwrap());
+    let merchant=id(&network::register_merchant(&p,&owner,Uuid::new_v4(),company,1).await.unwrap());
+    let terminal=id(&network::register_terminal(&p,&owner,Uuid::new_v4(),merchant,1,"Desk").await.unwrap());
+    let expired=Uuid::new_v4();
+    sqlx::query("INSERT INTO payment_intents(id,terminal_id,idem,amount,description,created_at,expires_at,changed_at)
+                 VALUES(?,?,?,300,'Expired test sale',unixepoch()-901,unixepoch()-1,unixepoch()-901)")
+        .bind(expired.to_string()).bind(terminal.to_string()).bind(Uuid::new_v4().to_string()).execute(&p).await.unwrap();
+    let mut tx=p.begin().await.unwrap();
+    core::control_finance::payout_schedule_in_tx(&mut tx,&a.user_id,merchant,core::control_finance::PayoutSchedule {
+        enabled:true,interval_seconds:3600,minimum_minor:50,maximum_minor:765,retained_minor:5000,version:0,
+    },"Synthetic payout").await.unwrap();
+    tx.commit().await.unwrap();
+    sqlx::query("UPDATE control_payout_schedules SET next_run_at=unixepoch()-1").execute(&p).await.unwrap();
+    sqlx::query("UPDATE maintenance_schedules SET next_run_at=unixepoch()+3600").execute(&p).await.unwrap();
+    sqlx::query("UPDATE maintenance_schedules SET next_run_at=unixepoch()-1 WHERE name='payments'").execute(&p).await.unwrap();
+    sqlx::query("CREATE TRIGGER test_payout_failure BEFORE INSERT ON control_payouts
+                 BEGIN SELECT RAISE(ABORT,'synthetic payout failure'); END").execute(&p).await.unwrap();
+    let result=core::maintenance::run_due(&p).await.unwrap().unwrap();
+    assert_eq!(result["outcome"],"ok");
+    assert_eq!(result["affected"],1);
+    assert_eq!(network::detail(&p,&owner,expired).await.unwrap()["status"],"expired");
+    assert_eq!(sqlx::query_scalar::<_,i64>("SELECT count(*) FROM control_payouts").fetch_one(&p).await.unwrap(),0);
+    assert_eq!(sqlx::query_scalar::<_,i64>("SELECT count(*) FROM maintenance_runs WHERE error_class='merchant_payout_database_error'").fetch_one(&p).await.unwrap(),1);
+    assert!(sqlx::query_scalar::<_,bool>("SELECT next_run_at>=unixepoch()+299 FROM control_payout_schedules").fetch_one(&p).await.unwrap());
+    p.close().await;
+    std::fs::remove_dir_all(path).unwrap();
 }

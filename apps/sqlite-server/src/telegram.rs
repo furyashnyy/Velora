@@ -135,6 +135,28 @@ async fn bot_call(client:&Client,base:&str,method:&str,payload:Value)->Result<Va
     if !status.is_success() || body["ok"]!=true{return Err(api_failure(status.as_u16(),&body));}
     body.get("result").cloned().ok_or(BotFailure::InvalidResponse)
 }
+fn notice_payload(id:i64,title:&str,body:&str)->Value {
+    // No parse_mode and no URL previews: handle operator text literally.
+    json!({"chat_id":id,"text":format!("Velora · {title}\n\n{body}"),"protect_content":true,
+        "link_preview_options":{"is_disabled":true}})
+}
+async fn notice_via<F, Fut>(id:i64,title:&str,body:&str,send:F)->crate::control_notice_delivery::Outcome
+where F: FnOnce(Value)->Fut, Fut: std::future::Future<Output=Result<Value,BotFailure>> {
+    use crate::control_notice_delivery::Outcome;
+    if id<=0 { return Outcome::Rejected; }
+    match send(notice_payload(id,title,body)).await {
+        Ok(_)=>Outcome::Accepted,
+        Err(BotFailure::RateLimit(delay))=>Outcome::Retry(delay),
+        Err(BotFailure::Unauthorized)=>Outcome::Rejected,
+        Err(_)=>Outcome::Unknown,
+    }
+}
+pub(crate) async fn send_notice(client:&Client,id:i64,title:&str,body:&str)->crate::control_notice_delivery::Outcome {
+    let Some(token)=bot_token() else { return crate::control_notice_delivery::Outcome::Rejected; };
+    let base=format!("https://api.telegram.org/bot{token}");
+    notice_via(id,title,body,|payload|bot_call(client,&base,"sendMessage",payload)).await
+}
+
 fn retry_delay(err:BotFailure,backoff:u64)->u64 {
     match err {BotFailure::RateLimit(n)=>n.max(backoff),BotFailure::Conflict=>60.max(backoff),_=>backoff}
 }
@@ -277,4 +299,22 @@ if !configured(){return Err(ApiError(StatusCode::SERVICE_UNAVAILABLE,"telegram_d
 }
 pub(crate) async fn unlink(State(app): State<App>, h: HeaderMap) -> Api<Json<Value>> {
 core::telegram::unlink(&app.db,&session_hash(&h)?).await?;ok()
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn control_notice_test_never_calls_telegram_transport() {
+    use crate::control_notice_delivery::Outcome;
+    let accepted=notice_via(12345678,"Demo","<b>literal</b> https://example.test/",|input|async move{
+        assert_eq!(input["chat_id"],12345678);
+        assert!(input["text"].as_str().unwrap().contains("<b>literal</b>"));
+        assert!(input.get("parse_mode").is_none());
+        assert_eq!(input["link_preview_options"]["is_disabled"],true);
+        Ok(json!({"message_id":1}))
+    }).await;
+    assert!(matches!(accepted,Outcome::Accepted));
+    let limited=notice_via(12345678,"Demo","Message",|_|async{Err(BotFailure::RateLimit(90))}).await;
+    assert!(matches!(limited,Outcome::Retry(90)));
+    let uncertain=notice_via(12345678,"Demo","Message",|_|async{Err(BotFailure::Transport)}).await;
+    assert!(matches!(uncertain,Outcome::Unknown));
 }

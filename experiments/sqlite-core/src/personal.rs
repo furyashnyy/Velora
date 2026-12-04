@@ -4,7 +4,9 @@ use serde_json::{Value,json};
 
 pub(crate) async fn actor(tx:&mut Transaction<'_,Sqlite>, token:&[u8])->Result<String>{
     if token.len()!=32{return Err(Error::Unauthorized);}
-    sqlx::query_scalar("SELECT user_id FROM sessions WHERE token_hash=? AND expires_at>unixepoch()").bind(token).fetch_optional(&mut **tx).await?.ok_or(Error::Unauthorized)
+    sqlx::query_scalar("SELECT s.user_id FROM sessions s JOIN users u ON u.id=s.user_id
+         WHERE s.token_hash=? AND s.expires_at>unixepoch() AND u.deleted_at IS NULL
+           AND NOT EXISTS(SELECT 1 FROM admin_suspensions a WHERE a.user_id=s.user_id)").bind(token).fetch_optional(&mut **tx).await?.ok_or(Error::Unauthorized)
 }
 fn label(s:&str, max:usize, empty:bool)->Result<&str>{
     if s.chars().count()>max || s.chars().any(char::is_control) || (!empty && s.trim().is_empty()){return Err(Error::Invalid);}

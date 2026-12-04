@@ -50,7 +50,7 @@ pub(crate) async fn create_in_tx(tx:&mut Transaction<'_,Sqlite>,u:&str,key:Uuid,
  let description=description.trim();if !(1..=1_000_000_000_000).contains(&n)||!(1..=120).contains(&description.chars().count())||description.chars().any(char::is_control){return Err(Error::Invalid);}
  if hold.seconds.is_some_and(|s| !(60..=3600).contains(&s))||(hold.verification_only&&hold.seconds.is_none())||(hold.card_authorization&&(hold.verification_only||hold.seconds.is_some())){return Err(Error::Invalid);}
  terminal_owner(tx,terminal,u).await?;let k=key.to_string();
- let prior:Option<(String,i64,String,String,Option<i64>,bool,bool,Option<i64>,Option<i64>)>=sqlx::query_as("SELECT id,amount,description,status,authorization_hold_seconds,verification_only,card_authorization,CASE WHEN buyer IS NOT NULL THEN COALESCE(hold_expires_at,expires_at) END,(SELECT a.captured_amount FROM payment_actuals a WHERE a.id=payment_intents.id) FROM payment_intents WHERE terminal_id=? AND idem=?").bind(terminal).bind(&k).fetch_optional(&mut **tx).await?;
+ let prior:Option<(String,i64,String,String,Option<i64>,bool,bool,Option<i64>,Option<i64>)>=sqlx::query_as("SELECT id,amount,description,CASE WHEN (SELECT fully_refunded FROM control_payment_return_display d WHERE d.id=payment_intents.id) THEN 'refunded' ELSE status END,authorization_hold_seconds,verification_only,card_authorization,CASE WHEN buyer IS NOT NULL THEN COALESCE(hold_expires_at,expires_at) END,(SELECT a.captured_amount FROM payment_actuals a WHERE a.id=payment_intents.id) FROM payment_intents WHERE terminal_id=? AND idem=?").bind(terminal).bind(&k).fetch_optional(&mut **tx).await?;
  if let Some((pid,amount,desc,status,seconds,verification_only,card_authorization,expires,captured))=prior{if amount!=n||desc!=description||seconds!=hold.seconds||verification_only!=hold.verification_only||card_authorization!=hold.card_authorization{return Err(Error::IdempotencyConflict);}return Ok(created(&pid,&status,true,hold,expires,captured));}
  acquiring(tx).await?;let pid=id();sqlx::query("INSERT INTO payment_intents(id,terminal_id,idem,amount,description,authorization_hold_seconds,verification_only,card_authorization) VALUES(?,?,?,?,?,?,?,?)").bind(&pid).bind(terminal).bind(k).bind(n).bind(description).bind(hold.seconds).bind(hold.verification_only).bind(hold.card_authorization).execute(&mut **tx).await?;Ok(created(&pid,"pending",false,hold,None,None))
 }
@@ -72,11 +72,18 @@ async fn step_with_method(tx:&mut Transaction<'_,Sqlite>,u:Option<&str>,pid:&str
   let u=u.ok_or(Error::Unauthorized)?;let c=c.as_deref().ok_or(Error::Invalid)?;
   let allowed:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users u WHERE u.id=? AND u.deleted_at IS NULL AND u.deletion_requested_at IS NULL AND NOT EXISTS(SELECT 1 FROM admin_suspensions s WHERE s.user_id=u.id))").bind(u).fetch_one(&mut **tx).await?;
   if !allowed{return Err(Error::Unauthorized);}
-  if expected!=Some(p.amount){return Err(Error::Invalid);}if p.buyer.as_deref()==Some(u)&&p.card_id.as_deref()==Some(c){return Ok(result(pid,&p.status,true));}
-  if p.status!="pending"||p.expired!=0{return Err(Error::Final);}let (account,book,enabled,seconds):(String,String,bool,i64)=sqlx::query_as(
+  if expected!=Some(p.amount){return Err(Error::Invalid);}if p.buyer.as_deref()==Some(u)&&p.card_id.as_deref()==Some(c){
+   let (captured,full):(Option<i64>,bool)=sqlx::query_as(
+      "SELECT a.captured_amount,d.fully_refunded FROM payment_actuals a
+       JOIN control_payment_return_display d ON d.id=a.id WHERE a.id=?")
+      .bind(pid).fetch_one(&mut **tx).await?;
+   return Ok(transition_result(pid,if full{"refunded"}else{&p.status},true,captured));
+  }
+  if p.status!="pending"||p.expired!=0{return Err(Error::Final);}fast_pay_control::check_payment_link_in_tx(tx,pid,u).await?;let (account,book,enabled,seconds):(String,String,bool,i64)=sqlx::query_as(
       "SELECT c.account_id,c.book,COALESCE(i.enabled,1),COALESCE(i.hold_seconds,900)
        FROM payment_eligible_cards c LEFT JOIN issuer_authorization_settings i ON i.bank_id=c.book WHERE c.id=? AND c.owner_id=?"
   ).bind(c).bind(u).fetch_optional(&mut **tx).await?.ok_or(Error::CardUnavailable)?;
+  if method==payment_fees::Method::FastPay{fast_pay_control::check_route_in_tx(tx,&book).await?;}
   if p.card_authorization {
     if !enabled{return Err(Error::PreauthorizationDisabled);}
     issuer_hold_seconds=Some(seconds);

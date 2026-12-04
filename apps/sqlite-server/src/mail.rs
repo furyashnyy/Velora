@@ -100,6 +100,51 @@ pub(crate) async fn send_code(to: &str, purpose: &str, code: &str) -> Result<(),
     }
 }
 
+// Unlike the account OTP feature, optional bulk-capable service delivery
+// never allows unencrypted production SMTP. All destination data stays in memory.
+pub(crate) fn notice_configured()->bool {
+    env("SMTP_TLS").is_none_or(|v|!matches!(v.to_ascii_lowercase().as_str(),"false"|"0"|"no"))
+        && env("SMTP_HOST").is_some()
+        && configured()
+}
+fn notice_message(from:&str,to:&str,id:&str,title:&str,body:&str)->Result<Message,()> {
+    if title.chars().any(char::is_control) || title.chars().count()>100 || body.chars().count()>1200
+        || uuid::Uuid::parse_str(id).is_err() {return Err(());}
+    Message::builder().from(from.parse().map_err(|_|())?).to(to.parse().map_err(|_|())?)
+        .message_id(Some(format!("<notice-{id}@velora.invalid>")))
+        .subject(format!("Velora · {title}"))
+        .body(format!("{body}\n\nVelora — банковский симулятор.\nНе отправляйте в ответ пароли или реквизиты."))
+        .map_err(|_|())
+}
+async fn submit_notice(transport:&AsyncSmtpTransport<Tokio1Executor>,message:Message)->crate::control_notice_delivery::Outcome {
+    use crate::control_notice_delivery::Outcome;
+    match tokio::time::timeout(std::time::Duration::from_secs(20),transport.send(message)).await {
+        Ok(Ok(_))=>Outcome::Accepted,
+        Ok(Err(e)) if e.is_transient()=>Outcome::Retry(60),
+        Ok(Err(e)) if e.is_permanent()=>Outcome::Rejected,
+        _=>Outcome::Unknown
+    }
+}
+pub(crate) async fn send_notice(to:&str,id:&str,title:&str,body:&str)->crate::control_notice_delivery::Outcome {
+    use crate::control_notice_delivery::Outcome;
+    if !notice_configured(){return Outcome::Rejected;}
+    let Some(host)=env("SMTP_HOST") else { return Outcome::Rejected; };
+    let port=env("SMTP_PORT").and_then(|v|v.parse::<u16>().ok()).unwrap_or(587);
+    let username=env("SMTP_USER");
+    let password=env("SMTP_PASS");
+    let Some(from)=env("SMTP_FROM").or_else(||username.clone()) else {return Outcome::Rejected;};
+    let Ok(message)=notice_message(&from,to,id,title,body) else {return Outcome::Rejected;};
+    let builder=if port==465{
+        AsyncSmtpTransport::<Tokio1Executor>::relay(&host)
+    }else{
+        AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&host)
+    };
+    let Ok(builder)=builder else {return Outcome::Rejected;};
+    let mut builder=builder.port(port).timeout(Some(std::time::Duration::from_secs(8)));
+    if let (Some(u),Some(p))=(username,password){builder=builder.credentials(Credentials::new(u,p));}
+    submit_notice(&builder.build(),message).await
+}
+
 
 #[cfg(test)]
 mod tests {
@@ -118,4 +163,52 @@ mod tests {
         assert!(code_copy("security","<12345").is_none());
         assert!(code_copy("security","1234").is_none());
     }
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn service_notice_to_local_disposable_smtp_fixture() {
+    use tokio::io::{AsyncBufReadExt,AsyncWriteExt,BufReader};
+    use crate::control_notice_delivery::Outcome;
+    let fixture=tokio::net::TcpListener::bind(("127.0.0.1",0)).await.unwrap();
+    let port=fixture.local_addr().unwrap().port();
+    let server=tokio::spawn(async move {
+        let (socket,peer)=fixture.accept().await.unwrap();
+        assert!(peer.ip().is_loopback());
+        let (read,mut send)=socket.into_split();
+        let mut read=BufReader::new(read);
+        send.write_all(b"220 localhost fixture\r\n").await.unwrap();
+        for expected in ["EHLO","MAIL FROM:<admin@example.test>","RCPT TO:<recipient@example.test>","DATA"] {
+            let mut line=String::new();
+            read.read_line(&mut line).await.unwrap();
+            assert!(line.starts_with(expected),"unexpected fixture command: {line}");
+            send.write_all(if expected=="DATA"{b"354 Start message\r\n"}else{b"250 OK\r\n"}).await.unwrap();
+        }
+        let mut content=String::new();
+        loop {
+            let mut line=String::new();
+            assert!(read.read_line(&mut line).await.unwrap()>0);
+            if line==".\r\n"{break;}
+            content.push_str(&line);
+        }
+        let (headers,encoded)=content.split_once("\r\n\r\n").unwrap();
+        assert!(headers.contains("@velora.invalid>"));
+        let decoded=if headers.to_ascii_lowercase().contains("content-transfer-encoding: base64") {
+            use base64::Engine;
+            base64::engine::general_purpose::STANDARD.decode(encoded.replace(|c:char|c.is_ascii_whitespace(),"")).unwrap()
+        } else { encoded.as_bytes().to_vec() };
+        assert!(std::str::from_utf8(&decoded).unwrap().contains("Demo notice body."));
+        send.write_all(b"250 Accepted\r\n").await.unwrap();
+        let mut line=String::new();
+        read.read_line(&mut line).await.unwrap();
+        if line.starts_with("QUIT"){send.write_all(b"221 Bye\r\n").await.unwrap();}
+    });
+    let id=uuid::Uuid::new_v4().to_string();
+    assert!(notice_message("admin@example.test","recipient@example.test",&id,"Inject\r\nCc: no","body").is_err());
+    let message=notice_message("admin@example.test","recipient@example.test",&id,"Service notice","Demo notice body.").unwrap();
+    // Only the fixture deliberately permits cleartext. Production send_notice
+    // enforces implicit TLS or mandatory STARTTLS and fixed trusted SMTP config.
+    let transport=AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous("127.0.0.1").port(port).build();
+    assert!(matches!(submit_notice(&transport,message).await,Outcome::Accepted));
+    tokio::time::timeout(std::time::Duration::from_secs(5),server).await.unwrap().unwrap();
 }

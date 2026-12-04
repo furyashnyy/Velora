@@ -98,3 +98,40 @@ pub(crate) async fn release_due_in_tx(tx: &mut Transaction<'_, Sqlite>) -> Resul
     ).execute(&mut **tx).await?.rows_affected();
     Ok(n as usize)
 }
+
+/// Called by the control API after dual permission and payload validation.
+pub struct PayoutRow {
+    pub merchant: Uuid,
+    pub amount_minor: i64,
+}
+
+/// All rows belong to one writer transaction and the caller audits the aggregate.
+/// Exact retry remaps each merchant to its original independent payout key.
+/// A rejected row rolls back the entire batch before returning.
+pub async fn bulk_payout_in_tx(
+    tx: &mut Transaction<'_, Sqlite>, actor: &str, rows: &[PayoutRow], key: Uuid, reason: &str,
+) -> Result<Value> {
+    use sha2::{Digest,Sha256};
+    let reason=reason_text(reason)?;
+    if rows.is_empty() || rows.len()>25 || key.is_nil() {return Err(Error::Invalid);}
+    let mut seen=std::collections::BTreeSet::new();
+    if rows.iter().any(|r|!seen.insert(r.merchant) || !(1..=1_000_000_000_000).contains(&r.amount_minor)) {
+        return Err(Error::Invalid);
+    }
+    use sqlx::Acquire;
+    let mut batch=tx.begin().await?;
+    let mut payouts=Vec::with_capacity(rows.len());
+    for r in rows {
+        let hash=Sha256::new().chain_update(b"velora-payout-batch-v1").chain_update(key.as_bytes())
+            .chain_update(r.merchant.as_bytes()).finalize();
+        let mut bytes=[0u8;16];bytes.copy_from_slice(&hash[..16]);
+        bytes[6]=(bytes[6]&0x0f)|0x80;bytes[8]=(bytes[8]&0x3f)|0x80;
+        let outcome=payout_in_tx(&mut batch,actor,r.merchant,r.amount_minor,Uuid::from_bytes(bytes),reason).await;
+        match outcome {
+            Ok(payout)=>payouts.push(payout),
+            Err(error)=>{batch.rollback().await?;return Err(error);}
+        }
+    }
+    batch.commit().await?;
+    Ok(json!({"payouts":payouts}))
+}

@@ -49,7 +49,7 @@ pub(crate) async fn configure(db:&SqlitePool)->Result<Vec<Target>,Box<dyn std::e
 }
 async fn deliver(db:&SqlitePool,client:&reqwest::Client,target:&Target)->Result<(),sqlx::Error>{
  // A lease makes delivery at-least-once across crashes or multiple workers.
- let event:Option<Event>=sqlx::query_as("UPDATE pay_webhook_events SET attempts=attempts+1,lease_until=unixepoch()+60 WHERE id=(SELECT id FROM pay_webhook_events WHERE terminal_id=? AND version=? AND delivered_at IS NULL AND attempts<12 AND next_attempt_at<=unixepoch() AND lease_until<=unixepoch() ORDER BY next_attempt_at,created_at,id LIMIT 1) RETURNING id,payload,attempts").bind(&target.terminal_id).bind(&target.version).fetch_optional(db).await?;
+ let event:Option<Event>=sqlx::query_as("UPDATE pay_webhook_events SET attempts=attempts+1,lease_until=unixepoch()+60 WHERE id=(SELECT id FROM pay_webhook_events WHERE terminal_id=? AND version=? AND delivered_at IS NULL AND attempts<12 AND next_attempt_at<=unixepoch() AND lease_until<=unixepoch() ORDER BY next_attempt_at,created_at,enqueue_order LIMIT 1) RETURNING id,payload,attempts").bind(&target.terminal_id).bind(&target.version).fetch_optional(db).await?;
  let Some(event)=event else{return Ok(());};
  let timestamp=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs() as i64;
  let signed=signature(&target.secret,timestamp,&event.payload);
