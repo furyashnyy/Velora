@@ -11,6 +11,7 @@ from uuid import uuid4
 
 from playwright.sync_api import expect, sync_playwright
 
+from control_center_live import TEST_TELEGRAM
 from control_center_live import BANK, PREFIX, SESSION, admin_step_up, api, attach_test_telegram, bank_cookie, ok, signed_telegram
 from mfa_smoke import totp
 from subscription_renewals_live import DAY, MERCHANT, ROOT, environment, merchant, run
@@ -71,7 +72,7 @@ def check():
                     (charge, seller["sub"], actor, str(uuid4()), due, due, due + 7*DAY, "Тестовый взнос"),
                 )
             db.create_function("unixepoch", 0, lambda: now)
-        with run(binary, {**env, "VELORA_CONTROL_BOOTSTRAP_USER_ID": owner}) as port:
+        with run(binary, {**env, "TELEGRAM_OWNER_ID": str(TEST_TELEGRAM)}) as port:
             status, _, cookie = admin_step_up(port, {
                 "password": profile["password"], "code": totp(setup["secret"], used+1),
                 "init_data": signed_telegram(),

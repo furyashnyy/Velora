@@ -1,7 +1,7 @@
 //! The console is a Telegram Mini App. Ordinary browser, bank and Mini-bank
 //! credentials cannot substitute for this purpose-specific, short-lived session.
 use super::{Api, ApiError, App, browser, core, password_permit, throttle};
-use crate::control_access::{AuditEvent, ControlActor, append_audit, is_configured_bootstrap};
+use crate::control_access::{AuditEvent, ControlActor, append_audit, configured_owner_telegram};
 use axum::{
     Json,
     extract::State,
@@ -92,8 +92,8 @@ fn key_available(app: &App) -> bool {
     app.mfa_key.is_some() && crate::telegram::bot_token().is_some()
 }
 
-async fn bootstrap_available(app: &App, user_id: &str) -> Api<bool> {
-    if !is_configured_bootstrap(user_id) {
+async fn bootstrap_available(app: &App, telegram_id: i64) -> Api<bool> {
+    if configured_owner_telegram() != Some(telegram_id) {
         return Ok(false);
     }
     let unavailable:i64=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM control_bootstrap) OR EXISTS(SELECT 1 FROM control_memberships)")
@@ -111,11 +111,55 @@ pub(crate) async fn eligible_telegram(app: &App, id: i64) -> bool {
         .fetch_optional(&app.db)
         .await
     {
-        Ok(Some((user, _, role, _))) => {
-            role.is_some() || bootstrap_available(app, &user).await.unwrap_or(false)
+        Ok(Some((_, _, role, _))) => {
+            role.is_some() || bootstrap_available(app, id).await.unwrap_or(false)
         }
         _ => false,
     }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct MenuLaunch {
+    init_data: String,
+}
+
+pub(crate) async fn menu(
+    State(app): State<App>,
+    h: HeaderMap,
+    Json(input): Json<MenuLaunch>,
+) -> Api<Json<serde_json::Value>> {
+    same_origin(&app, &h)?;
+    let bot = crate::telegram::bot_token().ok_or_else(denied)?;
+    let (telegram_id, _) =
+        core::telegram::verify_init(&input.init_data, &bot).map_err(|_| denied())?;
+    // A verified, current Telegram launch is required even for the menu hint.
+    // The hint never returns credentials or bypasses the separate step-up.
+    let identity: Option<(bool, bool, bool, bool, bool)> = sqlx::query_as(
+        "SELECT EXISTS(SELECT 1 FROM control_memberships m WHERE m.user_id=u.id),
+         u.email IS NOT NULL AND u.email_verified=1, u.telegram_only=0,
+         EXISTS(SELECT 1 FROM mfa_factors f WHERE f.user_id=u.id),
+         EXISTS(SELECT 1 FROM mini_consents c WHERE c.user_id=u.id)
+         FROM telegram_links l JOIN users u ON u.id=l.user_id
+         WHERE l.telegram_id=? AND u.deleted_at IS NULL AND u.deletion_due_at IS NULL
+         AND NOT EXISTS(SELECT 1 FROM admin_suspensions a WHERE a.user_id=u.id)",
+    )
+    .bind(telegram_id)
+    .fetch_optional(&app.db)
+    .await?;
+    let bootstrap = bootstrap_available(&app, telegram_id).await?;
+    let setup = match identity {
+        None if bootstrap => Some("link_telegram"),
+        Some((member, email, password, mfa, consent)) if member || bootstrap => {
+            if !email { Some("verify_email") }
+            else if !password { Some("set_password") }
+            else if !mfa { Some("enable_mfa") }
+            else if !consent { Some("enable_mini") }
+            else { return Ok(Json(json!({"visible":true,"setup":null}))); }
+        }
+        _ => return Ok(Json(json!({"visible":false}))),
+    };
+    Ok(Json(json!({"visible":true,"setup":setup})))
 }
 
 async fn load(tx: &mut Transaction<'_, Sqlite>, token: &str) -> Api<ControlActor> {
@@ -223,7 +267,7 @@ async fn step_up_with_bot(app: &App, h: &HeaderMap, input: StepUp, bot: &str) ->
         .fetch_optional(&app.db)
         .await?
         .ok_or_else(denied)?;
-    if current_role.is_none() && !bootstrap_available(app, &user_id).await? {
+    if current_role.is_none() && !bootstrap_available(app, telegram_id).await? {
         return Err(denied());
     }
     throttle(app, "control-mini-step-up:global", 60).await?;
@@ -275,7 +319,7 @@ async fn step_up_with_bot(app: &App, h: &HeaderMap, input: StepUp, bot: &str) ->
     }
 
     if role.is_none() {
-        if !is_configured_bootstrap(&user_id) {
+        if configured_owner_telegram() != Some(telegram_id) {
             return Err(denied());
         }
         let changed = sqlx::query(

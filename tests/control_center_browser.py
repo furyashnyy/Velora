@@ -10,6 +10,7 @@ import time
 
 from playwright.sync_api import expect, sync_playwright
 
+from control_center_live import TEST_TELEGRAM
 from control_center_live import ROOT, SESSION, TEST_BOT, api, attach_test_telegram, ok, run, signed_telegram
 from mfa_smoke import totp
 
@@ -43,7 +44,7 @@ def main():
             ok(api(port,'/api/v1/security/mfa/confirm',{'code':first},headers=auth,host=host))
         owner_id=attach_test_telegram(db_path,owner['username'])
 
-        with run(binary,{**env,'VELORA_CONTROL_BOOTSTRAP_USER_ID':owner_id}), sync_playwright() as pw:
+        with run(binary,{**env,'TELEGRAM_OWNER_ID': str(TEST_TELEGRAM)}), sync_playwright() as pw:
             with pw.chromium.launch(executable_path=chromium, headless=True, args=['--no-sandbox']) as browser:
                 context = browser.new_context(viewport={'width':1366,'height':920}, device_scale_factor=1)
                 page = context.new_page()
@@ -58,6 +59,12 @@ def main():
                 page.unroute(sdk)
                 init=signed_telegram()
                 page.route(sdk,lambda route:route.fulfill(body="window.Telegram={WebApp:{ready(){},initData:"+json.dumps(init)+"}}",content_type="application/javascript"))
+                # Start in the read-only Mini App and open the server-authorized entry.
+                page.goto(base+'/mini?view=read')
+                menu=page.get_by_role('button',name='Админ-панель')
+                expect(menu).to_be_visible(timeout=7000)
+                menu.click()
+                expect(page.locator('#access')).to_be_visible(timeout=7000)
                 root_page=page
                 frame_mode=os.getenv('VELORA_CONTROL_TEST_TELEGRAM_FRAME')=='1'
                 if frame_mode:

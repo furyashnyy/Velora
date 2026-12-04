@@ -144,7 +144,8 @@ def test_control(binary, env):
         ordinary_token = ok(api(port, '/api/v1/auth/login', {**owner, 'code': enabled['recovery_codes'][0]}))['token']
 
     owner_id = attach_test_telegram(db_path,owner['username'])
-    with run(binary, {**env, 'VELORA_CONTROL_BOOTSTRAP_USER_ID': owner_id}) as port:
+    visitor_id = attach_test_telegram(db_path,visitor['username'],TEST_TELEGRAM+1)
+    with run(binary, {**env, 'TELEGRAM_OWNER_ID': str(TEST_TELEGRAM)}) as port:
         assert api(port, '/control')[0] == 404
         assert api(port, '/mini/control')[0] == 200
         html=api(port, '/mini/control')[1]
@@ -152,6 +153,21 @@ def test_control(binary, env):
         assert api(port, '/assets/control-center.js')[0] == 200
         assert api(port, '/assets/control-center.css')[0] == 200
         assert api(port, '/bank')[0] == api(port, '/mini')[0] == 200
+        bank_html=api(port, '/bank')[1]
+        mini_html=api(port, '/mini/bank')[1]
+        assert b'/assets/control-mini-menu.js' in mini_html and b'/assets/control-mini-menu.js' not in bank_html
+        def menu(tid=TEST_TELEGRAM, age=0, **kwargs):
+            return api(port, PREFIX + '/menu', {'init_data':signed_telegram(tid, age)}, **kwargs)
+        assert ok(menu()) == {'visible':True,'setup':None}
+        assert ok(menu(TEST_TELEGRAM+1)) == {'visible':False}
+        with sqlite3.connect(db_path) as db:
+            db.execute("DELETE FROM mini_consents WHERE user_id=?", (owner_id,))
+        assert ok(menu()) == {'visible':True,'setup':'enable_mini'}
+        with sqlite3.connect(db_path) as db:
+            db.execute("INSERT INTO mini_consents(user_id) VALUES(?)", (owner_id,))
+        assert menu(age=301)[0] == 403
+        assert menu(headers={'Origin':'https://example.test'})[0] == 403
+        assert api(port,PREFIX+'/menu',{'init_data':'unsigned'},headers=bank_cookie(ordinary_token))[0] == 403
         assert api(port, '/admin')[0] == api(port, '/api/v1/mini/admin')[0] == 404
         for host in ('example.test', PAY, TERMINAL, MERCHANT, DEV):
             for path in ('/control', '/mini/control', '/assets/control-center.js', PREFIX + '/bootstrap'):
@@ -308,6 +324,13 @@ def test_control(binary, env):
             assert db.execute("SELECT COUNT(*) FROM control_audit WHERE action='scheduled-payouts.payout'").fetchone()==(2,)
         assert api(port,PREFIX+'/logout',{},token,{'X-CSRF-Token':bootstrap['csrf']})[0]==200
         assert api(port,PREFIX+'/bootstrap',cookie=token)[1]['error']=='control_step_up_required'
+    # Changing the configured ID after bootstrap cannot add a second owner.
+    with run(binary, {**env, 'TELEGRAM_OWNER_ID': str(TEST_TELEGRAM+1)}) as port:
+        assert ok(api(port,PREFIX+'/menu',{'init_data':signed_telegram()})) == {'visible':True,'setup':None}
+        assert ok(api(port,PREFIX+'/menu',{'init_data':signed_telegram(TEST_TELEGRAM+1)})) == {'visible':False}
+        with sqlite3.connect(db_path) as db:
+            roles = db.execute("SELECT user_id,role FROM control_memberships").fetchall()
+            assert (owner_id,'owner') in roles and (visitor_id,'owner') not in roles
 
 
 

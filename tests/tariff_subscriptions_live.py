@@ -10,6 +10,7 @@ import tempfile
 import time
 from uuid import uuid4
 
+from control_center_live import TEST_TELEGRAM
 from control_center_live import (BANK, DEV, MERCHANT, PAY, TERMINAL, PREFIX, ROOT, TEST_BOT,
     admin_step_up, api, attach_test_telegram, bank_cookie, ok, prepare_merchant, run, signed_telegram)
 from mfa_smoke import totp
@@ -27,7 +28,7 @@ def test(binary,env):
 
     path=env['SQLITE_PATH']
     owner=attach_test_telegram(path,profile['username'])
-    with run(binary,{**env,'VELORA_CONTROL_BOOTSTRAP_USER_ID':owner}) as port:
+    with run(binary,{**env,'TELEGRAM_OWNER_ID': str(TEST_TELEGRAM)}) as port:
         mid,seller_auth=prepare_merchant(port,path,59)
         visitor=ok(api(port,'/api/v1/auth/register',{'username':'qa_tariff_visitor','password':secrets.token_hex(18)}))['token']
         step,_,cookie=admin_step_up(port,{'password':profile['password'],'code':totp(secret,used+1),'init_data':signed_telegram()})

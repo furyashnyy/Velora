@@ -251,7 +251,8 @@ const USER_DETAIL: &str = "SELECT json_object(
   'telegram_linked',EXISTS(SELECT 1 FROM telegram_links WHERE user_id=u.id),
   'mfa_enabled',EXISTS(SELECT 1 FROM mfa_factors WHERE user_id=u.id),
    'is_operator',(EXISTS(SELECT 1 FROM control_memberships WHERE user_id=u.id)
-     OR EXISTS(SELECT 1 FROM admin_principals WHERE user_id=u.id)),
+     OR EXISTS(SELECT 1 FROM admin_principals WHERE user_id=u.id)
+     OR EXISTS(SELECT 1 FROM telegram_links WHERE user_id=u.id AND telegram_id=?2)),
   'accounts',json((SELECT COALESCE(json_group_array(json_object(
      'id',id,'bank',book,'currency',currency,'balance_minor',CAST(balance AS TEXT))), '[]') FROM
        (SELECT * FROM account_balances WHERE owner_id=u.id ORDER BY currency,book LIMIT 50))),
@@ -525,16 +526,16 @@ pub(crate) async fn detail(
             ))
         }
     };
-    let additional: String = sqlx::query_scalar(extra)
-        .bind(id)
-        .fetch_one(&mut *tx)
-        .await?;
+    let mut additional = sqlx::query_scalar(extra).bind(id);
+    if section == "users" {
+        additional = additional.bind(crate::control_access::configured_owner_telegram());
+    }
+    let additional: String = additional.fetch_one(&mut *tx).await?;
     tx.commit().await?;
     let mut record = parse(&raw)?;
     if let (Some(row), Value::Object(mut more)) = (record.as_object_mut(), parse(&additional)?) {
         if section == "users" {
-            let protected = more.remove("is_operator").and_then(|v| v.as_i64()) == Some(1)
-                || crate::control_access::is_configured_bootstrap(id);
+            let protected = more.remove("is_operator").and_then(|v| v.as_i64()) == Some(1);
             if protected {
                 more.insert("operator_status".into(), json!("protected"));
             }
@@ -591,14 +592,15 @@ async fn user_change(
     if !matches!(action, "suspend" | "unsuspend" | "revoke-sessions") {
         return Ok(None);
     }
-    if actor.user_id == id || crate::control_access::is_configured_bootstrap(id) {
+    if actor.user_id == id {
         return Err(denied());
     }
     let (active,suspended,privileged): (bool,bool,bool)=sqlx::query_as(
         "SELECT deleted_at IS NULL AND deletion_due_at IS NULL,
          EXISTS(SELECT 1 FROM admin_suspensions s WHERE s.user_id=u.id),
-         (EXISTS(SELECT 1 FROM control_memberships a WHERE a.user_id=u.id) OR EXISTS(SELECT 1 FROM admin_principals a WHERE a.user_id=u.id))
-         FROM users u WHERE u.id=?").bind(id).fetch_optional(&mut **tx).await?.ok_or_else(not_found)?;
+         (EXISTS(SELECT 1 FROM control_memberships a WHERE a.user_id=u.id) OR EXISTS(SELECT 1 FROM admin_principals a WHERE a.user_id=u.id)
+          OR EXISTS(SELECT 1 FROM telegram_links l WHERE l.user_id=u.id AND l.telegram_id=?2))
+         FROM users u WHERE u.id=?1").bind(id).bind(crate::control_access::configured_owner_telegram()).fetch_optional(&mut **tx).await?.ok_or_else(not_found)?;
     if !active || privileged {
         return Err(denied());
     }

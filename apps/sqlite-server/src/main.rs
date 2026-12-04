@@ -323,6 +323,8 @@ let password_slots=bounded_env("VELORA_PASSWORD_SLOTS",1,1,8)?;
     .route("/assets/control-mini-entry.js",get(control_center::mini_entry_js))
     .route("/assets/control-center.css",get(control_center::css))
     .route("/assets/control-center.js",get(control_center::js))
+    .route("/assets/control-mini-menu.js",get(mini::control_menu_js))
+    .route("/api/v1/control/menu",post(control_mini_access::menu))
     .route("/api/v1/control/bootstrap",get(control_center::bootstrap))
     .route("/api/v1/control/step-up",post(control_access::step_up))
     .route("/api/v1/control/logout",post(control_mini_access::logout))

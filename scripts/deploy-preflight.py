@@ -54,8 +54,13 @@ def check(env):
     if not key:warnings.append('VELORA_MFA_KEY: unset; MFA enrollment unavailable and existing MFA users may be unable to sign in')
     token=env.get('TELEGRAM_BOT_TOKEN','')
     if token and not re.fullmatch(r'[0-9]+:[A-Za-z0-9_-]{20,100}',token):fail('TELEGRAM_BOT_TOKEN','invalid token format')
-    for retired in ('TELEGRAM_OWNER_IDS','TELEGRAM_ADMIN_IDS','VELORA_OWNER_RECOVERY'):
-        if retired in env:warnings.append(retired+': ignored; the Velora admin console was removed')
+    owner=env.get('TELEGRAM_OWNER_ID','')
+    if owner and (not re.fullmatch(r'[1-9][0-9]{0,18}',owner) or int(owner)>2**63-1):
+        fail('TELEGRAM_OWNER_ID','expected one positive numeric Telegram ID; get it from the bot with /id')
+    if owner and not token:
+        fail('TELEGRAM_OWNER_ID','requires TELEGRAM_BOT_TOKEN')
+    for retired in ('TELEGRAM_OWNER_IDS','TELEGRAM_ADMIN_IDS','VELORA_CONTROL_BOOTSTRAP_USER_ID','VELORA_OWNER_RECOVERY'):
+        if env.get(retired):warnings.append(retired+': ignored; use TELEGRAM_OWNER_ID for initial owner setup, and manage roles in the console')
     mini=env.get('TELEGRAM_MINI_ORIGIN','')
     if mini:
         try:

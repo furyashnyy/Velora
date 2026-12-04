@@ -48,11 +48,16 @@ pub(crate) async fn page(State(app):State<App>,axum::extract::RawQuery(query):ax
 pub(crate) async fn bank_page(State(app):State<App>)->Api<Html<String>>{
     enabled(&app)?;
     if !full_bank_enabled(&app).await{return Err(ApiError(StatusCode::SERVICE_UNAVAILABLE,"mini_bank_disabled"));}
+    const PROFILE_END: &str = r#"<p class="vpay-foot">Velora · Финансовая симуляция</p></div></section><section data-panel="account-deletion""#;
     let html=bank_html(&app).replace("<body class=\"bank\">","<body class=\"bank mini-bank\">")
-      .replace("<script defer src=\"/assets/i18n.js\">","<script defer src=\"https://telegram.org/js/telegram-web-app.js\"></script><script defer src=\"/assets/mini-storage.js\"></script><script defer src=\"/assets/i18n.js\">")
+      .replace("<script defer src=\"/assets/i18n.js\">","<script defer src=\"https://telegram.org/js/telegram-web-app.js\"></script><script defer src=\"/assets/mini-storage.js\"></script><script defer src=\"/assets/control-mini-menu.js\"></script><script defer src=\"/assets/i18n.js\">")
       .replace("<section id=\"auth\" class=\"auth rev-auth\">","<section id=\"auth\" class=\"auth rev-auth\" hidden inert>")
       .replace("<main><div id=\"dashboard\"","<section id=\"mini-bank-gate\" class=\"mini-bank-gate\" hidden><h1>Velora</h1><p id=\"mini-bank-message\" role=\"status\"></p><form id=\"mini-bank-proof\" hidden><label>Код двухфакторной защиты<input id=\"mini-bank-code\" autocomplete=\"one-time-code\" maxlength=\"32\" required></label><button class=\"primary\">Продолжить</button></form><a class=\"soft\" href=\"/mini?view=read\">Вернуться в Velora</a></section><main><div id=\"dashboard\"");
-    Ok(Html(html))
+    Ok(Html(html.replacen(
+        PROFILE_END,
+        &format!("{}{PROFILE_END}", include_str!("../../web/control-mini-bank-menu.html")),
+        1,
+    )))
 }
 pub(crate) async fn bank_session(State(app):State<App>,h:HeaderMap,Json(b):Json<BankSession>)->Api<Json<Value>>{
     enabled(&app)?;
@@ -60,6 +65,7 @@ pub(crate) async fn bank_session(State(app):State<App>,h:HeaderMap,Json(b):Json<
     let bot=telegram::bot_token().ok_or_else(unauthorized)?;
     Ok(Json(core::telegram::bank_session(&app.db,bearer(&h)?,&b.init_data,&bot,app.mfa_key.as_ref(),b.code.as_deref(),b.bank_token.as_deref()).await?))
 }
+pub(crate) async fn control_menu_js()->impl IntoResponse{([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/control-mini-menu.js"))}
 pub(crate) async fn storage_js()->impl IntoResponse{([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/mini-storage.js"))}
 pub(crate) async fn js()->impl IntoResponse{([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/mini.js"))}
 pub(crate) async fn css()->impl IntoResponse{([(header::CONTENT_TYPE,"text/css; charset=utf-8")],include_str!("../../web/mini.css"))}

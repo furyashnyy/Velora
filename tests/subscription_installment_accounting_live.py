@@ -5,6 +5,7 @@ import secrets
 import sqlite3
 import time
 
+from control_center_live import TEST_TELEGRAM
 from control_center_live import (MERCHANT,PREFIX,ROOT,admin_step_up,api,attach_test_telegram,
                                  bank_cookie,ok,prepare_merchant,run,signed_telegram)
 from mfa_smoke import totp
@@ -24,7 +25,7 @@ def main():
             used=int(time.time())//30
             ok(api(port,'/api/v1/security/mfa/confirm',{'code':totp(secret,used)},headers=auth))
         aid=attach_test_telegram(path,profile['username'])
-        with run(binary,{**env,'VELORA_CONTROL_BOOTSTRAP_USER_ID':aid}) as port:
+        with run(binary,{**env,'TELEGRAM_OWNER_ID': str(TEST_TELEGRAM)}) as port:
             mid,a=prepare_merchant(port,path,89)
             with sqlite3.connect(path,isolation_level=None) as db:
                 db.execute('PRAGMA foreign_keys=ON');db.execute('PRAGMA recursive_triggers=ON')

@@ -24,15 +24,16 @@ fn valid_permission(s: &str) -> bool {
 fn safe_text(s: &str, max_chars: usize) -> bool {
     !s.is_empty() && s.chars().count() <= max_chars && !s.chars().any(char::is_control)
 }
-fn configured_bootstrap() -> Option<Uuid> {
-    std::env::var("VELORA_CONTROL_BOOTSTRAP_USER_ID")
-        .ok()?
-        .trim()
-        .parse()
-        .ok()
+pub(crate) fn configured_owner_telegram() -> Option<i64> {
+    parse_owner_telegram(&std::env::var("TELEGRAM_OWNER_ID").ok()?)
 }
-pub(crate) fn is_configured_bootstrap(id: &str) -> bool {
-    configured_bootstrap().is_some_and(|configured| Uuid::parse_str(id).ok() == Some(configured))
+
+fn parse_owner_telegram(value: &str) -> Option<i64> {
+    let value = value.trim();
+    if value.is_empty() || value.starts_with('0') || !value.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    value.parse().ok()
 }
 
 #[derive(Clone)]

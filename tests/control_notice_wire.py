@@ -22,6 +22,7 @@ import threading
 import time
 from uuid import uuid4
 
+from control_center_live import TEST_TELEGRAM
 from control_center_live import (
     BANK, PREFIX, TEST_BOT, admin_step_up, api, attach_test_telegram, ok,
     signed_telegram,
@@ -281,7 +282,7 @@ def verify(binary, root, smtp_port, tg_port, ca, transcript, implicit):
     with sqlite3.connect(db_path) as db:
         db.execute("""CREATE TRIGGER fixture_hold_notice AFTER INSERT ON control_notice_deliveries
              BEGIN UPDATE control_notice_deliveries SET next_attempt_at=unixepoch()+3600 WHERE id=NEW.id; END""")
-    with server(binary, {**env, 'VELORA_CONTROL_BOOTSTRAP_USER_ID': owner_id}) as port:
+    with server(binary, {**env, 'TELEGRAM_OWNER_ID': str(TEST_TELEGRAM)}) as port:
         step = dict(password=owner['password'], code=totp(mfa['secret'], max(activated + 1, int(time.time()) // 30)),
                     init_data=signed_telegram())
         status, _, cookie = admin_step_up(port, step)
