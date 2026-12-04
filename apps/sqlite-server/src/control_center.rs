@@ -3,7 +3,7 @@ use axum::extract::{Path as RoutePath, Query};
 use serde_json::Map;
 
 use crate::control_access::{self, AuditEvent, ControlActor};
-use crate::{control_adjustments, control_finance_api, control_invites, control_ops, control_registry, control_risk};
+use crate::{control_adjustments, control_finance_api, control_invites, control_ops, control_registry, control_risk, control_subscriptions};
 
 pub(crate) struct Mutation {
     pub(crate) response: Value,
@@ -99,6 +99,7 @@ fn sections() -> Vec<Value> {
     result.extend(control_ops::sections());
     result.extend(control_access::sections());
     result.extend(control_risk::sections());
+    result.extend(control_subscriptions::sections());
     result.extend(control_finance_api::sections());
     result.extend(control_adjustments::sections());
     result.extend(control_invites::sections());
@@ -172,6 +173,7 @@ async fn records(db: &SqlitePool, section: &str, q: &str, page: u32, sort: &str)
     if let Some(value) = control_ops::list(db, section, q, page, sort).await? { return Ok(value); }
     if let Some(value) = control_access::list(db, section, q, page, sort).await? { return Ok(value); }
     if let Some(value) = control_risk::list(db, section, q, page, sort).await? { return Ok(value); }
+    if let Some(value) = control_subscriptions::list(db, section, q, page, sort).await? { return Ok(value); }
     if let Some(value) = control_finance_api::list(db, section, q, page, sort).await? { return Ok(value); }
     if let Some(value) = control_adjustments::list(db, section, q, page, sort).await? { return Ok(value); }
     control_invites::list(db, section, q, page, sort).await?.ok_or_else(not_found)
@@ -311,6 +313,7 @@ pub(crate) async fn detail(
         else if let Some(value) = control_ops::detail(&app.db, &section, &id).await? { value }
         else if let Some(value) = control_access::detail(&app.db, &section, &id).await? { value }
         else if let Some(value) = control_risk::detail(&app.db, &section, &id).await? { value }
+        else if let Some(value) = control_subscriptions::detail(&app.db, &section, &id).await? { value }
         else if let Some(value) = control_finance_api::detail(&app.db, &section, &id).await? { value }
         else if let Some(value) = control_adjustments::detail(&app.db, &section, &id).await? { value }
         else { control_invites::detail(&app.db, &section, &id).await?.ok_or_else(not_found)? };
@@ -352,6 +355,7 @@ async fn dispatch(
     if let Some(r) = control_ops::mutate(tx, actor, section, id, action, body).await? { return Ok(r); }
     if let Some(r) = control_access::mutate(tx, actor, section, id, action, body).await? { return Ok(r); }
     if let Some(r) = control_risk::mutate(tx, actor, section, id, action, body).await? { return Ok(r); }
+    if let Some(r) = control_subscriptions::mutate(tx, actor, section, id, action, body, key).await? { return Ok(r); }
     if let Some(r) = control_finance_api::mutate(tx, actor, section, id, action, body, key).await? { return Ok(r); }
     if let Some(r) = control_adjustments::mutate(tx, actor, section, id, action, body).await? { return Ok(r); }
     control_invites::mutate(tx, actor, section, id, action, body).await?.ok_or_else(not_found)

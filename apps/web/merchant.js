@@ -44,6 +44,8 @@ const errors = {
   insufficient_funds: 'Недостаточно виртуальных средств.',
   already_exists: 'Компания уже подключена.',
   tariff_changed: 'Тариф изменился. Откройте форму ещё раз.',
+  subscription_state_changed: 'Подписка уже изменилась или действует другая подписка. Откройте список заново.',
+  invalid_subscription_data: 'Проверьте версию тарифа и отметку о согласии.',
   idempotency_conflict: 'Эта операция уже отправлена с другими данными. Обновите список.',
   credential_changed: 'Ключ изменился в другом окне. Откройте управление ключом ещё раз.',
   state_changed: 'Состояние счёта изменилось. Обновите список.',
@@ -201,7 +203,9 @@ function renderMerchants() {
     const settings = btn('Авторизация карты',() => shopAuthorization(shop.id),'secondary');
     settings.dataset.shopAuth = shop.id;
     settings.setAttribute('aria-label','Авторизация карты: ' + shop.name);
-    head.append(info,settings);
+    const shopActions = el('div',undefined,'terminal-settings-actions');
+    shopActions.append(settings,btn('Подписки на тарифы',() => tariffSubscriptions(shop.id)));
+    head.append(info,shopActions);
     block.append(head);
     if (!shop.terminals.length) block.append(el('p','Нет касс. Добавьте кассу, чтобы выставлять счета.','muted'));
     for (const terminal of shop.terminals) {
@@ -314,6 +318,85 @@ function dialog(title, content) {
   if (!$dialog.open) $dialog.showModal();
   return ++state.dialog;
 }
+const tariffSubscriptionStatuses = {
+  offered:'Предложено',accepted:'Принято',declined:'Отклонено',cancelled:'Отменено',withdrawn:'Отозвано',
+};
+async function tariffSubscriptions(merchant) {
+  const view = el('div',undefined,'dialog-stack');
+  view.append(el('p','Загружаем предложения…','muted'));
+  const current = dialog('Подписки на тарифы',view);
+  const path = '/network/merchants/' + encodeURIComponent(merchant) + '/subscriptions';
+  try {
+    const data = await api(path);
+    if (state.dialog !== current || !$dialog.open) return;
+    view.replaceChildren();
+    view.append(el('p','Все списания только в виртуальных VLR с баланса компании. Предложение само ничего не списывает.','muted'));
+    if (!data.items?.length) view.append(el('p','Пока нет предложений подписки.','empty'));
+    const active = data.items?.some(item => item.status === 'accepted');
+    for (const item of data.items || []) {
+      if (!minorString(item.amount_minor) || !Number.isSafeInteger(item.card_bps) || !Number.isSafeInteger(item.period_days)) continue;
+      const row = el('article',undefined,'store');
+      row.append(el('h3',item.title),el('p',tariffSubscriptionStatuses[item.status] || 'Недоступна','muted'));
+      const rateText = String(Math.floor(item.card_bps/100)) + ',' + String(item.card_bps%100).padStart(2,'0') + '%';
+      row.append(el('p',money(item.amount_minor) + ' за ' + item.period_days + ' дн. · VelCard ' + rateText));
+      if (item.status === 'accepted') {
+        row.append(el('p',item.paid_until ? 'Оплачено до ' + deadlineText(item.paid_until*1000)
+          : 'Ожидает первый взнос. До списания действует прежний тариф.','muted'));
+      }
+      const controls = el('div',undefined,'terminal-settings-actions');
+      if (item.status === 'offered') {
+        if (!active && !item.plan_retired) controls.append(btn('Условия и согласие',() => decideTariffSubscription(merchant,item,'accept')));
+        controls.append(btn('Отклонить предложение',() => decideTariffSubscription(merchant,item,'decline')));
+      } else if (item.status === 'accepted') {
+        controls.append(btn('Отменить подписку',() => decideTariffSubscription(merchant,item,'cancel')));
+      }
+      if (controls.childElementCount) row.append(controls);
+      view.append(row);
+    }
+  } catch(e) {
+    if (state.dialog === current && $dialog.open) note('dialog-message',explain(e),true);
+  }
+}
+function decideTariffSubscription(merchant,item,operation) {
+  const form = el('form',undefined,'stack');
+  const accepting = operation === 'accept';
+  const title = accepting ? 'Согласие на подписку' : operation === 'cancel' ? 'Отмена подписки' : 'Отклонение предложения';
+  form.append(el('h3',item.title + ' · версия ' + item.version));
+  if (accepting) {
+    const rateText = String(Math.floor(item.card_bps/100)) + ',' + String(item.card_bps%100).padStart(2,'0') + '%';
+    form.append(el('p','Комиссия VelCard после оплаты: ' + rateText));
+    form.append(el('p','Разрешаете списывать ' + money(item.amount_minor) + ' с баланса компании за каждые '
+      + item.period_days + ' дн. Первый взнос может быть проведён сразу после подтверждения. Ставка применяется после оплаты. '
+      + 'Наступившие взносы проводит оператор; пропущенные дни не начисляются задним числом. Отменить можно в любой момент.'));
+    const check = el('input');
+    check.type = 'checkbox';
+    check.required = true;
+    form.append(field('Я согласен на периодические списания по указанным условиям',check));
+  } else {
+    form.append(el('p',operation === 'cancel'
+      ? 'Новые списания остановятся, а ставка подписки отключится сразу. Проведённые взносы не возвращаются автоматически.'
+      : 'Предложение будет закрыто без списаний.'));
+  }
+  const button = el('button',accepting ? 'Принять условия' : 'Подтвердить','primary');
+  button.type = 'submit';
+  form.append(button,btn('Назад к тарифам',() => tariffSubscriptions(merchant)));
+  const current = dialog(title,form);
+  const key = crypto.randomUUID();
+  form.addEventListener('submit',async e => {
+    e.preventDefault();
+    if (dialogBusy) return;
+    setDialogBusy(true);
+    try {
+      await api('/network/merchants/' + encodeURIComponent(merchant) + '/subscriptions',{
+        method:'POST',key,data:{subscription_id:item.id,operation,version:item.version,confirmed:accepting},
+      });
+      if (state.dialog === current && $dialog.open) void tariffSubscriptions(merchant);
+    } catch (error) {
+      if (state.dialog === current && $dialog.open) note('dialog-message',explain(error),true);
+    } finally {setDialogBusy(false);}
+  });
+}
+
 function field(name,input) {
   const wrapper = el('label',name);
   wrapper.append(input);
