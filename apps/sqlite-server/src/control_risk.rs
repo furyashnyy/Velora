@@ -37,6 +37,9 @@ const RESOURCES: &[Resource] = &[
         table: "control_risk_tariffs_resource",
         columns: &[
             ("currency", "Валюта"),
+            ("scope", "Уровень"),
+            ("merchant", "Мерчант"),
+            ("merchant_id", "ID мерчанта"),
             ("card_bps", "VelCard, б. п."),
             ("qr_free_minor", "QR без комиссии до"),
             ("qr_one_minor", "QR 1% до"),
@@ -45,7 +48,7 @@ const RESOURCES: &[Resource] = &[
             ("used_by_checkout", "Используется в кассе"),
         ],
         numeric: &["qr_free_minor", "qr_one_minor", "qr_two_minor"],
-        search: &["currency"],
+        search: &["currency", "merchant", "merchant_id", "scope"],
     },
     Resource {
         id: "treasury",
@@ -141,9 +144,44 @@ fn create_limit() -> Value {
     )
 }
 
+fn tariff_fields() -> Vec<Value> {
+    vec![
+        field(
+            "card_bps",
+            "Комиссия VelCard, от 200 до 400 б. п.",
+            "number",
+            true,
+        ),
+        field(
+            "qr_free_minor",
+            "Velora Fast Pay без комиссии до, мин. ед.",
+            "number",
+            true,
+        ),
+        field(
+            "qr_one_minor",
+            "Velora Fast Pay 1% до, мин. ед.",
+            "number",
+            true,
+        ),
+        field(
+            "qr_two_minor",
+            "Velora Fast Pay 2% до, мин. ед.; выше 5%",
+            "number",
+            true,
+        ),
+    ]
+}
+
+fn create_tariff() -> Value {
+    let mut fields = tariff_fields();
+    fields.insert(0, field("merchant_id", "ID мерчанта", "text", true));
+    action("create", "Добавить индивидуальный тариф", fields)
+}
+
 pub(crate) fn sections() -> Vec<Value> {
     RESOURCES.iter().map(|r| {
-        let ops=if r.id=="limits" {vec![create_limit()]} else {vec![]};
+        let ops=match r.id {"limits"=>vec![create_limit()],"tariffs"=>vec![create_tariff()],_=>vec![]};
         json!({"id":r.id,"label":r.label,"group":"economy","columns":r.columns.iter()
                .map(|(key,label)|json!({"key":key,"label":label})).collect::<Vec<_>>(),"actions":ops})
     }).collect()
@@ -265,36 +303,28 @@ fn record_actions(section: &str, id: &str, v: &Value) -> Vec<Value> {
                 switch,
             ]
         }
-        "tariffs" => vec![action(
-            "update",
-            "Изменить тариф для новых авторизаций",
-            vec![
-                field(
-                    "card_bps",
-                    "Комиссия VelCard, от 200 до 400 б. п.",
-                    "number",
-                    true,
-                ),
-                field(
-                    "qr_free_minor",
-                    "Velora Fast Pay без комиссии до, мин. ед.",
-                    "number",
-                    true,
-                ),
-                field(
-                    "qr_one_minor",
-                    "Velora Fast Pay 1% до, мин. ед.",
-                    "number",
-                    true,
-                ),
-                field(
-                    "qr_two_minor",
-                    "Velora Fast Pay 2% до, мин. ед.; выше 5%",
-                    "number",
-                    true,
-                ),
-            ],
-        )],
+        "tariffs" => {
+            let mut fields = tariff_fields();
+            fields.push(field(
+                "expected_version",
+                "Текущая версия тарифа",
+                "number",
+                true,
+            ));
+            let mut actions = vec![action(
+                "update",
+                "Изменить тариф для новых авторизаций",
+                fields,
+            )];
+            if v["scope"] == "merchant" {
+                actions.push(if v["used_by_checkout"] == 1 {
+                    action("disable", "Отключить и вернуться к общему тарифу", vec![])
+                } else {
+                    action("enable", "Включить индивидуальный тариф", vec![])
+                });
+            }
+            actions
+        }
         "antifraud" if v["kind"] == "rule" => {
             let switch = if v["status"] == "enabled" {
                 action("disable", "Отключить", vec![])
@@ -371,10 +401,20 @@ pub(crate) async fn mutate(
     verb: &str,
     body: &Value,
 ) -> Api<Option<Mutation>> {
+    apply_mutation(tx, section, id, verb, body).await
+}
+
+async fn apply_mutation(
+    tx: &mut Transaction<'_, Sqlite>,
+    section: &str,
+    id: &str,
+    verb: &str,
+    body: &Value,
+) -> Api<Option<Mutation>> {
     let Some(r) = resource(section) else {
         return Ok(None);
     };
-    let is_create = section == "limits" && id == "new" && verb == "create";
+    let is_create = matches!(section, "limits" | "tariffs") && id == "new" && verb == "create";
     let before = if is_create {
         None
     } else {
@@ -460,7 +500,7 @@ pub(crate) async fn mutate(
                 .execute(&mut **tx)
                 .await?;
         }
-        ("tariffs", "update") => {
+        ("tariffs", "update" | "create") => {
             let card = bounded(body, "card_bps", 200, 400)?;
             let qr0 = bounded(body, "qr_free_minor", 0, MONEY_MAX)?;
             let qr1 = bounded(body, "qr_one_minor", 1, MONEY_MAX)?;
@@ -468,10 +508,58 @@ pub(crate) async fn mutate(
             if !(qr0 < qr1 && qr1 < qr2) {
                 return Err(bad("tariff_threshold_order"));
             }
-            let changed=sqlx::query("UPDATE payment_tariffs SET card_bps=?,qr_free_minor=?,qr_one_minor=?,qr_two_minor=?,version=version+1 WHERE currency=? AND version<1000000000")
-                .bind(card).bind(qr0).bind(qr1).bind(qr2).bind(id).execute(&mut **tx).await?;
+            let changed = if verb == "create" {
+                let merchant = input(body, "merchant_id", 128)?;
+                let valid: bool =
+                    sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM merchants WHERE id=?)")
+                        .bind(&merchant)
+                        .fetch_one(&mut **tx)
+                        .await?;
+                if !valid {
+                    return Err(bad("unknown_tariff_merchant"));
+                }
+                result_id = format!("merchant:{merchant}");
+                sqlx::query("INSERT INTO control_merchant_payment_tariffs(merchant_id,card_bps,qr_free_minor,qr_one_minor,qr_two_minor) VALUES(?,?,?,?,?) ON CONFLICT(merchant_id) DO NOTHING")
+                    .bind(merchant).bind(card).bind(qr0).bind(qr1).bind(qr2).execute(&mut **tx).await?
+            } else {
+                let version = bounded(body, "expected_version", 1, 999_999_999)?;
+                let (sql, key) = if let Some(merchant) = id.strip_prefix("merchant:") {
+                    (
+                        "UPDATE control_merchant_payment_tariffs SET card_bps=?,qr_free_minor=?,qr_one_minor=?,qr_two_minor=?,version=version+1 WHERE merchant_id=? AND version=?",
+                        merchant,
+                    )
+                } else {
+                    (
+                        "UPDATE payment_tariffs SET card_bps=?,qr_free_minor=?,qr_one_minor=?,qr_two_minor=?,version=version+1 WHERE currency=? AND version=?",
+                        id,
+                    )
+                };
+                sqlx::query(sql)
+                    .bind(card)
+                    .bind(qr0)
+                    .bind(qr1)
+                    .bind(qr2)
+                    .bind(key)
+                    .bind(version)
+                    .execute(&mut **tx)
+                    .await?
+            };
             if changed.rows_affected() != 1 {
-                return Err(conflict("tariff_version_limit"));
+                return Err(conflict(if verb == "create" {
+                    "merchant_tariff_exists"
+                } else {
+                    "tariff_changed"
+                }));
+            }
+        }
+        ("tariffs", "enable" | "disable") => {
+            let merchant = id
+                .strip_prefix("merchant:")
+                .ok_or_else(|| bad("invalid_control_field"))?;
+            let changed=sqlx::query("UPDATE control_merchant_payment_tariffs SET enabled=?,version=version+1 WHERE merchant_id=? AND version<1000000000")
+                .bind(verb=="enable").bind(merchant).execute(&mut **tx).await?;
+            if changed.rows_affected() != 1 {
+                return Err(conflict("tariff_changed"));
             }
         }
         ("antifraud", "update") => {
@@ -515,4 +603,56 @@ pub(crate) async fn mutate(
         from_state: before.map(|v| v.to_string()),
         to_state: Some(after.to_string()),
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[tokio::test]
+    async fn catalog_mutates_and_lists_exact_string_amounts_and_enforces_tariff_version() {
+        let path = std::env::temp_dir().join(format!("velora-risk-{}.sqlite3", Uuid::new_v4()));
+        let db = crate::core::open(&path).await.unwrap();
+        let limit = {
+            let mut tx = db.begin().await.unwrap();
+            let out=apply_mutation(&mut tx,"limits","new","create",&json!({
+                "scope":"global","subject":"*","operation":"authorization","currency":"SIM:VLR","max_minor":"1000000000000"
+            })).await.unwrap().unwrap();
+            assert!(out.from_state.is_none());
+            tx.commit().await.unwrap();
+            out.response["id"].as_str().unwrap().to_string()
+        };
+        let row = detail(&db, "limits", &limit).await.unwrap().unwrap();
+        assert_eq!(row["record"]["max_minor"], "1000000000000");
+        assert_eq!(row["actions"][1]["id"], "disable");
+        assert_eq!(
+            list(&db, "limits", "auth", 1, "-max_minor")
+                .await
+                .unwrap()
+                .unwrap()["total"],
+            1
+        );
+        assert_eq!(
+            list(&db, "limits", "%", 1, "id").await.unwrap().unwrap()["total"],
+            0
+        );
+        let mut tx = db.begin().await.unwrap();
+        let body = json!({"card_bps":250,"qr_free_minor":0,"qr_one_minor":1,"qr_two_minor":2,"expected_version":1});
+        let out = apply_mutation(&mut tx, "tariffs", "SIM:VLR", "update", &body)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(out.response["record"]["version"], 2);
+        let err = apply_mutation(&mut tx, "tariffs", "SIM:VLR", "update", &body)
+            .await
+            .err()
+            .expect("stale tariff edit must be rejected");
+        assert_eq!(err.1, "tariff_changed");
+        tx.commit().await.unwrap();
+        assert_eq!(
+            detail(&db, "tariffs", "SIM:VLR").await.unwrap().unwrap()["record"]["card_bps"],
+            250
+        );
+        db.close().await;
+        std::fs::remove_file(path).unwrap();
+    }
 }

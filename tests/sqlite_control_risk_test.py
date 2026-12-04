@@ -102,6 +102,25 @@ class ControlRisk(unittest.TestCase):
         self.assertEqual(f.bal(f.b),49000)
         self.assertCountEqual([f.status(p),f.status(q)],['authorized','pending'])
 
+    def test_individual_tariff_applies_by_merchant_then_falls_back_without_repricing(self):
+        f=self.f
+        p=f.intent(1000)
+        first=f.authorize(p,1000)
+        self.db.execute("INSERT INTO control_merchant_payment_tariffs(merchant_id,qr_free_minor,qr_one_minor,qr_two_minor,card_bps) VALUES(?,0,1,2,400)",(f.m,))
+        q=f.intent(1000)
+        second=f.authorize(q,1000)
+        row=self.db.execute("SELECT id,card_bps,merchant,used_by_checkout FROM control_risk_tariffs_resource WHERE merchant_id=?",(f.m,)).fetchone()
+        self.assertEqual(row,(f'merchant:{f.m}',400,'Company',1))
+        self.assertEqual(self.db.execute("SELECT fast_bps FROM payment_tariff_rates WHERE id=?",(q,)).fetchone()[0],500)
+        self.db.execute("UPDATE control_merchant_payment_tariffs SET enabled=0,version=2 WHERE merchant_id=?",(f.m,))
+        r=f.intent(1000)
+        third=f.authorize(r,1000)
+        self.assertEqual([self.db.execute('SELECT fee_minor FROM payment_actions WHERE id=?',(x,)).fetchone()[0]
+            for x in [first,second,third]],[20,40,20])
+        self.assertEqual(self.db.execute("SELECT fast_bps FROM payment_tariff_rates WHERE id=?",(r,)).fetchone()[0],0)
+        with self.assertRaisesRegex(sqlite3.IntegrityError,'tariff_changed'):
+            self.db.execute("UPDATE control_merchant_payment_tariffs SET enabled=1 WHERE merchant_id=?",(f.m,))
+
     def test_tariff_snapshot_and_currency_specific_treasury(self):
         f=self.f
         p=f.intent(1000)
