@@ -3408,8 +3408,8 @@
     },
     {
       "path": "tests/sqlite_http_adapter_test.py",
-      "bytes": 6410,
-      "sha256": "50ce72d46c472bd8c3834590faea4fde910f137f52f1f0c3a3669db01a639db3"
+      "bytes": 6614,
+      "sha256": "754671c504c9bec1819174397788c7a69a453360fab2857adebfe88c3f617c7b"
     },
     {
       "path": "tests/sqlite_institutions_test.py",

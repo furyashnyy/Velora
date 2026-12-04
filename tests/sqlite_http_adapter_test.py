@@ -43,6 +43,9 @@ class Config(unittest.TestCase):
     retired={('/api/v1/shop/products','get','economy::shop'),
              ('/api/v1/shop/purchases','post','economy::buy')}
     old_methods,new_methods=methods(old),methods(new)
+    # The public route is unchanged; the readiness implementation moved out of main.
+    self.assertIn(('/healthz','get','health::route'),new_methods)
+    old_methods.discard(('/healthz','get','health'))
     self.assertTrue(retired.issubset(old_methods))
     self.assertFalse(retired.intersection(new_methods))
     self.assertEqual(old_methods.difference(new_methods),retired)
