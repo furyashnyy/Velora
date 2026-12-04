@@ -259,6 +259,23 @@ const SPECS: &[Spec] = &[
         query: "SELECT b.id,b.state,b.created_at,b.finished_at,b.bytes,b.error_class,u.username AS operator FROM control_backups b JOIN users u ON u.id=b.requested_by",
     },
     Spec {
+        id: "scenarios",
+        label: "Сценарии симулятора",
+        group: "control",
+        order: "created_at",
+        columns: &[
+            ("profile", "Профиль"),
+            ("state", "Состояние"),
+            (
+                "base_version",
+                "Версия на момент предварительного просмотра",
+            ),
+            ("after_hold_seconds", "Резерв, с"),
+            ("created_at", "Подготовлен"),
+        ],
+        query: "SELECT s.id,s.profile,CASE WHEN s.state='planned' AND s.expires_at<=unixepoch() THEN 'expired' ELSE s.state END AS state,s.base_version,s.applied_version,s.before_enabled,s.before_hold_seconds,s.after_enabled,s.after_hold_seconds,s.created_at,s.expires_at,s.resolved_at,u.username AS operator FROM control_scenarios s JOIN users u ON u.id=s.requested_by",
+    },
+    Spec {
         id: "settings",
         label: "Конфигурация",
         group: "control",
@@ -305,6 +322,9 @@ pub(crate) fn sections() -> Vec<Value> {
         }
         if spec.id == "backups" && crate::control_backup::enabled() {
             v["actions"]=json!([operation("create","Создать локальный снимок базы",vec![])]);
+        }
+        if spec.id == "scenarios" && crate::control_scenarios::enabled() {
+            v["actions"]=json!([crate::control_scenarios::can_plan()]);
         }
         if spec.id == "reports" {
             v["export_url"]=json!("/api/v1/control/resources/reports/export");
@@ -577,6 +597,10 @@ pub(crate) async fn detail(
             );
             Vec::new()
         }
+        "scenarios" => {
+            crate::control_scenarios::describe(&mut record);
+            crate::control_scenarios::action_list(&record)
+        }
         "webhooks" if record["status"] == "retry" => {
             vec![operation("retry", "Повторить доставку", vec![])]
         }
@@ -650,6 +674,8 @@ pub(crate) async fn mutate(
     body: &Value,
 ) -> Api<Option<Mutation>> {
     match (section, action) {
+        ("scenarios", _) => crate::control_scenarios::mutate(tx, actor, id, action, body).await,
+
         ("backups", "create") if id == "new" => {
             if actor.role != "owner" {
                 return Err(ApiError(StatusCode::FORBIDDEN, "forbidden"));
