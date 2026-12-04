@@ -3,6 +3,11 @@ const $=id=>document.getElementById(id); let token='',registering=false,account=
 let passwordless=false;
 const checkoutSearch=new URLSearchParams(location.search);
 const checkoutParam=checkoutSearch.get('checkout')||'';
+const staticPayParam=checkoutSearch.get('fast-pay-link')||'';
+const staticPayLink=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(staticPayParam)?staticPayParam:'';
+if(staticPayLink){try{sessionStorage.setItem('velora.pending_fast_pay_link',staticPayLink)}catch{}}
+function pendingFastPayLink(){let id=staticPayLink;try{id=id||sessionStorage.getItem('velora.pending_fast_pay_link')||''}catch{}return uuid().test(id)?id:'';}
+
 const directPaymentId=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(checkoutParam)?checkoutParam:'';
 const fastPayLaunch=location.pathname==='/mini/bank'&&checkoutSearch.get('fast')==='1';
 if(directPaymentId){document.body?.classList.add('hosted-checkout');try{sessionStorage.setItem('velora.pending_checkout',directPaymentId)}catch{}}
@@ -437,11 +442,19 @@ async function authEnter(data){
   await saveSession(token);epoch++;clearAuthSecrets();
   $('auth').hidden=true;$('dashboard').hidden=false;
   $('recent').setAttribute('aria-busy','true');
-  const checkoutId=pendingCheckoutId();
-  const requested=checkoutId||fastPayLaunch?'checkout':location.pathname==='/atm'?'atm':location.pathname==='/merchant'?'network':location.hash.slice(1);show(VIEW_TITLES[requested]?requested:'overview',{replace:true});
+  const checkoutId=pendingCheckoutId(),staticLink=pendingFastPayLink();
+  const requested=checkoutId||staticLink||fastPayLaunch?'checkout':location.pathname==='/atm'?'atm':location.pathname==='/merchant'?'network':location.hash.slice(1);show(VIEW_TITLES[requested]?requested:'overview',{replace:true});
   await refresh({me});
   if(fastPayLaunch&&homeQrPhone()&&typeof showFastPayScanner==='function')showFastPayScanner();
-  if(checkoutId&&typeof lookupCheckout==='function'){document.body.classList.add('hosted-checkout');try{sessionStorage.removeItem('velora.pending_checkout')}catch{}$('payment-id').value=checkoutId;await lookupCheckout(checkoutId,{byNumber:!fastPayLaunch,scanned:fastPayLaunch});}
+  if(staticLink&&typeof openStaticFastPay==='function'){
+    try{
+      const id=await openStaticFastPay(staticLink);
+      try{sessionStorage.removeItem('velora.pending_fast_pay_link');sessionStorage.removeItem('velora.pending_checkout')}catch{}
+      const target=new URL(location.href);target.searchParams.delete('fast-pay-link');target.searchParams.set('checkout',id);history.replaceState(null,'',target);
+      document.body.classList.add('hosted-checkout');$('payment-id').value=id;
+      await lookupCheckout(id,{byNumber:!MINI_BANK,scanned:MINI_BANK});
+    }catch(error){msg('checkout-message',error.status===404?'Платёжная ссылка недоступна.':err(error),true);}
+  }else if(checkoutId&&typeof lookupCheckout==='function'){document.body.classList.add('hosted-checkout');try{sessionStorage.removeItem('velora.pending_checkout')}catch{}$('payment-id').value=checkoutId;await lookupCheckout(checkoutId,{byNumber:!fastPayLaunch,scanned:fastPayLaunch});}
   if(typeof openRequestFragment==='function')openRequestFragment();
 }
 let oidcPending=false;
@@ -1036,6 +1049,14 @@ function homeQrPhone(){
     $('home-qr-instructions').hidden=true;$('home-qr-copy-status').textContent='';
     $('home-qr-merchant').textContent='';$('home-qr-amount').textContent='';
   }
+  async function openScanned(qr,n,e){
+    if(!active(n,e))return;
+    if(!qr){await openOrder(null,n,e);return;}
+    if(!qr.staticLink){await openOrder(qr.id,n,e);return;}
+    report('Проверяем платёжную ссылку…');
+    try{const id=await openStaticFastPay(qr.id);if(active(n,e))await openOrder(id,n,e);}
+    catch(error){if(active(n,e))report(error.status===404?'Платёжная ссылка недоступна.':err(error),true);}
+  }
   async function openOrder(id,n,e){
     if(!active(n,e))return;
     if(!id){report('Это не QR Velora Fast Pay. Попробуйте ещё раз.',true);return;}
@@ -1084,7 +1105,7 @@ function homeQrPhone(){
           tg.showScanQrPopup({text:'Наведите камеру на QR Velora Fast Pay'},text=>{
             if(!active(n,e))return true;
             stopWatchingNative();
-            void openOrder(fastPayPaymentId(text),n,e);
+            void openScanned(decodeFastPayQr(text),n,e);
             return true;
           });
           return;
@@ -1116,8 +1137,10 @@ function homeQrPhone(){
       frame=await createImageBitmap(photo);
       const hits=await new BarcodeDetector({formats:['qr_code']}).detect(frame);
       if(!active(n,e))return;
-      const ids=[...new Set(hits.map(hit=>fastPayPaymentId(hit.rawValue)).filter(Boolean))];
-      if(ids.length===1)await openOrder(ids[0],n,e);
+      const hitsByCode=new Map();
+      for(const hit of hits){const qr=decodeFastPayQr(hit.rawValue);if(qr)hitsByCode.set(qr.staticLink+':'+qr.id,qr);}
+      const codes=[...hitsByCode.values()];
+      if(codes.length===1)await openScanned(codes[0],n,e);
       else report('Нужен один QR Velora Fast Pay. Попробуйте ещё раз.',true);
     }catch{if(active(n,e))report('Не удалось прочитать QR. Попробуйте ещё раз.',true);}
     finally{frame?.close();}

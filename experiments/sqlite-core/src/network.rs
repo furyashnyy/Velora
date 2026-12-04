@@ -79,10 +79,11 @@ async fn step_with_method(tx:&mut Transaction<'_,Sqlite>,u:Option<&str>,pid:&str
       .bind(pid).fetch_one(&mut **tx).await?;
    return Ok(transition_result(pid,if full{"refunded"}else{&p.status},true,captured));
   }
-  if p.status!="pending"||p.expired!=0{return Err(Error::Final);}let (account,book,enabled,seconds):(String,String,bool,i64)=sqlx::query_as(
+  if p.status!="pending"||p.expired!=0{return Err(Error::Final);}fast_pay_control::check_payment_link_in_tx(tx,pid,u).await?;let (account,book,enabled,seconds):(String,String,bool,i64)=sqlx::query_as(
       "SELECT c.account_id,c.book,COALESCE(i.enabled,1),COALESCE(i.hold_seconds,900)
        FROM payment_eligible_cards c LEFT JOIN issuer_authorization_settings i ON i.bank_id=c.book WHERE c.id=? AND c.owner_id=?"
   ).bind(c).bind(u).fetch_optional(&mut **tx).await?.ok_or(Error::CardUnavailable)?;
+  if method==payment_fees::Method::FastPay{fast_pay_control::check_route_in_tx(tx,&book).await?;}
   if p.card_authorization {
     if !enabled{return Err(Error::PreauthorizationDisabled);}
     issuer_hold_seconds=Some(seconds);
