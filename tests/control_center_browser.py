@@ -35,6 +35,7 @@ def main():
             initial = ok(api(port,'/api/v1/auth/register',owner,host=host))['token']
             ok(api(port,'/api/v1/auth/register',visitor,host=host))
             auth = {'Authorization':'Bearer '+initial}
+            source = ok(api(port,'/api/v1/me',headers=auth,host=host))['accounts'][0]['id']
             enrollment = ok(api(port,'/api/v1/security/mfa/begin',{'password':owner['password']},headers=auth,host=host))
             counter = int(time.time())//30
             secret = enrollment['secret']
@@ -101,6 +102,35 @@ def main():
                 if shots:
                     Path(shots).mkdir(parents=True,exist_ok=True)
                     root_page.screenshot(path=str(Path(shots)/'control-live-desktop.png'), full_page=True)
+                # Go through the actual expense UI: maker's request is pending,
+                # not an instantaneous adjustment, and the maker cannot review it.
+                expense = nav.get_by_role('button',name='Операционные расходы',exact=True)
+                if not expense.is_visible():
+                    nav.get_by_role('button',name='Эксплуатация',exact=True).click()
+                expense.click()
+                page.get_by_role('button',name='Пополнить бюджет из своих средств',exact=True).click()
+                fields=page.locator('#detail')
+                fields.get_by_label('ID своего депозитного счёта для взноса').fill(source)
+                fields.get_by_label('Сумма в минимальных единицах валюты счёта').fill('1200')
+                fields.get_by_label('Номер документа',exact=False).fill('UI-TEST-1')
+                fields.get_by_label('Основание',exact=True).fill('Проверка интерфейса на тестовом счёте')
+                fields.get_by_role('button',name='Проверить действие').click()
+                expect(fields.get_by_text('UI-TEST-1',exact=True)).to_be_visible()
+                fields.get_by_role('button',name='Отправить на проверку').click()
+                expect(page.locator('#drawer')).not_to_be_visible()
+                expect(page.locator('#notice')).to_have_text('Заявка ожидает подтверждения другого администратора. Средства не перемещены.')
+                expect(page.get_by_text('UI-TEST-1',exact=True)).to_be_visible()
+                if shots:
+                    root_page.screenshot(path=str(Path(shots)/'control-pending-notice-desktop.png'), full_page=True)
+                page.get_by_text('UI-TEST-1',exact=True).click()
+                expect(fields.get_by_text('UI-TEST-1',exact=True)).to_be_visible()
+                assert not fields.locator('button').all(), 'maker should not see review actions'
+                if shots:
+                    root_page.screenshot(path=str(Path(shots)/'control-operating-request-desktop.png'), full_page=True)
+                page.locator('#close-detail').click()
+                nav.get_by_role('button',name='Отчётность',exact=True).click()
+                expect(page.locator('#list-body')).to_contain_text('Это не полная прибыль бизнеса.')
+                expect(page.get_by_role('button',name='Скачать CSV')).to_be_visible()
                 root_page.set_viewport_size({'width':390,'height':844})
                 expect(page.locator('#open-nav')).to_be_visible()
                 page.locator('#open-nav').click()
@@ -111,7 +141,7 @@ def main():
                 if shots:
                     root_page.screenshot(path=str(Path(shots)/'control-live-mobile.png'), full_page=True)
                 assert not errors, errors
-    print('PASS: real Chromium with password+TOTP, participant drilldown and narrow mobile navigation')
+    print('PASS: real Chromium with password+TOTP, participant drilldown, maker-only expense request and narrow navigation')
 
 
 if __name__ == '__main__':

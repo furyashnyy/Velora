@@ -6,10 +6,13 @@ TREASURY='00000000-0000-4000-8000-000000000005'
 def scalar(db,sql,*params):return db.execute(sql,params).fetchone()[0]
 class Network(unittest.TestCase):
  legacy=False
+ schema_through=None  # Use an earlier real schema when testing upgrades with data.
  def setUp(self):
     self.tmp=tempfile.TemporaryDirectory();self.path=pathlib.Path(self.tmp.name)/'db';self.db=connect(self.path);self.db.execute('PRAGMA journal_mode=WAL')
+    through=getattr(self,'schema_through',None)  # Some standalone suites reuse Network.setUp.
     for p in sorted((ROOT/'migrations').glob('*.sql')):
      if self.legacy and p.name[:4]>='0037':break
+     if through is not None and int(p.name[:4])>through:break
      self.db.executescript(p.read_text())
     self.u,self.a=register(self.db,'alice',b'a'*32);self.v,self.b=register(self.db,'bob',b'b'*32);self.w,self.c=register(self.db,'charlie',b'c'*32)
     transfer(self.db,b'b'*32,uid(),self.b,self.a,100000);transfer(self.db,b'c'*32,uid(),self.c,self.a,100000)

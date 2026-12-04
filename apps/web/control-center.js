@@ -129,6 +129,12 @@ async function read(slot, path, done, failed) {
   }
 }
 function errorText(error) {
+  const expenseError = {independent_approval_required:"Инициатор не может подтвердить свою заявку.",
+    operating_account_ineligible:"Счёт недоступен для этой операции. Для расхода нужен пополненный бюджет банка и валюты получателя; получатель не может проводить свою выплату.",
+    duplicate_expense_reference:"Документ с таким номером уже зарегистрирован для этого счёта.",
+    expense_already_decided:"По этой заявке уже принято решение.",invalid_document_reference:"Введите номер документа латиницей: до 64 знаков.",
+    insufficient_funds:"Недостаточно доступных средств для операции."};
+  if (Object.hasOwn(expenseError,error.code)) return expenseError[error.code];
   if (error.status === 403) return "Для этого запроса недостаточно прав.";
   if (error.status === 404) return "Запись или раздел больше недоступны.";
   if (error.status === 429) return "Слишком много запросов. Попробуйте немного позже.";
@@ -452,6 +458,10 @@ function loadList() {
     state.page = data.page;
     $("list-count").textContent = number.format(data.total);
     body.replaceChildren();
+    // Display the calculation scope even before the first expense is paid.
+    if (section.id === "reports" && typeof data.coverage === "string" && data.coverage.trim()) {
+      body.append(node("p","meta report-coverage",data.coverage));
+    }
     if (data.rows.length) {
       body.append(makeTable(section,columns(section),data.rows,true,id => openDetail(id)));
     } else {
@@ -515,6 +525,11 @@ function columnLabel(c) {
   return /_minor$/.test(c.key) ? String(c.label).replace(/,\s*мин\.\s*ед\.?$/i,"") : c.label;
 }
 function cellValue(key, data, currency) {
+  if (state.current?.id === "platform-expenses" && ["kind","category","status"].includes(key)) {
+    const words = {fund:"Взнос в бюджет",expense:"Оплата расхода",funding:"Финансирование",services:"Услуги",
+      infrastructure:"Инфраструктура",support:"Поддержка",other:"Прочее",rejected:"Отклонено",settled:"Проведено",pending:"Ожидает решения"};
+    if (Object.hasOwn(words,data)) return node("span",key === "status" ? "pill" : "",words[data]);
+  }
   if (/_minor$/.test(key)) return moneyValue(data,currency);
   if (["created_at","updated_at","expires_at"].includes(key) && /^-?\d{1,11}$/.test(String(data))) {
     const date = new Date(Number(data) * 1000);
@@ -710,6 +725,10 @@ const detailLabels = new Map(Object.entries({
   username:"Логин", owners:"Владельцы", licenses:"Лицензии", web_sessions:"Веб-сессии", mini_sessions:"Сессии Mini App",
   actor_id:"Идентификатор автора", operation_id:"Идентификатор операции", payment_id:"Идентификатор платежа",
   user_id:"Идентификатор пользователя", account_id:"Идентификатор счёта", card_id:"Идентификатор карты",
+  reference:"Номер документа",category:"Статья",proposer:"Инициатор",reviewer:"Проверил",settlement_id:"Проведённая операция",
+  outcome_reason:"Основание решения",decided_at:"Решение принято",budget_balance_minor:"Текущий остаток бюджета",
+  restricted_fee_change_minor:"Изменение защищённых долей",subscription_income_minor:"Доход от подписок",
+  operating_expense_minor:"Проведённые расходы",tracked_result_minor:"Результат по учтённым операциям",
   issuer:"Эмитент", issuers:"Эмитенты", reserve_positions:"Резервные позиции", changes:"Изменения"
 }));
 const eventNames = new Map(Object.entries({
@@ -921,15 +940,17 @@ function reviewAction(action,payload,preview) {
   if (!target) return;
   if (target.kind === "bulk") payload.ids = target.ids;
   const identifier = target.kind === "bulk" ? ["Записи",target.ids.join(", ")] : ["Запись",target.kind === "create" ? "Новая" : String(target.id)];
+  const submitsForReview = state.current.id === "platform-expenses" && target.kind === "create" && ["fund","expense"].includes(action.id);
+  const confirmLabel = submitsForReview ? "Отправить на проверку" : "Подтвердить и выполнить";
   const review = node("div","review");
   review.append(node("h3","","Подтверждение действия"),
-    node("p","","Проверьте запись и значения перед отправкой."),
+    node("p","",submitsForReview ? "Сейчас будет создана заявка. Средства перемещаются только после подтверждения другим администратором." : "Проверьте запись и значения перед отправкой."),
     namedValues([["Действие",action.label],["Раздел",state.current.label],identifier,...preview]));
   const controls = node("div","actions");
   const errorBox = node("p","error-text");
   errorBox.setAttribute("role","alert");
   const back = button("Изменить","button",() => editAction(action,payload));
-  const confirm = button("Подтвердить и выполнить","button primary",async () => {
+  const confirm = button(confirmLabel,"button primary",async () => {
     if (sending) return;
     if (!state.csrf) {
       errorBox.textContent = "Сервер не выдал токен подтверждения. Обновите доступ к консоли.";
@@ -947,11 +968,13 @@ function reviewAction(action,payload,preview) {
     confirm.textContent = "Отправка…";
     errorBox.textContent = "";
     try {
-      await request(url, {method:"POST",headers:{"Content-Type":"application/json","X-CSRF-Token":state.csrf,
+      const receipt = await request(url, {method:"POST",headers:{"Content-Type":"application/json","X-CSRF-Token":state.csrf,
         "Idempotency-Key":pendingActions.get(signature)},body});
       pendingActions.delete(signature);
       closeDetail();
-      $("notice").textContent = "Выполнено: " + action.label + ".";
+      $("notice").textContent = !submitsForReview ? "Выполнено: " + action.label + "."
+        : receipt?.status === "pending" ? "Заявка ожидает подтверждения другого администратора. Средства не перемещены."
+        : "Заявка отправлена. Проверьте её состояние в списке.";
       loadList();
     } catch (error) {
       if (denied(error)) return;
@@ -962,7 +985,7 @@ function reviewAction(action,payload,preview) {
       errorBox.textContent = errorText(error) + " Проверьте состояние записи перед повторным подтверждением.";
     } finally {
       sending = confirm.disabled = back.disabled = $("close-detail").disabled = false;
-      confirm.textContent = "Подтвердить и выполнить";
+      confirm.textContent = confirmLabel;
     }
   });
   controls.append(confirm,back);

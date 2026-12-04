@@ -13,6 +13,9 @@ use sha2::{Digest, Sha256};
 use sqlx::{Sqlite, SqliteConnection, SqlitePool, Transaction};
 use uuid::Uuid;
 
+#[path = "subscription_renewals.rs"]
+pub(crate) mod renewals;
+
 const SECTION: &str = "tariff-subscriptions";
 const TABLE: &str = "control_tariff_subscriptions_resource";
 const PAGE: u32 = 25;
@@ -166,8 +169,11 @@ pub(crate) async fn detail(
         _ => vec![],
     };
     if item["kind"] == "subscription" {
+        item["renewal"] = sqlx::query_scalar::<_,String>("SELECT json_object('id',id,'status',status,'plan_id',plan_id,'version',version,'amount_minor',CAST(amount_minor AS TEXT),'period_days',period_days,'first_due',first_due,'expires_at',expires_at,'max_count',max_count,'remaining',remaining,'next_due',next_due) FROM subscription_renewal_latest WHERE subscription_id=?").bind(id).fetch_optional(&mut *tx).await?.map(decode).transpose()?.unwrap_or(Value::Null);
         item["charges"]=json!(sqlx::query_scalar::<_,String>(
-            "SELECT json_object('id',id,'amount_minor',CAST(amount_minor AS TEXT),'paid_from',paid_from,'paid_until',paid_until)
+            "SELECT json_object('id',id,'amount_minor',CAST(amount_minor AS TEXT),'paid_from',paid_from,'paid_until',paid_until,
+             'source',CASE WHEN idempotency_key GLOB 'renewal:*' THEN 'scheduled' ELSE 'operator' END,
+             'mandate_id',CASE WHEN idempotency_key GLOB 'renewal:*' THEN substr(idempotency_key,9,36) END)
             FROM tariff_subscription_charges WHERE subscription_id=? ORDER BY paid_from DESC,id LIMIT 25")
           .bind(id).fetch_all(&mut *tx).await?.into_iter().map(decode).collect::<Result<Vec<_>,_>>()?);
     }
@@ -376,13 +382,14 @@ pub(crate) async fn merchant_list(
         .ok_or(NOT_FOUND)?;
     let rows=sqlx::query_scalar::<_,String>(
         "SELECT json_object('id',s.id,'status',s.status,'title',p.title,'version',p.version,
-         'amount_minor',CAST(p.amount_minor AS TEXT),'period_days',p.period_days,'card_bps',p.card_bps,
+         'plan_id',p.id,'amount_minor',CAST(p.amount_minor AS TEXT),'period_days',p.period_days,'card_bps',p.card_bps,
+         'renewal',json((SELECT json_object('id',r.id,'status',r.status,'remaining',r.remaining,'next_due',r.next_due,'first_due',r.first_due,'max_count',r.max_count,'expires_at',r.expires_at) FROM subscription_renewal_latest r WHERE r.subscription_id=s.id)),
          'due_at',s.due_at,'paid_until',s.paid_until,'plan_retired',json(CASE p.retired WHEN 1 THEN 'true' ELSE 'false' END))
          FROM tariff_subscriptions s JOIN tariff_subscription_plans p ON p.id=s.plan_id WHERE s.merchant_id=?
          ORDER BY CASE s.status WHEN 'accepted' THEN 0 WHEN 'offered' THEN 1 ELSE 2 END,s.offered_at DESC,s.id LIMIT 30")
       .bind(&merchant).fetch_all(&mut *tx).await?.into_iter().map(decode).collect::<Result<Vec<_>,_>>()?;
     tx.commit().await?;
-    Ok(Json(json!({"items":rows})))
+    Ok(Json(json!({"items":rows,"renewals_available":renewals::available()})))
 }
 
 #[derive(Deserialize)]

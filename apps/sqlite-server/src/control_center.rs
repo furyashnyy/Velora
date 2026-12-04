@@ -102,6 +102,7 @@ fn sections() -> Vec<Value> {
     result.extend(crate::control_subscriptions::sections());
     result.extend(control_finance_api::sections());
     result.extend(control_adjustments::sections());
+    result.extend(crate::control_expenses::sections());
     result.extend(control_invites::sections());
     result.extend(crate::control_developer_usage::sections());
     result.extend(crate::control_developer_approvals::sections());
@@ -178,6 +179,7 @@ async fn records(db: &SqlitePool, section: &str, q: &str, page: u32, sort: &str)
     if let Some(value) = crate::control_subscriptions::list(db, section, q, page, sort).await? { return Ok(value); }
     if let Some(value) = control_finance_api::list(db, section, q, page, sort).await? { return Ok(value); }
     if let Some(value) = control_adjustments::list(db, section, q, page, sort).await? { return Ok(value); }
+    if let Some(value) = crate::control_expenses::list(db, section, q, page, sort).await? { return Ok(value); }
     if let Some(value) = control_invites::list(db, section, q, page, sort).await? { return Ok(value); }
     if let Some(value) = crate::control_developer_usage::list(db, section, q, page, sort).await? { return Ok(value); }
     crate::control_developer_approvals::list(db, section, q, page, sort).await?.ok_or_else(not_found)
@@ -320,12 +322,13 @@ pub(crate) async fn detail(
         else if let Some(value) = crate::control_subscriptions::detail(&app.db, &section, &id).await? { value }
         else if let Some(value) = control_finance_api::detail(&app.db, &section, &id).await? { value }
         else if let Some(value) = control_adjustments::detail(&app.db, &section, &id).await? { value }
+        else if let Some(value) = crate::control_expenses::detail(&app.db, &section, &id).await? { value }
         else if let Some(value) = control_invites::detail(&app.db, &section, &id).await? { value }
         else if let Some(value) = crate::control_developer_usage::detail(&app.db, &section, &id).await? { value }
         else { crate::control_developer_approvals::detail(&app.db, &section, &id).await?.ok_or_else(not_found)? };
     redact_actions(&actor, &section, &mut result);
     if section == "admins" && id == actor.user_id { result["actions"] = json!([]); }
-    if section == "financial-operations" && result["record"]["proposer"] == actor.user_id {
+    if matches!(section.as_str(), "financial-operations" | "platform-expenses") && result["record"]["proposer"] == actor.user_id {
         if let Some(actions) = result["actions"].as_array_mut() {
             actions.retain(|a| !matches!(a["id"].as_str(),Some("approve" | "reject")));
         }
@@ -364,6 +367,7 @@ async fn dispatch(
     if let Some(r) = crate::control_subscriptions::mutate(tx, actor, section, id, action, body, key).await? { return Ok(r); }
     if let Some(r) = control_finance_api::mutate(tx, actor, section, id, action, body, key).await? { return Ok(r); }
     if let Some(r) = control_adjustments::mutate(tx, actor, section, id, action, body).await? { return Ok(r); }
+    if let Some(r) = crate::control_expenses::mutate(tx, actor, section, id, action, body).await? { return Ok(r); }
     if let Some(r) = control_invites::mutate(tx, actor, section, id, action, body).await? { return Ok(r); }
     crate::control_developer_approvals::mutate(tx, actor, section, id, action, body).await?.ok_or_else(not_found)
 }

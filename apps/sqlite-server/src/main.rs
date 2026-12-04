@@ -45,6 +45,7 @@ mod control_risk;
 mod control_subscriptions;
 mod control_finance_api;
 mod control_adjustments;
+mod control_expenses;
 mod control_notice_delivery;
 mod control_backup;
 mod control_scenarios;
@@ -349,6 +350,8 @@ let password_slots=bounded_env("VELORA_PASSWORD_SLOTS",1,1,8)?;
     .route("/api/v1/managed-banks/{id}/card-authorization",get(issuer_authorization::managed_get).post(issuer_authorization::managed_update))
     .route("/api/v1/network/merchants/{id}/card-authorization",get(merchant_authorization::get).post(merchant_authorization::update))
     .route("/api/v1/network/merchants/{id}/subscriptions",get(control_subscriptions::merchant_list).post(control_subscriptions::merchant_decision))
+    .route("/api/v1/network/merchants/{id}/subscription-renewals",post(control_subscriptions::renewals::merchant_update))
+    .route("/api/v1/notifications/campaign-preferences",get(engagement::campaign_preferences).post(engagement::set_campaign_preference))
     .route("/mini",get(mini::page))
     .route("/mini/bank",get(mini::bank_page))
     .route("/api/v1/mini/bank-session",post(mini::bank_session))
