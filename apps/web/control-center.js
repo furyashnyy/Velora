@@ -458,6 +458,10 @@ function loadList() {
     state.page = data.page;
     $("list-count").textContent = number.format(data.total);
     body.replaceChildren();
+    // Display the calculation scope even before the first expense is paid.
+    if (section.id === "reports" && typeof data.coverage === "string" && data.coverage.trim()) {
+      body.append(node("p","meta report-coverage",data.coverage));
+    }
     if (data.rows.length) {
       body.append(makeTable(section,columns(section),data.rows,true,id => openDetail(id)));
     } else {
