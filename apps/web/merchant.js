@@ -384,20 +384,21 @@ function renewalSettings(merchant,item,revoke) {
     form.append(el('p','Будущие автоматические платежи прекратятся. Оплаченный период сохранится. Сама подписка останется доступна для оплаты оператором.'));
     request = {operation:'revoke',subscription_id:item.id,mandate_id:item.renewal.id};
   } else {
-    form.append(el('p','Со счёта компании: ' + money(item.amount_minor) + ' за каждые ' + item.period_days + ' дн.'
-      + ' Первый автоматический взнос не раньше ' + deadlineText(item.due_at*1000) + '. Сейчас списания не будет.'));
+    const dayForm = {one:'день',few:'дня',many:'дней',other:'дня'}[new Intl.PluralRules('ru').select(item.period_days)];
+    form.append(el('p',money(item.amount_minor) + ' с баланса компании раз в ' + item.period_days + ' ' + dayForm + '. '
+      + 'Первый взнос не раньше ' + deadlineText(item.due_at*1000) + '. Сейчас списания не будет.'));
     const counts = Array.from({length:12},(_,i) => i+1).filter(n =>
       (item.due_at + (n-1)*item.period_days*86400 + 86400)*1000 <= Date.now()+367*86400*1000);
     if (!counts.length) { void tariffSubscriptions(merchant); return; }
     const periods = select(counts.map(n => [String(n),String(n)]));
-    form.append(field('Сколько будущих периодов разрешить',periods));
+    form.append(field('На сколько периодов включить',periods));
     const terms = el('p');
-    form.append(terms,el('p','Если средств не хватит или платёж просрочен более чем на сутки, автопродление остановится без повторного списания. Отозвать разрешение можно в любой момент.','muted'));
+    form.append(terms,el('p','Если средств не хватит или с даты взноса пройдут сутки, автопродление остановится. Отозвать разрешение можно в любой момент.','muted'));
     confirmed = el('input'); confirmed.type = 'checkbox'; confirmed.required = true;
-    const label = field('Разрешаю списания на этих условиях',confirmed); label.className = 'store-authorization-toggle'; form.append(label);
+    const label = field('Разрешаю списания на этих условиях',confirmed); label.className = 'store-authorization-toggle renewal-consent'; form.append(label);
     const refresh = () => {
       const n = Number(periods.value), expires = item.due_at + (n-1)*item.period_days*86400 + 86400;
-      terms.textContent = 'Максимум за ' + n + ' пер.: ' + money(BigInt(item.amount_minor)*BigInt(n)) + '. Разрешение действует до ' + deadlineText(expires*1000) + '.';
+      terms.textContent = 'Всего не больше ' + money(BigInt(item.amount_minor)*BigInt(n)) + '. Разрешение действует до ' + deadlineText(expires*1000) + '.';
       confirmed.checked = false; submit.disabled = true;
       request = {operation:'enable',subscription_id:item.id,plan_id:item.plan_id,version:item.version,amount_minor:item.amount_minor,
         period_days:item.period_days,first_due:item.due_at,max_count:n,expires_at:expires,confirmed:true};
@@ -412,12 +413,13 @@ function renewalSettings(merchant,item,revoke) {
     if (dialogBusy || (!revoke && !confirmed.checked)) return;
     const fingerprint = JSON.stringify(request); if (fingerprint !== previous) { key = crypto.randomUUID(); previous = fingerprint; }
     setDialogBusy(true);
+    const editable = [...form.querySelectorAll('button, input, select')]; editable.forEach(el => {el.disabled = true;});
     try {
       await api('/network/merchants/' + encodeURIComponent(merchant) + '/subscription-renewals',{method:'POST',key,data:request});
       if (state.dialog === current && $dialog.open) void tariffSubscriptions(merchant);
     } catch (error) {
       if (state.dialog === current && $dialog.open) note('dialog-message',explain(error),true);
-    } finally {setDialogBusy(false);}
+    } finally {editable.forEach(el => {el.disabled = false;});setDialogBusy(false);}
   });
 }
 function decideTariffSubscription(merchant,item,operation) {
