@@ -172,6 +172,7 @@ function closeDetail() {
   detailData = null;
   actionTarget = null;
   $("detail").replaceChildren();
+  $("detail-id").textContent = "";
 }
 function closeSearch() {
   clearTimeout(searchTimer);
@@ -484,7 +485,8 @@ const statuses = new Map(Object.entries({
   processing:["В обработке","wait"], queued:["В очереди","wait"], failed:["Ошибка","bad"],
   blocked:["Заблокировано","bad"], cancelled:["Отменено","bad"], refunded:["Возвращено","good"],
   open:["Открыто","wait"], investigating:["Расследуется","wait"], resolved:["Решено","good"],
-  closed:["Закрыто",""], retry:["Повтор","wait"], critical:["Критический","bad"]
+  closed:["Закрыто",""], retry:["Повтор","wait"], critical:["Критический","bad"],
+  major:["Серьёзный","bad"], minor:["Незначительный","wait"]
 }));
 const dateTime = new Intl.DateTimeFormat("ru-RU",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});
 function moneyValue(data, currency) {
@@ -667,7 +669,9 @@ function openDetail(id) {
   actionTarget = {kind:"record",id};
   detailData = null;
   $("detail-section").textContent = section.label;
-  $("detail-title").textContent = "Запись " + id;
+  $("detail-title").textContent = ["processing","fast-pay"].includes(section.id) ? "Карточка платежа"
+    : section.id === "transactions" ? "Карточка транзакции" : "Карточка записи";
+  $("detail-id").textContent = String(id);
   $("detail").replaceChildren(stateBox("Загрузка карточки…"));
   if (!$("drawer").open) $("drawer").showModal();
   $("detail-title").focus();
@@ -689,13 +693,139 @@ function namedValues(entries) {
   }
   return dl;
 }
+const detailLabels = new Map(Object.entries({
+  id:"Идентификатор", name:"Название", description:"Описание", currency:"Валюта", notes:"Примечания",
+  status:"Статус", state:"Состояние", severity:"Серьёзность", reason:"Основание", actor:"Автор",
+  merchant:"Мерчант", terminal:"Терминал", payment_method:"Способ оплаты", operation_reference:"Идентификатор операции",
+  amount_minor:"Сумма", captured_minor:"Списано", captured_amount_minor:"Списано", fee_minor:"Комиссия",
+  returned_minor:"Возвращено", returned_amount_minor:"Возвращено", merchant_net_minor:"К получению мерчантом",
+  balance_minor:"Баланс", reserve_minor:"Резерв", capital_minor:"Капитал", liability_minor:"Обязательства",
+  created_at:"Создано", changed_at:"Изменено", updated_at:"Обновлено", expires_at:"Действует до",
+  hold_expires_at:"Резерв действует до", started_at:"Начало", finished_at:"Завершение", revoked_at:"Отозвано",
+  issued_at:"Выпущено", locked_at:"Заблокировано", decided_at:"Решение принято", settled_at:"Дата расчёта",
+  version:"Версия", expected_version:"Ожидаемая версия", accounts:"Счета", bank:"Банк", cards:"Карты",
+  amounts:"Суммы", audit:"Аудит", events:"История событий", action:"Действие", event:"Событие",
+  type:"Тип", kind:"Вид", before:"До изменения", after:"После изменения", from_state:"Исходное состояние",
+  to_state:"Новое состояние", details:"Подробности", metadata:"Дополнительные сведения",
+  username:"Логин", owners:"Владельцы", licenses:"Лицензии", web_sessions:"Веб-сессии", mini_sessions:"Сессии Mini App",
+  actor_id:"Идентификатор автора", operation_id:"Идентификатор операции", payment_id:"Идентификатор платежа",
+  user_id:"Идентификатор пользователя", account_id:"Идентификатор счёта", card_id:"Идентификатор карты",
+  issuer:"Эмитент", issuers:"Эмитенты", reserve_positions:"Резервные позиции", changes:"Изменения"
+}));
+const eventNames = new Map(Object.entries({
+  authorize:"Авторизация", capture:"Списание", refund:"Возврат", reversal:"Отмена авторизации",
+  chargeback:"Принудительный возврат", hold:"Резервирование", release:"Снятие резерва",
+  created:"Создано", expired:"Срок истёк", voided:"Авторизация отменена", reversed:"Авторизация отменена"
+}));
+
+// SQLite datetime strings are UTC. Leave dates without a time and unrecognised values as supplied.
+function detailTime(data) {
+  if (typeof data !== "number" && typeof data !== "string") return null;
+  const raw = String(data);
+  let date;
+  if (/^-?\d{1,10}$/.test(raw)) date = new Date(Number(raw) * 1000);
+  else if (/^-?\d{13}$/.test(raw)) date = new Date(Number(raw));
+  else {
+    const parts = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d:\d\d:\d\d(?:\.\d+)?)(Z|[+-]\d\d:\d\d)?$/.exec(raw);
+    if (!parts) return null;
+    const [,year,month,day,clock,zone] = parts;
+    if (+month < 1 || +month > 12 || +day < 1 || +day > new Date(Date.UTC(+year,+month,0)).getUTCDate()) return null;
+    date = new Date(year + "-" + month + "-" + day + "T" + clock + (zone || "Z"));
+  }
+  if (!Number.isFinite(date.valueOf())) return null;
+  const el = node("time","",dateTime.format(date));
+  el.dateTime = date.toISOString();
+  el.title = raw;
+  return el;
+}
+function scalarDetail(key,data,currency) {
+  if (key.endsWith("_at")) return detailTime(data) || node("span","",data == null ? "—" : String(data));
+  if (key === "operation_reference") return node("span","mono",data == null ? "—" : String(data));
+  if (["from_state","to_state","severity"].includes(key)) return cellValue("status",data);
+  if (key === "payment_method" && typeof data === "string") {
+    const method = {card:"Карта",fast_pay:"Velora Fast Pay",account:"Счёт"};
+    return node("span","",Object.hasOwn(method,data) ? method[data] : data);
+  }
+  return cellValue(key,data,currency);
+}
+function structured(data) { return isObject(data) || Array.isArray(data); }
+function detailRows(pairs,currency) {
+  const dl = namedValues(pairs.map(([key,data]) => [
+    detailLabels.get(key) || key, structured(data) ? expandableValue(data,currency) : scalarDetail(key,data,currency)
+  ]));
+  dl.classList.add("nested-fields");
+  return dl;
+}
+function expandableValue(data,currency,label) {
+  const array = Array.isArray(data);
+  const entries = Object.entries(data);
+  if (!entries.length) return node("span","meta",label ? label + " · Нет данных" : "Нет данных");
+  const details = node("details","structured-value");
+  const count = (array ? "Элементов: " : "Полей: ") + entries.length;
+  details.append(node("summary","",label ? label + " · " + entries.length : count));
+  details.addEventListener("toggle",() => {
+    if (!details.open || details.childElementCount > 1) return;
+    if (!array) {
+      details.append(detailRows(entries,data.currency ?? currency));
+      return;
+    }
+    const list = node("ol","nested-list");
+    for (const item of data) {
+      const li = node("li");
+      if (isObject(item)) li.append(detailRows(Object.entries(item),item.currency ?? currency));
+      else if (Array.isArray(item)) li.append(expandableValue(item,currency));
+      else li.textContent = value(item);
+      list.append(li);
+    }
+    details.append(list);
+  });
+  return details;
+}
+function eventTimeline(events,currency) {
+  const section = node("section","record-events");
+  section.append(node("h3","","История событий"));
+  if (!events.length) {
+    section.append(node("p","meta","Событий пока нет"));
+    return section;
+  }
+  const list = node("ol","timeline");
+  for (const event of events) {
+    const li = node("li");
+    if (isObject(event)) {
+      const eventKey = ["status","event","type","action","kind"].find(k => typeof event[k] === "string" && event[k]);
+      const timeKey = ["created_at","occurred_at","changed_at","updated_at"].find(k => event[k] != null && !structured(event[k]));
+      const header = node("div","event-head");
+      if (eventKey) {
+        const raw = event[eventKey];
+        header.append(cellValue("status",eventNames.get(raw) || raw));
+      }
+      if (timeKey) header.append(scalarDetail(timeKey,event[timeKey],currency));
+      if (header.childElementCount) li.append(header);
+      const rest = Object.entries(event).filter(([k]) => k !== eventKey && k !== timeKey);
+      if (rest.length) li.append(detailRows(rest,event.currency ?? currency));
+      if (!li.childElementCount) li.textContent = "Нет данных";
+    } else if (Array.isArray(event)) li.append(expandableValue(event,currency));
+    else li.textContent = value(event);
+    list.append(li);
+  }
+  section.append(list);
+  return section;
+}
 function showDetail() {
   const section = state.current;
   const {record} = detailData;
   const cols = new Map(columns(section).map(c => [c.key,columnLabel(c)]));
-  const keys = [...new Set([...cols.keys(), ...Object.keys(record)])].filter(k => Object.hasOwn(record,k));
+  const keys = [...new Set([...cols.keys(), ...Object.keys(record)])].filter(k => k !== "id" && Object.hasOwn(record,k));
+  const label = k => cols.get(k) || detailLabels.get(k) || k;
   const box = $("detail");
-  box.replaceChildren(namedValues(keys.map(k => [cols.get(k) || k,cellValue(k,record[k],record.currency)])));
+  const rows = keys.filter(k => !structured(record[k])).map(k => [label(k),scalarDetail(k,record[k],record.currency)]);
+  box.replaceChildren();
+  if (rows.length) box.append(namedValues(rows));
+  if (Array.isArray(record.events)) box.append(eventTimeline(record.events,record.currency));
+  for (const key of keys.filter(k => structured(record[k]))) {
+    if (key === "events" && Array.isArray(record.events)) continue;
+    box.append(expandableValue(record[key],record.currency,label(key)));
+  }
   const available = actionsOf(detailData.actions);
   if (!available.length) return;
   box.append(node("h3","","Доступные действия"));
