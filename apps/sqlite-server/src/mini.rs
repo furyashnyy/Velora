@@ -29,22 +29,25 @@ pub(crate) fn launch_url(app:&App)->Option<String>{
     Some(u.join("/mini").ok()?.to_string())
 }
 /// Fast Pay only uses the authenticated full banking session (including any account MFA).
-pub(crate) fn fast_pay_url(app:&App)->Option<String>{
-    if !full_bank_enabled(){return None;}
+pub(crate) async fn fast_pay_url(app:&App)->Option<String>{
+    if !full_bank_enabled(app).await{return None;}
     Some(format!("{}?view=fast-pay",launch_url(app)?))
 }
 fn enabled(app:&App)->Api<()>{launch_url(app).map(|_|()).ok_or_else(||{tracing::warn!(event="mini_config_invalid",bot_token_valid=telegram::bot_token().is_some(),origin_present=std::env::var("TELEGRAM_MINI_ORIGIN").is_ok_and(|s|!s.trim().is_empty()),"Check TELEGRAM_MINI_ORIGIN (HTTPS origin only), BANK_HOST and ALLOWED_HOSTS");ApiError(StatusCode::SERVICE_UNAVAILABLE,"mini_disabled")})}
-fn full_bank_enabled()->bool { std::env::var("VELORA_MINI_FULL_BANK").map(|v|v.eq_ignore_ascii_case("true")||v=="1").unwrap_or(true) }
-pub(crate) async fn page(axum::extract::RawQuery(query):axum::extract::RawQuery)->axum::response::Response{
+async fn full_bank_enabled(app:&App)->bool {
+    std::env::var("VELORA_MINI_FULL_BANK").map(|v|v.eq_ignore_ascii_case("true")||v=="1").unwrap_or(true)
+      && crate::control_ops::mini_full_bank_allowed(&app.db).await
+}
+pub(crate) async fn page(State(app):State<App>,axum::extract::RawQuery(query):axum::extract::RawQuery)->axum::response::Response{
     if query.as_deref().is_some_and(|q|url::form_urlencoded::parse(q.as_bytes()).any(|(key,value)|key=="view"&&value=="admin")){
         return axum::response::Redirect::to("/mini?view=read").into_response();
     }
     let html=include_str!("../../web/mini.html");
-    Html(if full_bank_enabled(){html.replace("<body>","<body data-full-bank=\"true\">")}else{html.to_owned()}).into_response()
+    Html(if full_bank_enabled(&app).await{html.replace("<body>","<body data-full-bank=\"true\">")}else{html.to_owned()}).into_response()
 }
 pub(crate) async fn bank_page(State(app):State<App>)->Api<Html<String>>{
     enabled(&app)?;
-    if !full_bank_enabled(){return Err(ApiError(StatusCode::SERVICE_UNAVAILABLE,"mini_bank_disabled"));}
+    if !full_bank_enabled(&app).await{return Err(ApiError(StatusCode::SERVICE_UNAVAILABLE,"mini_bank_disabled"));}
     let html=bank_html(&app).replace("<body class=\"bank\">","<body class=\"bank mini-bank\">")
       .replace("<script defer src=\"/assets/i18n.js\">","<script defer src=\"https://telegram.org/js/telegram-web-app.js\"></script><script defer src=\"/assets/mini-storage.js\"></script><script defer src=\"/assets/i18n.js\">")
       .replace("<section id=\"auth\" class=\"auth rev-auth\">","<section id=\"auth\" class=\"auth rev-auth\" hidden inert>")
@@ -53,7 +56,7 @@ pub(crate) async fn bank_page(State(app):State<App>)->Api<Html<String>>{
 }
 pub(crate) async fn bank_session(State(app):State<App>,h:HeaderMap,Json(b):Json<BankSession>)->Api<Json<Value>>{
     enabled(&app)?;
-    if !full_bank_enabled(){return Err(ApiError(StatusCode::SERVICE_UNAVAILABLE,"mini_bank_disabled"));}
+    if !full_bank_enabled(&app).await{return Err(ApiError(StatusCode::SERVICE_UNAVAILABLE,"mini_bank_disabled"));}
     let bot=telegram::bot_token().ok_or_else(unauthorized)?;
     Ok(Json(core::telegram::bank_session(&app.db,bearer(&h)?,&b.init_data,&bot,app.mfa_key.as_ref(),b.code.as_deref(),b.bank_token.as_deref()).await?))
 }

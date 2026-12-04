@@ -25,8 +25,8 @@ pub(crate) fn pay_chat_link(id:Uuid)->Option<String>{
     let username=PUBLIC_BOT_NAME.get()?;
     Some(format!("https://t.me/{username}?start=pay_{id}"))
 }
-fn pay_command_markup(app:&App,text:&str)->Option<Value>{
-    let base=mini::fast_pay_url(app)?;
+async fn pay_command_markup(app:&App,text:&str)->Option<Value>{
+    let base=mini::fast_pay_url(app).await?;
     let mut words=text.split_whitespace();
     words.next();
     let (label,url)=match words.next(){
@@ -47,9 +47,9 @@ async fn reply(app:&App,id:i64,text:&str) -> Api<String> {
     }
     if cmd=="/pay" {
         if words.next().is_some(){
-            return Ok(if pay_command_markup(app,text).is_some(){"Откройте счёт и проверьте продавца и сумму перед подтверждением."}else{"Не удалось открыть счёт. Проверьте команду или отправьте /pay для сканирования QR."}.into());
+            return Ok(if pay_command_markup(app,text).await.is_some(){"Откройте счёт и проверьте продавца и сумму перед подтверждением."}else{"Не удалось открыть счёт. Проверьте команду или отправьте /pay для сканирования QR."}.into());
         }
-        return Ok(if mini::fast_pay_url(app).is_some(){
+        return Ok(if mini::fast_pay_url(app).await.is_some(){
             "Откройте сканер, наведите камеру на QR Velora Fast Pay и проверьте сумму и продавца перед подтверждением. Только виртуальные VLR.".into()
         }else{"Сканер Velora Fast Pay пока недоступен.".into()});
     }
@@ -76,13 +76,13 @@ async fn reply(app:&App,id:i64,text:&str) -> Api<String> {
     }
     Ok("Velora — симуляция банка.\n\nОстатки, уведомления и Mini App доступны кнопками.\n\nНикогда не отправляйте пароли и настоящие реквизиты.".into())
 }
-fn menu_markup(app:&App)->Value {
+async fn menu_markup(app:&App)->Value {
     let mut rows=vec![
         json!([{"text":"Баланс","callback_data":"v:balance"},{"text":"Уведомления","callback_data":"v:notifications"}]),
         json!([{"text":"Помощь","callback_data":"v:help"}]),
     ];
     if let Some(url)=mini::launch_url(app){rows.push(json!([{"text":"Открыть Velora","web_app":{"url":url}}]));}
-    if let Some(url)=mini::fast_pay_url(app){rows.push(json!([{"text":"Velora Fast Pay · Сканировать QR","web_app":{"url":url}}]));}
+    if let Some(url)=mini::fast_pay_url(app).await{rows.push(json!([{"text":"Velora Fast Pay · Сканировать QR","web_app":{"url":url}}]));}
     json!({"inline_keyboard":rows})
 }
 fn app_markup(app:&App)->Value {
@@ -194,11 +194,11 @@ pub(crate) fn spawn(app:App) {
                 if let Some((id,data,cid,mid))=callback_update(update) {
                     let _=bot_call(&client,&base,"answerCallbackQuery",json!({"callback_query_id":cid})).await;
                     let (answer,markup)=match data.as_str() {
-                        "v:menu"=>("Velora — симуляция банка.\n\nВыберите действие кнопками ниже.".to_owned(),menu_markup(&app)),
-                        "v:balance"=>(reply(&app,id,"/balance").await.unwrap_or_else(|_|"Команда временно недоступна.".into()),menu_markup(&app)),
-                        "v:notifications"=>(reply(&app,id,"/notifications").await.unwrap_or_else(|_|"Команда временно недоступна.".into()),menu_markup(&app)),
-                        "v:help"=>(reply(&app,id,"/help").await.unwrap_or_else(|_|"Команда временно недоступна.".into()),menu_markup(&app)),
-                        _=>("Кнопка устарела. Откройте меню заново.".into(),menu_markup(&app)),
+                        "v:menu"=>("Velora — симуляция банка.\n\nВыберите действие кнопками ниже.".to_owned(),menu_markup(&app).await),
+                        "v:balance"=>(reply(&app,id,"/balance").await.unwrap_or_else(|_|"Команда временно недоступна.".into()),menu_markup(&app).await),
+                        "v:notifications"=>(reply(&app,id,"/notifications").await.unwrap_or_else(|_|"Команда временно недоступна.".into()),menu_markup(&app).await),
+                        "v:help"=>(reply(&app,id,"/help").await.unwrap_or_else(|_|"Команда временно недоступна.".into()),menu_markup(&app).await),
+                        _=>("Кнопка устарела. Откройте меню заново.".into(),menu_markup(&app).await),
                     };
                     let answer:String=answer.chars().take(4000).collect();
                     let edit=json!({"chat_id":id,"message_id":mid,"text":answer,"reply_markup":markup,"protect_content":std::env::var("TELEGRAM_PROTECT_CONTENT").is_ok_and(|v|v.eq_ignore_ascii_case("true")||v=="1")});
@@ -226,7 +226,7 @@ pub(crate) fn spawn(app:App) {
                 let answer:String=answer.chars().take(4000).collect();
                 let mut payload=json!({"chat_id":id,"text":answer,"protect_content":std::env::var("TELEGRAM_PROTECT_CONTENT").is_ok_and(|v|v.eq_ignore_ascii_case("true")||v=="1")});
                 let key=text.split_whitespace().next().unwrap_or("");
-                let markup=if matches!(key,"/start"|"/help"|"/id"){Some(menu_markup(&app))}else if key=="/app"{Some(app_markup(&app))}else if key=="/pay"{pay_command_markup(&app,&text)}else{None};
+                let markup=if matches!(key,"/start"|"/help"|"/id"){Some(menu_markup(&app).await)}else if key=="/app"{Some(app_markup(&app))}else if key=="/pay"{pay_command_markup(&app,&text).await}else{None};
                 if let Some(markup)=markup{payload["reply_markup"]=markup;}
                 match bot_call(&client,&base,"sendMessage",payload).await {
                     Ok(_)=>tracing::info!("Telegram reply delivered"),

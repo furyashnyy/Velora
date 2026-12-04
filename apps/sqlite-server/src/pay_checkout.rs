@@ -31,7 +31,7 @@ pub(crate) async fn detail(State(app): State<App>, RoutePath(id): RoutePath<Uuid
     let Json(mut data) = json_text(&raw)?;
     let path = format!("/bank?checkout={id}");
     data["bank_url"] = json!(crate::service_hosts::bank_url(&app, &path).unwrap_or(path));
-    data["fast_pay"] = json!(data["status"].as_str() == Some("pending") && mini::fast_pay_url(&app).is_some());
+    data["fast_pay"] = json!(data["status"].as_str() == Some("pending") && mini::fast_pay_url(&app).await.is_some());
     Ok(Json(data))
 }
 
@@ -57,7 +57,7 @@ fn render_qr(id: Uuid) -> Result<String, qrcode::types::QrError> {
 
 pub(crate) async fn qr(State(app): State<App>, RoutePath(id): RoutePath<Uuid>) -> Api<impl IntoResponse> {
     throttle(&app, "public_checkout_qr", 120).await?;
-    if mini::fast_pay_url(&app).is_none() {
+    if mini::fast_pay_url(&app).await.is_none() {
         return Err(ApiError(StatusCode::SERVICE_UNAVAILABLE, "mini_disabled"));
     }
     let pending: bool = sqlx::query_scalar(
