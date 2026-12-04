@@ -119,17 +119,18 @@ const SPECS: &[Spec] = &[
     },
     Spec {
         id: "notice-campaigns",
-        label: "Рассылки внутри банка",
+        label: "Рассылки",
         group: "operations",
         order: "created_at",
         columns: &[
             ("title", "Сообщение"),
             ("state", "Состояние"),
+            ("channel", "Канал"),
             ("expected_count", "Выбрано"),
             ("received", "Внутри банка"),
             ("created_at", "Подготовлено"),
         ],
-        query: "SELECT c.id,c.title,c.body,CASE WHEN c.state='planned' AND c.expires_at<=unixepoch() THEN 'expired' ELSE c.state END AS state,c.expected_count,(SELECT count(*) FROM control_notice_campaign_recipients r WHERE r.campaign_id=c.id AND r.status='in_inbox') AS received,c.created_at,c.expires_at,c.resolved_at,c.template_id,c.template_version,u.username AS operator FROM control_notice_campaigns c JOIN users u ON u.id=c.requested_by",
+        query: "SELECT c.id,c.channel,c.title,c.body,CASE WHEN c.state='planned' AND c.expires_at<=unixepoch() THEN 'expired' ELSE c.state END AS state,c.expected_count,(SELECT count(*) FROM control_notice_campaign_recipients r WHERE r.campaign_id=c.id AND r.status='in_inbox') AS received,c.created_at,c.expires_at,c.resolved_at,c.template_id,c.template_version,u.username AS operator FROM control_notice_campaigns c JOIN users u ON u.id=c.requested_by",
     },
     Spec {
         id: "sent-notices",
@@ -156,7 +157,7 @@ const SPECS: &[Spec] = &[
             ("attempts", "Попытки"),
             ("created_at", "Поставлено в очередь"),
         ],
-        query: "SELECT d.id,d.channel,u.username AS recipient,d.state,d.attempts,d.created_at,d.updated_at,d.result_class,d.next_attempt_at,d.notice_id FROM control_notice_deliveries d JOIN control_inbox_notices n ON n.id=d.notice_id JOIN users u ON u.id=n.recipient",
+        query: "SELECT d.id,d.channel,u.username AS recipient,d.state,d.attempts,d.created_at,d.updated_at,coalesce(d.campaign_skip_reason,d.result_class) AS result_class,d.next_attempt_at,d.notice_id FROM control_notice_deliveries d JOIN control_inbox_notices n ON n.id=d.notice_id JOIN users u ON u.id=n.recipient",
     },
     Spec {
         id: "mobile-banking",
@@ -354,7 +355,7 @@ pub(crate) fn sections() -> Vec<Value> {
             v["actions"]=json!([crate::control_scenarios::can_plan()]);
         }
         if spec.id == "notice-campaigns" {
-            v["actions"]=json!([crate::control_notice_campaign::plan_action()]);
+            v["actions"]=json!(crate::control_notice_campaign::plan_actions());
         }
         if spec.id == "reports" {
             v["export_url"]=json!("/api/v1/control/resources/reports/export");

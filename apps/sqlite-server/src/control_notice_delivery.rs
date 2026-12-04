@@ -3,6 +3,7 @@
 use super::*;
 
 const LIMIT: i64 = 4;
+pub(super) const MAX_CHANNEL_DAY: i64 = 200;
 const TTL: i64 = 86_400;
 const LEASE: i64 = 120;
 
@@ -11,7 +12,16 @@ pub(crate) enum Channel {
     Email,
     Telegram,
 }
+pub(super) fn campaigns_enabled() -> bool {
+    std::env::var("VELORA_CONTROL_NOTICE_CAMPAIGNS")
+        .ok()
+        .as_deref()
+        == Some("1")
+}
 impl Channel {
+    pub(super) fn campaigns_available(self) -> bool {
+        campaigns_enabled() && self.enabled()
+    }
     pub(crate) fn from_action(action: &str) -> Option<Self> {
         match action {
             "send-email" => Some(Self::Email),
@@ -19,7 +29,7 @@ impl Channel {
             _ => None,
         }
     }
-    fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Email => "email",
             Self::Telegram => "telegram",
@@ -86,29 +96,52 @@ pub(crate) async fn enqueue(
             "notification_channel_disabled",
         ));
     }
+    enqueue_pinned(tx, notice, recipient, channel, None).await
+}
+// Callers check that the channel is configured before entering this transaction.
+// Tests exercise the complete queue and never start an outbound worker.
+pub(super) async fn enqueue_pinned(
+    tx: &mut Transaction<'_, Sqlite>,
+    notice: &str,
+    recipient: &str,
+    channel: Channel,
+    grant: Option<&str>,
+) -> Api<String> {
     if address(tx, recipient, channel).await?.is_none() {
         return Err(bad("notification_contact_unavailable"));
     }
     let global:i64=sqlx::query_scalar("SELECT count(*) FROM control_notice_deliveries WHERE channel=? AND created_at>=unixepoch()-86400")
         .bind(channel.name()).fetch_one(&mut **tx).await?;
-    if global >= 200 {
+    if global >= MAX_CHANNEL_DAY {
         return Err(conflict("notification_channel_limit"));
     }
     let id = Uuid::new_v4().to_string();
-    sqlx::query("INSERT INTO control_notice_deliveries(id,notice_id,channel) VALUES(?,?,?)")
+    sqlx::query("INSERT INTO control_notice_deliveries(id,notice_id,channel,campaign_grant) VALUES(?,?,?,?)")
         .bind(&id)
         .bind(notice)
         .bind(channel.name())
+        .bind(grant)
         .execute(&mut **tx)
         .await?;
     Ok(id)
 }
 
 async fn claim(db: &SqlitePool, channel: Channel) -> Result<Option<Delivery>, sqlx::Error> {
+    claim_with_policy(db, channel, campaigns_enabled()).await
+}
+async fn claim_with_policy(
+    db: &SqlitePool,
+    channel: Channel,
+    allow_campaigns: bool,
+) -> Result<Option<Delivery>, sqlx::Error> {
     let mut tx = db.begin().await?;
     sqlx::query("UPDATE writer_gate SET marker=0 WHERE id=1")
         .execute(&mut *tx)
         .await?;
+    if !allow_campaigns {
+        sqlx::query("UPDATE control_notice_deliveries SET state='cancelled',campaign_skip_reason='campaigns_disabled',updated_at=unixepoch() WHERE channel=? AND campaign_grant IS NOT NULL AND state IN ('queued','retry')")
+            .bind(channel.name()).execute(&mut *tx).await?;
+    }
     // A crashed sender may have successfully contacted the provider. Mark
     // ambiguity instead of auto-replaying a notice the customer may already have.
     sqlx::query("UPDATE control_notice_attempts AS a SET finished_at=unixepoch(),result_class='lease_expired' WHERE a.finished_at IS NULL AND EXISTS (SELECT 1 FROM control_notice_deliveries d WHERE d.id=a.delivery_id AND d.channel=? AND d.state='sending' AND d.lease_until<=unixepoch())")
@@ -117,6 +150,10 @@ async fn claim(db: &SqlitePool, channel: Channel) -> Result<Option<Delivery>, sq
         .bind(channel.name()).execute(&mut *tx).await?;
     sqlx::query("UPDATE control_notice_deliveries SET state='cancelled',result_class='expired',updated_at=unixepoch() WHERE channel=? AND state IN ('queued','retry') AND created_at<=unixepoch()-?")
         .bind(channel.name()).bind(TTL).execute(&mut *tx).await?;
+    // Check a campaign's exact opt-in generation and live binding inside the
+    // serialized claim, immediately before dispatch. Retry never reuses a stale grant.
+    sqlx::query("UPDATE control_notice_deliveries AS d SET state='cancelled',campaign_skip_reason='consent_or_binding_changed',updated_at=unixepoch() WHERE d.channel=? AND d.state IN ('queued','retry') AND d.campaign_grant IS NOT NULL AND NOT EXISTS(SELECT 1 FROM current_campaign_grants g JOIN control_inbox_notices n ON n.recipient=g.user_id WHERE n.id=d.notice_id AND g.channel=d.channel AND g.grant_id=d.campaign_grant)")
+        .bind(channel.name()).execute(&mut *tx).await?;
     let candidate:Option<(String,String,String,String,i64)>=sqlx::query_as(
         "SELECT d.id,n.recipient,n.title,n.body,d.attempts FROM control_notice_deliveries d JOIN control_inbox_notices n ON n.id=d.notice_id WHERE d.channel=? AND d.state IN ('queued','retry') AND d.next_attempt_at<=unixepoch() AND d.attempts<? ORDER BY d.next_attempt_at,d.created_at,d.id LIMIT 1")
         .bind(channel.name()).bind(LIMIT).fetch_optional(&mut *tx).await?;
@@ -329,4 +366,24 @@ mod tests {
         db.close().await;
         std::fs::remove_file(path).unwrap();
     }
+}
+
+// Tests use the production SQLite claim + result transition, never provider transport.
+#[cfg(test)]
+pub(super) async fn exercise_claim(
+    db: &SqlitePool,
+    channel: Channel,
+    result: Outcome,
+) -> Option<String> {
+    let job = claim_with_policy(db, channel, true).await.unwrap()?;
+    finish(db, &job, result).await.unwrap();
+    Some(job.id)
+}
+
+#[cfg(test)]
+pub(super) async fn exercise_disabled_campaign_gate(db: &SqlitePool, channel: Channel) -> bool {
+    claim_with_policy(db, channel, false)
+        .await
+        .unwrap()
+        .is_some()
 }

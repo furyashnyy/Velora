@@ -8,8 +8,8 @@
     },
     {
       "path": ".env.example",
-      "bytes": 18940,
-      "sha256": "9eaf5cf647249b6ccd819510eac4ec8d144ef0965a10776b7de3d98c37a3eec3"
+      "bytes": 19434,
+      "sha256": "1a15c614d7aa253f8e56481bf140b6367cf81ac8e3d34bafebe2b9db44712ce4"
     },
     {
       "path": ".gitattributes",
@@ -343,18 +343,18 @@
     },
     {
       "path": "apps/sqlite-server/src/control_notice_campaign.rs",
-      "bytes": 17925,
-      "sha256": "92097ac1e86b481036013e94638ed7ac72d4ae004bd5237b5df19b31e3bcfa1c"
+      "bytes": 35465,
+      "sha256": "d4272387567f704f64bfeabcd7471a9a90d098b637879f10b1fd4bd79f10f6c7"
     },
     {
       "path": "apps/sqlite-server/src/control_notice_delivery.rs",
-      "bytes": 14680,
-      "sha256": "5fe8dad1a15a7cf5ed4b4524db14d2513e8ca454bb4efbdd041cd3c114c05cf0"
+      "bytes": 17177,
+      "sha256": "dd89d1535f2c871546a2b41db9e4a7c709c9f75750874e8653bf512c4bb04e65"
     },
     {
       "path": "apps/sqlite-server/src/control_ops.rs",
-      "bytes": 62676,
-      "sha256": "d7d5b93b5b910aead45574e0808109f66298bd4eb889b85d1a2e897da66596d8"
+      "bytes": 62749,
+      "sha256": "547ebc9a8c30fe37455260dea541c4a71e7ae11f2d2fa6240d005e334a2177a3"
     },
     {
       "path": "apps/sqlite-server/src/control_ops/reporting.rs",
@@ -408,8 +408,8 @@
     },
     {
       "path": "apps/sqlite-server/src/engagement.rs",
-      "bytes": 981,
-      "sha256": "303ee2e9b790255fb2fa150ca8d52ee0f3041e80c3d0584dba7cb20e587b0203"
+      "bytes": 1606,
+      "sha256": "92aa3f242f97caa555f07499d22ef000bda35bc7c544b6f58529a35063839259"
     },
     {
       "path": "apps/sqlite-server/src/extensions.rs",
@@ -563,8 +563,8 @@
     },
     {
       "path": "apps/web/api-specification.json",
-      "bytes": 138291,
-      "sha256": "e8c350eab45bcb9f0791e5c8b743649fd3757720c35778dcddf7734ec8ecdb46"
+      "bytes": 143731,
+      "sha256": "d85da1c056cee05b0ce438bbd13b877bd2455d6b075d910bb8aa317cc389381e"
     },
     {
       "path": "apps/web/atm.js",
@@ -588,8 +588,8 @@
     },
     {
       "path": "apps/web/bank.html",
-      "bytes": 132164,
-      "sha256": "9e4990b4a4c4ff4ad4a0b28903462ab3b2784d9350d43d27f532b37e8aded3e7"
+      "bytes": 132634,
+      "sha256": "9fb467c4be3ec09e467d6adbdcc91718ecd733d1bc2f4aad4cea058f61bfda62"
     },
     {
       "path": "apps/web/bank.js",
@@ -633,8 +633,8 @@
     },
     {
       "path": "apps/web/engagement.js",
-      "bytes": 11359,
-      "sha256": "d70e8e017d47ce551885f3e1293c05359d6f80c151d0b5974ae3c72b08b706c2"
+      "bytes": 14273,
+      "sha256": "5e3e0ab7ce6004aa4192e24e4605a61d5ab9dc93738391d01d6e0c9b627edebd"
     },
     {
       "path": "apps/web/extensions.js",
@@ -910,6 +910,11 @@
       "path": "docs/CONTROL-ADJUSTMENTS.md",
       "bytes": 3701,
       "sha256": "380d265ae97dcb768ead3bf94843ff908994c34f9674827cac8395cac2491d6e"
+    },
+    {
+      "path": "docs/CONTROL-CAMPAIGN-CONSENT.md",
+      "bytes": 6292,
+      "sha256": "c5d39fd58c417f4daf6ce37f38f621728ab047c0ec94ef5e3a71e37c05ea19c1"
     },
     {
       "path": "docs/CONTROL-CENTER-API.md",
@@ -1897,6 +1902,11 @@
       "sha256": "bab2f1dd65257ffc210d21c6596612522fae710590adae8ca60bc97d0f8d317f"
     },
     {
+      "path": "experiments/sqlite-core/migrations/0090_campaign_consent.sql",
+      "bytes": 6328,
+      "sha256": "d7ba407df50024715da30c099ed856abf7b62a3b05aa05208d67027a6e5a4abf"
+    },
+    {
       "path": "experiments/sqlite-core/queries/account_deletion_status.sql",
       "bytes": 552,
       "sha256": "1d51ea6e7c35ca335baeed23245e913a550c47a685a36789619991716eb36808"
@@ -2303,8 +2313,8 @@
     },
     {
       "path": "experiments/sqlite-core/src/inbox.rs",
-      "bytes": 924,
-      "sha256": "5ddf75bb25a26cc0de56fdd0270e696539b42790d8b195cd151b35795eee2b43"
+      "bytes": 3352,
+      "sha256": "978c1d3d183aa8dcc06e29b4568425395c114ee94a63a507d9122606146e3eb1"
     },
     {
       "path": "experiments/sqlite-core/src/institutions.rs",
@@ -2785,6 +2795,11 @@
       "path": "tests/baseline_020.sha256",
       "bytes": 2699,
       "sha256": "0d3c45f9c94ab6ed77929787792fa45b64648aae6e03543dd452ece8355e1c22"
+    },
+    {
+      "path": "tests/campaign_preferences_browser.py",
+      "bytes": 5002,
+      "sha256": "efc3fecdc0c95f5cb621cd188e3313f460f62f1aa51fa6c84508cb4c04da4e0a"
     },
     {
       "path": "tests/card_carousel_pointer_ui.py",
