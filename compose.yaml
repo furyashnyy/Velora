@@ -15,7 +15,7 @@ services:
       APP_ENV: ${APP_ENV:?development required until live QA}
       SQLITE_PATH: ${SQLITE_PATH:-/var/lib/velora/velora.sqlite3}
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:?required}
-      APP_BIND: 0.0.0.0:8080
+      APP_BIND: "0.0.0.0:${VELORA_HTTP_PORT:-8080}"
       VELORA_LOG_LEVEL: ${VELORA_LOG_LEVEL:-info}
       VELORA_LOG_HTTP: ${VELORA_LOG_HTTP:-true}
       VELORA_LOG_NAVIGATION: ${VELORA_LOG_NAVIGATION:-true}
@@ -55,19 +55,14 @@ services:
       DEVELOPERS_HOST: ${DEVELOPERS_HOST:-}
     volumes:
       - sqlite_data:/var/lib/velora
-    expose: ["8080"]
+    expose: ["${VELORA_HTTP_PORT:-8080}"]
     restart: "no"
     stop_grace_period: 30s
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    healthcheck:
-      test: [CMD, /usr/local/bin/velora-server, --healthcheck]
-      start_period: 60s
-      interval: 20s
-      timeout: 5s
-      retries: 5
+    # Inherit the image probe, which follows APP_BIND.
     logging:
       options: {max-size: "10m", max-file: "3"}
 volumes:

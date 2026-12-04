@@ -8,8 +8,8 @@
     },
     {
       "path": ".env.example",
-      "bytes": 19873,
-      "sha256": "03b13801028b86a10ef512a3e20815520de5076e4ba4986dc6eea37c61b0310d"
+      "bytes": 21877,
+      "sha256": "bd16e025e8b56d16bdf3b44a280dd25dd676a324b152014130027141581ea236"
     },
     {
       "path": ".gitattributes",
@@ -48,8 +48,8 @@
     },
     {
       "path": "Dockerfile",
-      "bytes": 1695,
-      "sha256": "84e135ba0c6095f7a050876fdabc9ee4eb7869aaf2169d9374d568f577228f7f"
+      "bytes": 1846,
+      "sha256": "db4c1d1539959fbd7314990864be17e762de9621bc44c6e8232fc5d45b525f3c"
     },
     {
       "path": "Dockerfile.postgres-legacy",
@@ -432,6 +432,11 @@
       "sha256": "4f81fd530ea14a04bd7ad1553a9e43125b8e1e1da5f3ba4cd8862234a1101511"
     },
     {
+      "path": "apps/sqlite-server/src/health.rs",
+      "bytes": 6249,
+      "sha256": "496cce677963e1b44c8e684b1106e136c3bb40e42c15fe49cebf84ef3b57dfbd"
+    },
+    {
       "path": "apps/sqlite-server/src/investments.rs",
       "bytes": 737,
       "sha256": "54e45fbbe7683b13a09e1ac533cedcbace1c58b1dced7d88333d77eb11db67a3"
@@ -453,8 +458,8 @@
     },
     {
       "path": "apps/sqlite-server/src/main.rs",
-      "bytes": 44224,
-      "sha256": "68b3afc3cc1f2c754178ec0fa2706c55c51b1aab12b40c8c018dea705e0d630b"
+      "bytes": 43654,
+      "sha256": "cc5b5457da762f789d5be0ee37e11742a465fd8723adbf129f35f1123401bf47"
     },
     {
       "path": "apps/sqlite-server/src/maintenance.rs",
@@ -863,8 +868,8 @@
     },
     {
       "path": "compose.local.yaml",
-      "bytes": 52,
-      "sha256": "072d678b8c0dafb26476c720034291628d0c54af0a7c89eb013aa677fd038d43"
+      "bytes": 95,
+      "sha256": "004eef93610b64f457b86536ffda69121ba8c24a430e3170a53c288e81f1e759"
     },
     {
       "path": "compose.postgres-legacy.yaml",
@@ -873,8 +878,8 @@
     },
     {
       "path": "compose.yaml",
-      "bytes": 2671,
-      "sha256": "1d525a9efb0e42028459b1e82cd301a88813936e09cfb6dd4132a8d3bc144240"
+      "bytes": 3169,
+      "sha256": "d6b70b68f00152b567b4eb8da4654dc23dc67364e2ab688408135cb8af6775db"
     },
     {
       "path": "crates/money/Cargo.toml",
@@ -947,6 +952,11 @@
       "sha256": "6a05e438e2a5d166652aad10ce36190f0a8fcc562e43559042d83db89ce1312a"
     },
     {
+      "path": "docs/CONTROL-INVITATIONS.md",
+      "bytes": 2250,
+      "sha256": "9722bd3063b59dc73233c81dbaa386051db580dd950908861d8ac429f88f8c47"
+    },
+    {
       "path": "docs/CONTROL-OPERATING-EXPENSES.md",
       "bytes": 4715,
       "sha256": "5b4ca278e99ae6f3dad57782f67e866b41cc6097b976f24080cf5d0d153cebfc"
@@ -967,9 +977,14 @@
       "sha256": "900ad4b63703a9b947b4af3dee882337eb9847da49a133b411d2c80da972aad1"
     },
     {
+      "path": "docs/CONTROL-RISK.md",
+      "bytes": 4758,
+      "sha256": "6fb38789845812339502c493586d6c1a742506aa40fc123e648f156a3e5f5d33"
+    },
+    {
       "path": "docs/COOLIFY.md",
-      "bytes": 13656,
-      "sha256": "c5f5f42cdb86e23e60e95726fb650402a2ae369d7fc3c2b7161f6d5bd2cd5caf"
+      "bytes": 16071,
+      "sha256": "01c99ebacee48ba37fdff05882b28f86a6e537c2ae1a6e1bcb0d30fbe863df13"
     },
     {
       "path": "docs/CURRENCY-BURN.md",
@@ -1055,6 +1070,11 @@
       "path": "docs/POSTGRES_EXPORT_LEDGER_READONLY.sql",
       "bytes": 1175,
       "sha256": "6c45ffba6e6f5e7f36358c2b9c1cd01ca76c43d5177a2bbf476a199d99eff251"
+    },
+    {
+      "path": "docs/PR-CONSOLIDATION.md",
+      "bytes": 4282,
+      "sha256": "90f9b8cfb119480278bfc277670d4368af77451b6f8f395f4fbb7e3c4da44bdd"
     },
     {
       "path": "docs/PROJECT_STATUS_RU.md",
@@ -2663,8 +2683,8 @@
     },
     {
       "path": "scripts/deploy-preflight.py",
-      "bytes": 5088,
-      "sha256": "1087901b3308144e33a069a6b9da54fd9c2a6af26ba8bdf66b9eaa3f920ec5b1"
+      "bytes": 5360,
+      "sha256": "83383d3139b1c330c7c54754fb533a8d5d8b72bb6c6ab55c53c5e69070d4204d"
     },
     {
       "path": "scripts/init-env-postgres-legacy.py",
@@ -2955,6 +2975,11 @@
       "path": "tests/docker_entrypoint_test.py",
       "bytes": 3673,
       "sha256": "b09197af3f0263bf21751927af8e9cab44fe41ae305906b0eb33bfcc3e15ca11"
+    },
+    {
+      "path": "tests/docker_health_live.py",
+      "bytes": 3702,
+      "sha256": "d096be54aa78c47b0c60b7c194b529e767f3ef1eb179cedbc71592087b7da3f3"
     },
     {
       "path": "tests/economy_smoke.py",
@@ -3293,8 +3318,8 @@
     },
     {
       "path": "tests/service_hosts_test.py",
-      "bytes": 4687,
-      "sha256": "2bba0b79d586d76ab73b64ace5d9e309d924ebec61799c0062c382b8954c566d"
+      "bytes": 5222,
+      "sha256": "698a1036d24d55aac356b9b3c0ca3861bf8979e20b2e31ccde4ff9d91030c96f"
     },
     {
       "path": "tests/smoke.py",
@@ -3350,6 +3375,11 @@
       "path": "tests/sqlite_control_optin_upgrade_test.py",
       "bytes": 4344,
       "sha256": "729ef1fcbc8a50f17aff9ec33ddc39bbf6ead6345bd939f672d4b3446c30018e"
+    },
+    {
+      "path": "tests/sqlite_control_risk_test.py",
+      "bytes": 7226,
+      "sha256": "58b67d1bf49c02b451f065150bb25f1ef843f77c609197124c45ee63e4f504e4"
     },
     {
       "path": "tests/sqlite_core_test.py",

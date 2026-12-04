@@ -30,6 +30,10 @@ def check(env):
     mode=env.get('APP_ENV','')
     if mode!='development':fail('APP_ENV','development required until SQLite live QA passes')
     if not re.fullmatch(r'/var/lib/velora/[A-Za-z0-9_-]+\.(?:sqlite3?|db)',env.get('SQLITE_PATH','')):fail('SQLITE_PATH','use an absolute file in the persistent /var/lib/velora directory')
+    for key in ('VELORA_HTTP_PORT','VELORA_LOCAL_PORT'):
+        value=env.get(key,'')
+        if value and (not re.fullmatch(r'[0-9]{1,5}',value) or not 1<=int(value)<=65535):
+            fail(key,'expected an explicit TCP port from 1 to 65535, or leave empty for 8080')
     hosts=[h.strip().lower() for h in env.get('ALLOWED_HOSTS','').split(',')]
     if not all(authority(h) for h in hosts) or len(hosts)!=len(set(hosts)):fail('ALLOWED_HOSTS','use distinct hostnames or IPv4, optionally with a port')
     bank,landing=(env.get(k,'').lower() for k in ('BANK_HOST','LANDING_HOST'))
