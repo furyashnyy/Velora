@@ -131,3 +131,17 @@ class Adjustments(unittest.TestCase):
         with self.assertRaisesRegex(sqlite3.IntegrityError,'adjustment_invalid_settlement'):
             self.db.execute(batch,(eid,'control_adjustment',self.customer,json.dumps([pair])))
         self.assertEqual((self.balance(self.deposit),self.balance(hold)),(99000,1000))
+
+
+    def test_account_closure_after_proposal_blocks_approval_but_preserves_release(self):
+        hold=self.request('reserve',1000,self.deposit)
+        self.outcome(hold)
+        p=self.request('transfer',101,self.src,self.deposit)
+        self.db.execute("UPDATE users SET deletion_requested_at=unixepoch(),deletion_due_at=unixepoch()+604800 WHERE id=?",(self.customer,))
+        with self.assertRaisesRegex(sqlite3.IntegrityError,'adjustment_account_closing'):
+            self.outcome(p)
+        with self.assertRaisesRegex(sqlite3.IntegrityError,'adjustment_account_closing'):
+            self.request('reserve',100,self.deposit)
+        release=self.request('release',1000,previous=hold)
+        self.outcome(release)
+        self.assertEqual((self.balance(self.src),self.balance(self.deposit)),(100000,100000))

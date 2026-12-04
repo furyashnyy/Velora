@@ -30,9 +30,15 @@ pub(crate) fn sections() -> Vec<Value> {
         json!({"id":SECTION,"label":"Финансовые операции","group":"payments","columns":
         COLUMNS.iter().map(|(key,label)|json!({"key":key,"label":label})).collect::<Vec<_>>(),
         "actions":[operation("create","Создать запрос на операцию",vec![
-            field("kind","Тип: fund, credit, debit, transfer или reserve","text",true),
+            json!({"key":"kind","label":"Тип операции","type":"select","required":true,"options":[
+                {"value":"fund","label":"Внести свои средства в фонд корректировок"},
+                {"value":"credit","label":"Начислить из фонда корректировок"},
+                {"value":"debit","label":"Списать в фонд корректировок"},
+                {"value":"transfer","label":"Перевести внутри банка"},
+                {"value":"reserve","label":"Зарезервировать на счёте"}
+            ]}),
             field("source_id","ID исходного счёта","text",true),
-            field("target_id","ID счёта назначения; только credit, debit и transfer","text",false),
+            field("target_id","ID счёта назначения; для начисления, списания и перевода","text",false),
             field("amount_minor","Сумма в минимальных единицах валюты","number",true),
         ])]}),
     ]
@@ -178,6 +184,7 @@ fn write_error(e: sqlx::Error) -> ApiError {
     match e.as_database_error().map(|err| err.message()) {
         Some("adjustment_invalid") => bad("adjustment_invalid"),
         Some("adjustment_invalid_decision") => conflict("adjustment_state_changed"),
+        Some("adjustment_account_closing") => conflict("adjustment_account_closing"),
         Some("insufficient funds or ledger limit") => conflict("insufficient_funds"),
         _ => e.into(),
     }
