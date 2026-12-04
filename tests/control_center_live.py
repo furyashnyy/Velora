@@ -196,7 +196,9 @@ def test_control(binary, env):
         filtered = ok(api(port, PREFIX + '/resources/processing?status=authorized', cookie=token))
         assert filtered['total'] == 0 and filtered['rows'] == []
         export = ok(api(port, PREFIX + '/resources/reports/export', cookie=token))
-        assert export.startswith(b'day_utc,currency,captures,gross_minor,fees_minor\r\n')
+        head=export.split(b'\r\n',1)[0].split(b',')
+        assert head[:5]==[b'day_utc',b'currency',b'captures',b'refunds',b'chargebacks']
+        assert b'fees_returned_minor' in head and b'net_recognized_minor' in head
         assert api(port, PREFIX + '/resources/reports/export', headers=bank_cookie(visitor_token))[0] == 403
 
         action = next(a for a in sections['incidents']['actions'] if a['id'] == 'register')
@@ -282,7 +284,27 @@ def test_control(binary, env):
         assert ok(api(port,payroll_path,{**payroll,'ids':list(reversed(merchant_ids))},token,payroll_headers))==payment
         assert api(port,payroll_path,{**payroll,'amount_minor':'1251'},token,payroll_headers)[0] == 409
         assert [balance(auth) for _,auth in merchants] == [value+1250 for value in balances]
+        # Commission policy is tied to this real merchant and applies only to
+        # future payment authorization snapshots, never to existing payouts.
+        policies=ok(api(port,PREFIX+'/resources/commission-policies',cookie=token))
+        assert {row['id'] for row in policies['rows']}>=set(merchant_ids)
+        policy_path=PREFIX+'/resources/commission-policies/'+merchant_ids[0]
+        record=ok(api(port,policy_path,cookie=token))['record']
+        assert record['version']==0 and record['issuer_bps']==record['operations_bps']==0
+        config={'issuer_bps':2500,'operations_bps':750,'version':0,'reason':'Распределение виртуальных комиссий'}
+        cfg_headers={**req_headers,'Idempotency-Key':str(uuid4())}
+        result=ok(api(port,policy_path+'/actions/configure',config,token,cfg_headers))
+        assert result['version']==1
+        assert ok(api(port,policy_path+'/actions/configure',config,token,cfg_headers))==result
+        assert api(port,policy_path+'/actions/configure',config,token,{**cfg_headers,'Idempotency-Key':str(uuid4())})[0]==409
+        record=ok(api(port,policy_path,cookie=token))['record']
+        assert record['issuer_bps']==2500 and record['operations_bps']==750
+        assert api(port,PREFIX+'/resources/reconciliation/bank:nonexistent/actions/open-case',
+                   {'reason':'Не создаём фиктивное расхождение'},token,
+                   {**req_headers,'Idempotency-Key':str(uuid4())}) == (409,{'error':'reconciliation_discrepancy_not_present'})
         with sqlite3.connect(db_path) as db:
+            assert db.execute("SELECT COUNT(*) FROM control_reconciliation_cases").fetchone()==(0,)
+            assert db.execute("SELECT COUNT(*) FROM control_audit WHERE action='reconciliation.open-case'").fetchone()==(0,)
             assert db.execute("SELECT COUNT(*) FROM control_audit WHERE action='scheduled-payouts.payout'").fetchone()==(2,)
         assert api(port,PREFIX+'/logout',{},token,{'X-CSRF-Token':bootstrap['csrf']})[0]==200
         assert api(port,PREFIX+'/bootstrap',cookie=token)[1]['error']=='control_step_up_required'

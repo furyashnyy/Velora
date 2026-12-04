@@ -2,6 +2,9 @@ use super::*;
 use crate::{control_access::ControlActor, control_center::Mutation};
 use crate::core::control_finance;
 
+#[path = "control_reconciliation.rs"]
+mod reconciliation;
+
 struct Resource {
     id: &'static str,
     label: &'static str,
@@ -134,8 +137,39 @@ const FAST_PAY_LINKS: Resource = Resource {
       'revoked_at',revoked_at,'public_path',public_path,'qr_path',qr_path) AS record FROM control_fast_pay_links",
     order:"created_at",
 };
+const COMMISSION_POLICIES: Resource = Resource {
+    id:"commission-policies",label:"Настройки распределения комиссий",group:"payments",
+    columns:&[("merchant","Мерчант"),("issuer_bps","Эмитент, б.п."),("operations_bps","Операционный фонд, б.п."),
+      ("version","Версия"),("created_at","Сохранено")],
+    select:"SELECT id,json_object('id',id,'merchant',merchant,'currency',currency,'version',version,
+      'issuer_bps',issuer_bps,'operations_bps',operations_bps,'created_at',created_at) AS record
+      FROM control_commission_allocation_policies",
+    order:"created_at",
+};
+const COMMISSION_ALLOCATIONS: Resource = Resource {
+    id:"commission-allocations",label:"Распределённые комиссии",group:"payments",
+    columns:&[("merchant","Мерчант"),("issuer","Эмитент"),("captured_fee_minor","Комиссия"),
+      ("issuer_reserved_minor","Резерв эмитента"),("operations_reserved_minor","Операционный резерв"),("status","Статус")],
+    select:"SELECT id,json_object('id',id,'merchant_id',merchant_id,'merchant',merchant,'issuer_bank',issuer_bank,'issuer',issuer,
+      'policy_version',policy_version,'issuer_bps',issuer_bps,'operations_bps',operations_bps,'currency',currency,
+      'captured_amount_minor',CAST(captured_amount_minor AS TEXT),'captured_fee_minor',CAST(captured_fee_minor AS TEXT),
+      'issuer_fee_minor',CAST(issuer_fee_minor AS TEXT),'operations_fee_minor',CAST(operations_fee_minor AS TEXT),
+      'platform_fee_minor',CAST(platform_fee_minor AS TEXT),'returned_fee_minor',CAST(returned_fee_minor AS TEXT),
+      'issuer_reserved_minor',CAST(issuer_reserved_minor AS TEXT),'operations_reserved_minor',CAST(operations_reserved_minor AS TEXT),
+      'platform_net_minor',CAST(platform_net_minor AS TEXT),'status',status) AS record FROM control_commission_allocation_overview",
+    order:"id",
+};
+const COMMISSION_RECONCILIATION: Resource = Resource {
+    id:"commission-reconciliation",label:"Сверка комиссий",group:"economy",
+    columns:&[("id","Расхождение"),("kind","Сверка"),("currency","Валюта"),
+      ("expected_minor","Ожидаемо"),("observed_minor","Факт")],
+    select:"SELECT id,json_object('id',id,'kind',kind,'currency',currency,'subject_id',subject_id,
+      'expected_minor',CAST(expected_minor AS TEXT),'observed_minor',CAST(observed_minor AS TEXT)) AS record FROM control_commission_reconciliation",
+    order:"id",
+};
 const RESOURCES: &[Resource] = &[
-    PROCESSING,TRANSACTIONS,CLEARING,RECEIPTS,PAYOUTS,RESERVE,RECONCILIATION,REFUNDS,DISPUTES,SCHEDULED_PAYOUTS,AUTO_CAPTURE,FAST_PAY_PARTICIPANTS,FAST_PAY_LINKS
+    PROCESSING,TRANSACTIONS,CLEARING,RECEIPTS,PAYOUTS,RESERVE,RECONCILIATION,reconciliation::CASES,REFUNDS,DISPUTES,SCHEDULED_PAYOUTS,AUTO_CAPTURE,FAST_PAY_PARTICIPANTS,FAST_PAY_LINKS,
+    COMMISSION_POLICIES,COMMISSION_ALLOCATIONS,COMMISSION_RECONCILIATION
 ];
 
 fn payment_fields() -> Value {
@@ -178,6 +212,7 @@ fn schedule_action(new: bool) -> Value {
 
 fn statuses(section:&str) -> &'static [(&'static str,&'static str)] {
     match section {
+        "reconciliation-cases" => &[("investigating","На расследовании"),("resolved","Подтверждённое устранение")],
         "processing" => &[("pending","Ожидает"),("authorized","Авторизован"),("captured","Списан"),
           ("cancelled","Отменён"),("expired","Истёк"),("refunded","Возвращён")],
         "refunds" | "payouts" => &[("completed","Проведён"),("mismatch","Требует сверки")],
@@ -187,12 +222,29 @@ fn statuses(section:&str) -> &'static [(&'static str,&'static str)] {
         "fast-pay-participants" => &[("active","Активен"),("disabled","Выключен"),
           ("route_unavailable","Нет маршрута"),("license_unavailable","Нет лицензии"),("acquiring_unavailable","Эквайринг недоступен")],
         "receipts" => &[("captured","Списание"),("refund","Возврат"),("chargeback","Возврат по спору")],
+        "commission-allocations" => &[("allocated","Распределена"),("partially_returned","Часть возвращена"),
+            ("returned","Возвращена"),("no_fee","Без комиссии")],
         _ => &[],
     }
 }
 
 pub(crate) fn valid_status(section:&str,status:&str)->bool {
     statuses(section).iter().any(|(key,_)|*key==status)
+}
+
+fn commission_action(record:Option<&Value>)->Value {
+    let mut fields=Vec::new();
+    if record.is_none() {
+        fields.push(json!({"key":"merchant_id","label":"Идентификатор мерчанта","type":"text","required":true}));
+    }
+    let defaults=record.unwrap_or(&Value::Null);
+    fields.push(json!({"key":"issuer_bps","label":"Доля комиссии банку-эмитенту (б.п.)","type":"integer",
+      "required":true,"default":defaults["issuer_bps"].as_i64().unwrap_or(0)}));
+    fields.push(json!({"key":"operations_bps","label":"Доля комиссии операционному фонду (б.п.)","type":"integer",
+      "required":true,"default":defaults["operations_bps"].as_i64().unwrap_or(0)}));
+    fields.push(json!({"key":"version","label":"Версия правила","type":"integer","required":true,
+       "default":defaults["version"].as_i64().unwrap_or(0)}));
+    json!({"id":"configure","label":"Настроить распределение новых комиссий","fields":fields})
 }
 
 pub(crate) fn sections() -> Vec<Value> {
@@ -246,12 +298,15 @@ pub(crate) async fn list(db:&SqlitePool, section:&str,q:&str,page:u32,sort:&str)
 pub(crate) async fn list_filtered(db:&SqlitePool, section:&str,q:&str,page:u32,sort:&str,status:&str)
     -> Result<Option<Value>,sqlx::Error> {
     let Some(r) = get(section) else { return Ok(None); };
-    let filter = " WHERE (?='' OR json_extract(record,'$.status')=?) AND (?='' OR instr(lower(record),lower(?))>0)";
+    let folded="АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ".chars().fold("lower(record)".to_owned(),|sql,c|
+        format!("replace({sql},'{c}','{}')",c.to_lowercase().next().unwrap_or(c)));
+    let filter=format!(" WHERE (?='' OR json_extract(record,'$.status')=?) AND (?='' OR instr({folded},?)>0)");
+    let lower=q.to_lowercase();
     let mut tx = db.begin().await?;
     let count = format!("SELECT count(*) FROM ({}){filter}",r.select);
-    let total: i64 = sqlx::query_scalar(&count).bind(status).bind(status).bind(q).bind(q).fetch_one(&mut *tx).await?;
+    let total: i64 = sqlx::query_scalar(&count).bind(status).bind(status).bind(&lower).bind(&lower).fetch_one(&mut *tx).await?;
     let query = format!("SELECT record FROM ({}){filter} ORDER BY {} LIMIT 25 OFFSET ?",r.select,order(r,sort));
-    let rows: Vec<String> = sqlx::query_scalar(&query).bind(status).bind(status).bind(q).bind(q).bind(i64::from(page.saturating_sub(1))*25)
+    let rows: Vec<String> = sqlx::query_scalar(&query).bind(status).bind(status).bind(&lower).bind(&lower).bind(i64::from(page.saturating_sub(1))*25)
         .fetch_all(&mut *tx).await?;
     tx.commit().await?;
     let rows = rows.iter().map(|record|decode(record)).collect::<Result<Vec<_>,_>>()?;
@@ -311,6 +366,8 @@ pub(crate) async fn detail(db:&SqlitePool,section:&str,id:&str)->Result<Option<V
     if section == "fast-pay-links" && matches!(record["status"].as_str(),Some("active" | "unavailable")) {
         actions = json!([{"id":"revoke","label":"Отозвать платёжную ссылку"}]);
     }
+    reconciliation::detail(db,section,id,&mut record,&mut actions).await?;
+    if section == "commission-policies" { actions = json!([commission_action(Some(&record))]); }
     Ok(Some(json!({"record":record,"actions":actions})))
 }
 
@@ -325,6 +382,7 @@ fn number_arg(body: &Value, key:&str) -> Api<i64> {
 
 pub(crate) async fn mutate(tx:&mut Transaction<'_,Sqlite>,actor:&ControlActor,section:&str,id:&str,action:&str,body:&Value,key:Uuid)
     -> Api<Option<Mutation>> {
+    if let Some(result)=reconciliation::mutate(tx,actor,section,id,action,body).await? {return Ok(Some(result));}
     let (response,to_state) = match (section,id,action) {
         ("payouts","new","create") => {
             let merchant = uuid_field(body,"merchant_id")?;
@@ -376,6 +434,14 @@ pub(crate) async fn mutate(tx:&mut Transaction<'_,Sqlite>,actor:&ControlActor,se
             let link=Uuid::parse_str(record_id).map_err(|_|bad("invalid_action"))?;
             let result=core::fast_pay_control::revoke_in_tx(tx,&actor.user_id,link).await?;
             (result,Some("revoked".to_owned()))
+        },
+        ("commission-policies",record_id,"configure") => {
+            let merchant=Uuid::parse_str(record_id).map_err(|_|bad("invalid_action"))?;
+            let issuers=number_arg(body,"issuer_bps")?;
+            let ops=number_arg(body,"operations_bps")?;
+            let result=control_finance::configure_allocation_in_tx(tx,&actor.user_id,merchant,issuers,ops,
+                number_arg(body,"version")?,string(body,"reason")?).await?;
+            (result,Some(if issuers==0 && ops==0 {"disabled"} else {"configured"}.to_owned()))
         },
         ("refunds","new","create") => {
             let payment = uuid_field(body,"payment_id")?;

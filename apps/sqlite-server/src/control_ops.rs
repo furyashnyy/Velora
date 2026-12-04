@@ -14,7 +14,7 @@ struct Spec {
     order: &'static str,
 }
 const PAGE: u32 = 25;
-const DAILY_REPORTS: &str = "SELECT date(e.created_at,'unixepoch') AS id,date(e.created_at,'unixepoch') AS day,'SIM:VLR' AS currency,count(*) AS captures,CAST(sum(a.captured_amount) AS TEXT) AS gross_minor,CAST(sum(a.fee_minor) AS TEXT) AS fees_minor FROM payment_actions e JOIN payment_actuals a ON a.id=e.payment_id WHERE e.action='captured' AND e.created_at>=unixepoch()-31622400 GROUP BY day";
+mod reporting;
 // Queries are code-owned constants; only search text, primary keys and limits are bound
 // values. Sort fields must match the public column whitelist.
 const SPECS: &[Spec] = &[
@@ -118,6 +118,20 @@ const SPECS: &[Spec] = &[
         query: "SELECT id,title,body,CASE active WHEN 1 THEN 'active' ELSE 'archived' END AS status,version,updated_at FROM control_notice_templates",
     },
     Spec {
+        id: "notice-campaigns",
+        label: "Рассылки внутри банка",
+        group: "operations",
+        order: "created_at",
+        columns: &[
+            ("title", "Сообщение"),
+            ("state", "Состояние"),
+            ("expected_count", "Выбрано"),
+            ("received", "Внутри банка"),
+            ("created_at", "Подготовлено"),
+        ],
+        query: "SELECT c.id,c.title,c.body,CASE WHEN c.state='planned' AND c.expires_at<=unixepoch() THEN 'expired' ELSE c.state END AS state,c.expected_count,(SELECT count(*) FROM control_notice_campaign_recipients r WHERE r.campaign_id=c.id AND r.status='in_inbox') AS received,c.created_at,c.expires_at,c.resolved_at,c.template_id,c.template_version,u.username AS operator FROM control_notice_campaigns c JOIN users u ON u.id=c.requested_by",
+    },
+    Spec {
         id: "sent-notices",
         label: "Отправленные уведомления",
         group: "operations",
@@ -162,13 +176,20 @@ const SPECS: &[Spec] = &[
         group: "operations",
         order: "day",
         columns: &[
-            ("day", "День списания, UTC"),
+            ("day", "День проводки, UTC"),
             ("currency", "Валюта"),
             ("captures", "Списания"),
-            ("gross_minor", "Оборот, мин. ед."),
-            ("fees_minor", "Комиссии, мин. ед."),
+            ("refunds", "Возвраты"),
+            ("chargebacks", "Чарджбэки"),
+            ("gross_minor", "Валовый оборот"),
+            ("refunds_minor", "Возвращено покупателям"),
+            ("chargebacks_minor", "Принудительно возвращено"),
+            ("fees_minor", "Комиссии платежей"),
+            ("service_fees_minor", "Прочие учтённые комиссии"),
+            ("fees_returned_minor", "Возврат комиссий"),
+            ("net_recognized_minor", "Чистый доход от комиссий"),
         ],
-        query: DAILY_REPORTS,
+        query: "",
     },
     Spec {
         id: "api-keys",
@@ -180,10 +201,13 @@ const SPECS: &[Spec] = &[
             ("owner", "Владелец"),
             ("scope", "Разрешение"),
             ("status", "Статус"),
+            ("calls_7d", "Запросы за 7 дней"),
+            ("denied_7d", "Отказы по правам"),
+            ("last_used_at", "Последний запрос"),
             ("created_at", "Создан"),
             ("expires_at", "Истекает"),
         ],
-        query: "SELECT k.id,k.label,u.username AS owner,k.scope,CASE WHEN k.revoked_at IS NOT NULL THEN 'revoked' WHEN k.expires_at<=unixepoch() THEN 'expired' ELSE 'active' END AS status,k.created_at,k.expires_at,k.revoked_at FROM developer_keys k JOIN users u ON u.id=k.user_id",
+        query: "SELECT k.id,k.label,u.username AS owner,k.scope,CASE WHEN k.revoked_at IS NOT NULL THEN 'revoked' WHEN k.expires_at<=unixepoch() THEN 'expired' ELSE 'active' END AS status,k.created_at,k.expires_at,k.revoked_at,COALESCE(t.success_7d+t.scope_denied_7d,0) calls_7d,COALESCE(t.scope_denied_7d,0) denied_7d,t.last_seen_at last_used_at FROM developer_keys k JOIN users u ON u.id=k.user_id LEFT JOIN control_developer_key_usage_7d t ON t.key_id=k.id",
     },
     Spec {
         id: "webhooks",
@@ -259,6 +283,23 @@ const SPECS: &[Spec] = &[
         query: "SELECT b.id,b.state,b.created_at,b.finished_at,b.bytes,b.error_class,u.username AS operator FROM control_backups b JOIN users u ON u.id=b.requested_by",
     },
     Spec {
+        id: "scenarios",
+        label: "Сценарии симулятора",
+        group: "control",
+        order: "created_at",
+        columns: &[
+            ("profile", "Профиль"),
+            ("state", "Состояние"),
+            (
+                "base_version",
+                "Версия на момент предварительного просмотра",
+            ),
+            ("after_hold_seconds", "Резерв, с"),
+            ("created_at", "Подготовлен"),
+        ],
+        query: "SELECT s.id,s.profile,CASE WHEN s.state='planned' AND s.expires_at<=unixepoch() THEN 'expired' ELSE s.state END AS state,s.base_version,s.applied_version,s.before_enabled,s.before_hold_seconds,s.after_enabled,s.after_hold_seconds,s.created_at,s.expires_at,s.resolved_at,u.username AS operator FROM control_scenarios s JOIN users u ON u.id=s.requested_by",
+    },
+    Spec {
         id: "settings",
         label: "Конфигурация",
         group: "control",
@@ -308,6 +349,12 @@ pub(crate) fn sections() -> Vec<Value> {
         }
         if spec.id == "backups" && crate::control_backup::enabled() {
             v["actions"]=json!([operation("create","Создать локальный снимок базы",vec![])]);
+        }
+        if spec.id == "scenarios" && crate::control_scenarios::enabled() {
+            v["actions"]=json!([crate::control_scenarios::can_plan()]);
+        }
+        if spec.id == "notice-campaigns" {
+            v["actions"]=json!([crate::control_notice_campaign::plan_action()]);
         }
         if spec.id == "reports" {
             v["export_url"]=json!("/api/v1/control/resources/reports/export");
@@ -395,6 +442,9 @@ pub(crate) async fn list(
     page: u32,
     sort: &str,
 ) -> Result<Option<Value>, sqlx::Error> {
+    if section == "reports" {
+        return reporting::list(db, q, page, sort).await.map(Some);
+    }
     let Some(spec) = current(section) else {
         return Ok(None);
     };
@@ -434,33 +484,16 @@ pub(crate) async fn list(
     ))
 }
 pub(crate) async fn export_reports(db: &SqlitePool) -> Api<Response> {
-    let rows=sqlx::query_as::<_,(String,String,String,i64,String,String)>(&format!(
-        "SELECT id,day,currency,captures,gross_minor,fees_minor FROM ({DAILY_REPORTS}) ORDER BY day DESC LIMIT 367"
-    )).fetch_all(db).await?;
-    let mut csv = String::from("day_utc,currency,captures,gross_minor,fees_minor\r\n");
-    // All columns are formatted SQLite date/validated currency or exact decimal
-    // integers. No user-provided strings or formula injection in this export.
-    for (_, day, currency, captures, gross, fees) in rows {
-        csv.push_str(&format!("{day},{currency},{captures},{gross},{fees}\r\n"));
-    }
-    Ok((
-        [
-            (header::CONTENT_TYPE, "text/csv; charset=utf-8"),
-            (
-                header::CONTENT_DISPOSITION,
-                "attachment; filename=velora-captures.csv",
-            ),
-            (header::CACHE_CONTROL, "no-store"),
-        ],
-        csv,
-    )
-        .into_response())
+    reporting::export(db).await
 }
 pub(crate) async fn detail(
     db: &SqlitePool,
     section: &str,
     id: &str,
 ) -> Result<Option<Value>, sqlx::Error> {
+    if section == "reports" {
+        return reporting::detail(db, id).await;
+    }
     let Some(spec) = current(section) else {
         return Ok(None);
     };
@@ -580,6 +613,14 @@ pub(crate) async fn detail(
             );
             Vec::new()
         }
+        "notice-campaigns" => {
+            crate::control_notice_campaign::describe(&mut tx, &mut record, id).await?;
+            crate::control_notice_campaign::actions(&record)
+        }
+        "scenarios" => {
+            crate::control_scenarios::describe(&mut record);
+            crate::control_scenarios::action_list(&record)
+        }
         "webhooks" if record["status"] == "retry" => {
             vec![operation("retry", "Повторить доставку", vec![])]
         }
@@ -653,6 +694,12 @@ pub(crate) async fn mutate(
     body: &Value,
 ) -> Api<Option<Mutation>> {
     match (section, action) {
+        ("notice-campaigns", _) => {
+            crate::control_notice_campaign::mutate(tx, actor, id, action, body).await
+        }
+
+        ("scenarios", _) => crate::control_scenarios::mutate(tx, actor, id, action, body).await,
+
         ("backups", "create") if id == "new" => {
             if actor.role != "owner" {
                 return Err(ApiError(StatusCode::FORBIDDEN, "forbidden"));
@@ -1289,7 +1336,7 @@ mod tests {
         assert!(
             std::str::from_utf8(&body)
                 .unwrap()
-                .contains(",SIM:VLR,1,10000,200\r\n")
+                .contains(",SIM:VLR,1,1,0,10000,10000,0,200,65000,200,65000,")
         );
         let mut tx = db.begin().await.unwrap();
         mutate(

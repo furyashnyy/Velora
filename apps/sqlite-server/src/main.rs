@@ -42,10 +42,15 @@ mod control_center;
 mod control_ops;
 mod control_registry;
 mod control_risk;
+mod control_subscriptions;
 mod control_finance_api;
 mod control_adjustments;
 mod control_notice_delivery;
 mod control_backup;
+mod control_scenarios;
+mod control_notice_campaign;
+mod control_developer_usage;
+mod control_developer_approvals;
 mod control_invites;
 use axum::{Router, Json, extract::{State, Request}, http::{HeaderMap, StatusCode, header}, middleware::{self, Next}, response::{IntoResponse, Response, Html}, routing::{get, post}};
 use serde::Deserialize;
@@ -343,6 +348,7 @@ let password_slots=bounded_env("VELORA_PASSWORD_SLOTS",1,1,8)?;
     .route("/assets/auth-hero.jpg",get(auth_hero))
     .route("/api/v1/managed-banks/{id}/card-authorization",get(issuer_authorization::managed_get).post(issuer_authorization::managed_update))
     .route("/api/v1/network/merchants/{id}/card-authorization",get(merchant_authorization::get).post(merchant_authorization::update))
+    .route("/api/v1/network/merchants/{id}/subscriptions",get(control_subscriptions::merchant_list).post(control_subscriptions::merchant_decision))
     .route("/mini",get(mini::page))
     .route("/mini/bank",get(mini::bank_page))
     .route("/api/v1/mini/bank-session",post(mini::bank_session))

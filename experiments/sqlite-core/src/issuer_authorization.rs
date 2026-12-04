@@ -68,3 +68,20 @@ pub async fn managed(pool: &SqlitePool, token: &[u8], bank: &str, change: Option
     tx.commit().await?;
     Ok(value)
 }
+
+// The caller must enforce the dedicated owner role, scoped MFA, reason and
+// audit in this transaction. Never accepts an arbitrary issuer; ordinary bank
+// owners continue using their existing bank-owned policy API.
+pub async fn platform_policy(tx: &mut Transaction<'_,Sqlite>) -> Result<Settings> {
+    read(tx,"velora").await
+}
+pub async fn apply_platform_preview(
+    tx:&mut Transaction<'_,Sqlite>,actor:&str,before:Settings,change:Settings
+)->Result<Value>{
+    let current=platform_policy(tx).await?;
+    if current.version!=before.version || current.enabled!=before.enabled || current.hold_seconds!=before.hold_seconds
+        || change.version!=before.version {
+        return Err(Error::Final);
+    }
+    write(tx,"velora",change,actor).await
+}
