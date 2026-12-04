@@ -14,6 +14,7 @@ struct Spec {
     order: &'static str,
 }
 const PAGE: u32 = 25;
+const DAILY_REPORTS: &str = "SELECT date(e.created_at,'unixepoch') AS id,date(e.created_at,'unixepoch') AS day,'SIM:VLR' AS currency,count(*) AS captures,CAST(sum(a.captured_amount) AS TEXT) AS gross_minor,CAST(sum(a.fee_minor) AS TEXT) AS fees_minor FROM payment_actions e JOIN payment_actuals a ON a.id=e.payment_id WHERE e.action='captured' AND e.created_at>=unixepoch()-31622400 GROUP BY day";
 // Queries are code-owned constants; only search text, primary keys and limits are bound
 // values. Sort fields must match the public column whitelist.
 const SPECS: &[Spec] = &[
@@ -104,6 +105,32 @@ const SPECS: &[Spec] = &[
         query: "SELECT date(i.created_at,'unixepoch')||':'||i.category AS id,date(i.created_at,'unixepoch') AS day,i.category,count(*) AS events,count(r.read_at) AS read_count FROM inbox_events i LEFT JOIN inbox_read r ON r.recipient=i.recipient AND r.event_id=i.event_id WHERE i.created_at>=unixepoch()-2592000 GROUP BY day,i.category",
     },
     Spec {
+        id: "notice-templates",
+        label: "Шаблоны уведомлений",
+        group: "operations",
+        order: "updated_at",
+        columns: &[
+            ("title", "Заголовок"),
+            ("status", "Состояние"),
+            ("version", "Версия"),
+            ("updated_at", "Обновлено"),
+        ],
+        query: "SELECT id,title,body,CASE active WHEN 1 THEN 'active' ELSE 'archived' END AS status,version,updated_at FROM control_notice_templates",
+    },
+    Spec {
+        id: "sent-notices",
+        label: "Отправленные уведомления",
+        group: "operations",
+        order: "created_at",
+        columns: &[
+            ("title", "Заголовок"),
+            ("recipient", "Пользователь"),
+            ("status", "Состояние"),
+            ("created_at", "Отправлено"),
+        ],
+        query: "SELECT n.id,n.title,n.body,u.username AS recipient,CASE WHEN r.read_at IS NOT NULL THEN 'read' ELSE 'in_inbox' END AS status,n.created_at,r.read_at,n.template_id,n.template_version FROM control_inbox_notices n JOIN users u ON u.id=n.recipient LEFT JOIN inbox_read r ON r.recipient=n.recipient AND r.event_id=('control:'||n.id)",
+    },
+    Spec {
         id: "mobile-banking",
         label: "Мобильный банкинг",
         group: "operations",
@@ -127,7 +154,7 @@ const SPECS: &[Spec] = &[
             ("gross_minor", "Оборот, мин. ед."),
             ("fees_minor", "Комиссии, мин. ед."),
         ],
-        query: "SELECT date(e.created_at,'unixepoch') AS id,date(e.created_at,'unixepoch') AS day,'SIM:VLR' AS currency,count(*) AS captures,CAST(sum(a.captured_amount) AS TEXT) AS gross_minor,CAST(sum(a.fee_minor) AS TEXT) AS fees_minor FROM payment_actions e JOIN payment_actuals a ON a.id=e.payment_id WHERE e.action='captured' AND e.created_at>=unixepoch()-31622400 GROUP BY day",
+        query: DAILY_REPORTS,
     },
     Spec {
         id: "api-keys",
@@ -240,6 +267,14 @@ pub(crate) fn sections() -> Vec<Value> {
         if spec.id == "incidents" {
             v["actions"] = json!([create_incident()]);
         }
+        if spec.id == "notice-templates" {
+            v["actions"]=json!([operation("register","Создать шаблон", vec![
+                field("title","Заголовок"),field("body","Текст уведомления")
+            ])]);
+        }
+        if spec.id == "reports" {
+            v["export_url"]=json!("/api/v1/control/resources/reports/export");
+        }
         v
     }).collect()
 }
@@ -351,6 +386,29 @@ pub(crate) async fn list(
         json!({"rows":rows,"total":total,"page":page,"page_size":PAGE}),
     ))
 }
+pub(crate) async fn export_reports(db: &SqlitePool) -> Api<Response> {
+    let rows=sqlx::query_as::<_,(String,String,String,i64,String,String)>(&format!(
+        "SELECT id,day,currency,captures,gross_minor,fees_minor FROM ({DAILY_REPORTS}) ORDER BY day DESC LIMIT 367"
+    )).fetch_all(db).await?;
+    let mut csv = String::from("day_utc,currency,captures,gross_minor,fees_minor\r\n");
+    // All columns are formatted SQLite date/validated currency or exact decimal
+    // integers. No user-provided strings or formula injection in this export.
+    for (_, day, currency, captures, gross, fees) in rows {
+        csv.push_str(&format!("{day},{currency},{captures},{gross},{fees}\r\n"));
+    }
+    Ok((
+        [
+            (header::CONTENT_TYPE, "text/csv; charset=utf-8"),
+            (
+                header::CONTENT_DISPOSITION,
+                "attachment; filename=velora-captures.csv",
+            ),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
+        csv,
+    )
+        .into_response())
+}
 pub(crate) async fn detail(
     db: &SqlitePool,
     section: &str,
@@ -420,6 +478,22 @@ pub(crate) async fn detail(
                 Vec::new()
             }
         }
+        "notice-templates" if record["status"] == "active" => vec![
+            operation(
+                "revise",
+                "Изменить шаблон",
+                vec![
+                    field("title", "Новый заголовок"),
+                    field("body", "Новый текст"),
+                ],
+            ),
+            operation(
+                "send",
+                "Отправить в банк",
+                vec![field("recipient", "Логин получателя")],
+            ),
+            operation("archive", "Архивировать", vec![]),
+        ],
         "webhooks" if record["status"] == "retry" => {
             vec![operation("retry", "Повторить доставку", vec![])]
         }
@@ -662,6 +736,73 @@ pub(crate) async fn mutate(
                 after,
             ))
         }
+        ("notice-templates", "register") if id == "new" => {
+            let title = text(body, "title", 3, 100)?;
+            let message = text(body, "body", 3, 1200)?;
+            let tid = Uuid::new_v4().to_string();
+            sqlx::query(
+                "INSERT INTO control_notice_templates(id,title,body,updated_by) VALUES(?,?,?,?)",
+            )
+            .bind(&tid)
+            .bind(title)
+            .bind(message)
+            .bind(&actor.user_id)
+            .execute(&mut **tx)
+            .await?;
+            Ok(done(
+                json!({"id":tid,"version":1,"status":"active"}),
+                None,
+                "version:1",
+            ))
+        }
+        ("notice-templates", "revise" | "archive") => {
+            let before: Option<i64> = sqlx::query_scalar(
+                "SELECT version FROM control_notice_templates WHERE id=? AND active=1",
+            )
+            .bind(id)
+            .fetch_optional(&mut **tx)
+            .await?;
+            let before = before.ok_or_else(|| conflict("state_changed"))?;
+            let after = before
+                .checked_add(1)
+                .ok_or_else(|| conflict("state_changed"))?;
+            let description = if action == "archive" {
+                changed(sqlx::query("UPDATE control_notice_templates SET active=0,version=?,updated_by=?,updated_at=unixepoch() WHERE id=? AND version=? AND active=1")
+                    .bind(after).bind(&actor.user_id).bind(id).bind(before).execute(&mut **tx).await?.rows_affected())?;
+                "archived".to_string()
+            } else {
+                let title = text(body, "title", 3, 100)?;
+                let message = text(body, "body", 3, 1200)?;
+                changed(sqlx::query("UPDATE control_notice_templates SET title=?,body=?,version=?,updated_by=?,updated_at=unixepoch() WHERE id=? AND version=? AND active=1 AND (title<>? OR body<>?)")
+                    .bind(&title).bind(&message).bind(after).bind(&actor.user_id).bind(id).bind(before).bind(&title).bind(&message)
+                    .execute(&mut **tx).await?.rows_affected())?;
+                format!("version:{after}")
+            };
+            Ok(done(
+                json!({"id":id,"version":after,"status":if action=="archive"{"archived"}else{"active"}}),
+                Some(format!("version:{before}")),
+                &description,
+            ))
+        }
+        ("notice-templates", "send") => {
+            let recipient = text(body, "recipient", 3, 32)?.to_ascii_lowercase();
+            let uid:Option<String>=sqlx::query_scalar("SELECT id FROM users WHERE username=? AND deleted_at IS NULL AND deletion_requested_at IS NULL AND NOT EXISTS(SELECT 1 FROM admin_principals p WHERE p.user_id=users.id)")
+                .bind(&recipient).fetch_optional(&mut **tx).await?;
+            let uid = uid.ok_or_else(|| bad("notification_recipient_unavailable"))?;
+            let cap:i64=sqlx::query_scalar("SELECT count(*) FROM control_inbox_notices WHERE recipient=? AND created_at>=unixepoch()-86400")
+                .bind(&uid).fetch_one(&mut **tx).await?;
+            if cap >= 20 {
+                return Err(conflict("notification_recipient_limit"));
+            }
+            let nid = Uuid::new_v4().to_string();
+            changed(sqlx::query("INSERT INTO control_inbox_notices(id,recipient,template_id,template_version,title,body,authored_by) SELECT ?,?,id,version,title,body,? FROM control_notice_templates WHERE id=? AND active=1")
+                .bind(&nid).bind(uid).bind(&actor.user_id).bind(id).execute(&mut **tx).await?.rows_affected())?;
+            Ok(done(
+                json!({"id":id,"notice_id":nid,"status":"in_inbox"}),
+                Some("active".into()),
+                "published",
+            ))
+        }
         ("incidents", "register") if id == "new" => {
             let title = text(body, "title", 3, 100)?;
             let service = text(body, "service", 2, 64)?;
@@ -875,6 +1016,286 @@ mod tests {
         .unwrap();
         tx.commit().await.unwrap();
         assert!(mini_full_bank_allowed(&db).await);
+        db.close().await;
+        std::fs::remove_file(path).unwrap();
+    }
+    #[tokio::test]
+    async fn pause_restricts_new_acquiring_but_preserves_capture_refund_and_report() {
+        let path =
+            std::env::temp_dir().join(format!("velora-control-pay-{}.sqlite3", Uuid::new_v4()));
+        let db = core::open(&path).await.unwrap();
+        let seller = core::register(&db, "merchant_fixture", "$argon2id$fixture", &[51; 32])
+            .await
+            .unwrap();
+        let buyer = core::register(&db, "buyer_fixture", "$argon2id$fixture", &[52; 32])
+            .await
+            .unwrap();
+        let third = core::register(&db, "third_fixture", "$argon2id$fixture", &[53; 32])
+            .await
+            .unwrap();
+        let sid = Uuid::parse_str(&seller.account_id).unwrap();
+        core::transfer(
+            &db,
+            &[52; 32],
+            Uuid::new_v4(),
+            Uuid::parse_str(&buyer.account_id).unwrap(),
+            sid,
+            50_000,
+        )
+        .await
+        .unwrap();
+        core::transfer(
+            &db,
+            &[53; 32],
+            Uuid::new_v4(),
+            Uuid::parse_str(&third.account_id).unwrap(),
+            sid,
+            100_000,
+        )
+        .await
+        .unwrap();
+        fn id(v: &Value) -> Uuid {
+            Uuid::parse_str(v["id"].as_str().unwrap()).unwrap()
+        }
+        let company =
+            id(
+                &core::business::establish(&db, &[51; 32], Uuid::new_v4(), "Fixture Company", 1)
+                    .await
+                    .unwrap(),
+            );
+        let merchant =
+            id(
+                &core::network::register_merchant(&db, &[51; 32], Uuid::new_v4(), company, 1)
+                    .await
+                    .unwrap(),
+            );
+        let terminal = id(&core::network::register_terminal(
+            &db,
+            &[51; 32],
+            Uuid::new_v4(),
+            merchant,
+            1,
+            "Fixture POS",
+        )
+        .await
+        .unwrap());
+        let prepare = || {
+            core::network::create(
+                &db,
+                &[51; 32],
+                Uuid::new_v4(),
+                terminal,
+                10_000,
+                "Fixture intent",
+                Default::default(),
+            )
+        };
+        let capturable = id(&prepare().await.unwrap());
+        let pending = id(&prepare().await.unwrap());
+        let card = id(&core::business::issue_card(
+            &db,
+            &[52; 32],
+            Uuid::new_v4(),
+            "azure",
+            "velora",
+            "SIM:VLR",
+        )
+        .await
+        .unwrap());
+        core::network::step(
+            &db,
+            &[52; 32],
+            capturable,
+            "authorize",
+            Some(card),
+            Some(10_000),
+        )
+        .await
+        .unwrap();
+        let actor = ControlActor {
+            user_id: seller.user_id.clone(),
+            label: "Example Ops".into(),
+            role: "owner".into(),
+        };
+        let mut tx = db.begin().await.unwrap();
+        mutate(
+            &mut tx,
+            &actor,
+            "merchants",
+            &merchant.to_string(),
+            "pause",
+            &json!({}),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        tx.commit().await.unwrap();
+        let blocked = |e: core::Error| matches!(e,core::Error::Db(sqlx::Error::Database(db)) if db.message()=="merchant_acquiring_paused");
+        assert!(blocked(prepare().await.unwrap_err()));
+        assert!(blocked(
+            core::network::step(
+                &db,
+                &[52; 32],
+                pending,
+                "authorize",
+                Some(card),
+                Some(10_000)
+            )
+            .await
+            .unwrap_err()
+        ));
+        assert!(blocked(
+            core::network::register_terminal(
+                &db,
+                &[51; 32],
+                Uuid::new_v4(),
+                merchant,
+                1,
+                "Second POS"
+            )
+            .await
+            .unwrap_err()
+        ));
+        assert_eq!(
+            core::network::step(&db, &[51; 32], capturable, "capture", None, None)
+                .await
+                .unwrap()["status"],
+            "captured"
+        );
+        assert_eq!(
+            core::network::step(&db, &[51; 32], capturable, "refund", None, None)
+                .await
+                .unwrap()["status"],
+            "refunded"
+        );
+        let csv = export_reports(&db).await.unwrap();
+        assert_eq!(csv.headers()[header::CACHE_CONTROL], "no-store");
+        let body = axum::body::to_bytes(csv.into_body(), 65536).await.unwrap();
+        assert!(
+            std::str::from_utf8(&body)
+                .unwrap()
+                .contains(",SIM:VLR,1,10000,200\r\n")
+        );
+        let mut tx = db.begin().await.unwrap();
+        mutate(
+            &mut tx,
+            &actor,
+            "merchants",
+            &merchant.to_string(),
+            "resume",
+            &json!({}),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        tx.commit().await.unwrap();
+        core::network::step(
+            &db,
+            &[52; 32],
+            pending,
+            "authorize",
+            Some(card),
+            Some(10_000),
+        )
+        .await
+        .unwrap();
+        db.close().await;
+        std::fs::remove_file(path).unwrap();
+    }
+    #[tokio::test]
+    async fn notice_uses_recipient_scoped_inbox_read_and_preserves_sent_snapshot() {
+        let path =
+            std::env::temp_dir().join(format!("velora-control-notice-{}.sqlite3", Uuid::new_v4()));
+        let db = core::open(&path).await.unwrap();
+        let operator = core::register(&db, "notice_admin", "$argon2id$fixture", &[54; 32])
+            .await
+            .unwrap();
+        core::register(&db, "notice_recipient", "$argon2id$fixture", &[55; 32])
+            .await
+            .unwrap();
+        let actor = ControlActor {
+            user_id: operator.user_id,
+            label: "Notice operator".into(),
+            role: "owner".into(),
+        };
+        let mut tx = db.begin().await.unwrap();
+        let template = mutate(
+            &mut tx,
+            &actor,
+            "notice-templates",
+            "new",
+            "register",
+            &json!({
+                "title":"Test notice","body":"Only <text> in bank."
+            }),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        let tid = template.response["id"].as_str().unwrap();
+        let notice = mutate(
+            &mut tx,
+            &actor,
+            "notice-templates",
+            tid,
+            "send",
+            &json!({"recipient":"notice_recipient"}),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        let nid = notice.response["notice_id"].as_str().unwrap();
+        mutate(
+            &mut tx,
+            &actor,
+            "notice-templates",
+            tid,
+            "revise",
+            &json!({"title":"New template","body":"New revision only."}),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        mutate(
+            &mut tx,
+            &actor,
+            "notice-templates",
+            tid,
+            "archive",
+            &json!({}),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert!(
+            mutate(
+                &mut tx,
+                &actor,
+                "notice-templates",
+                tid,
+                "send",
+                &json!({"recipient":"notice_recipient"})
+            )
+            .await
+            .is_err()
+        );
+        tx.commit().await.unwrap();
+        let id = format!("control:{nid}");
+        let snapshot = core::inbox::snapshot(&db, &[55; 32]).await.unwrap();
+        let found = snapshot["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["event_id"] == id)
+            .unwrap();
+        assert_eq!(found["notice_title"], "Test notice");
+        assert_eq!(found["notice_body"], "Only <text> in bank.");
+        assert!(core::inbox::mark(&db, &[54; 32], Some(&id)).await.is_err());
+        core::inbox::mark(&db, &[55; 32], Some(&id)).await.unwrap();
+        assert_eq!(
+            detail(&db, "sent-notices", nid).await.unwrap().unwrap()["record"]["status"],
+            "read"
+        );
         db.close().await;
         std::fs::remove_file(path).unwrap();
     }

@@ -57,7 +57,7 @@
    for(const a of d.items||[])box.append(row(names[a.kind]||a.kind,date(a.created_at)+' · '+a.bank,amount(a.amount_minor,a.currency),BigInt(a.amount_minor)<0n?'negative':'positive'));
   }else if(view==='notifications'){
    box.append(node('p',String(d.unread??0)+' непрочитанных · последние 30 дней','muted'));
-   for(const a of d.items||[])box.append(row((a.read?'':'Новое · ')+(names[a.kind]||a.kind),date(a.created_at),a.amount_minor==null?'':amount(a.amount_minor,a.currency)));
+   for(const a of d.items||[])box.append(row((a.read?'':'Новое · ')+(a.notice_title||names[a.kind]||a.kind),[date(a.created_at),a.notice_body].filter(Boolean).join(' · '),a.amount_minor==null?'':amount(a.amount_minor,a.currency)));
   }else if(view==='cards'){
    const designs={azure:'Azure',midnight:'Midnight',lilac:'Lilac'},statuses={active:'Активна',frozen:'Заморожена',closed:'Закрыта'};
    for(const a of d.items||[])box.append(row('Velora '+(designs[a.design]||a.design),(statuses[a.status]||a.status)+' · до '+date(a.expires_at)));
