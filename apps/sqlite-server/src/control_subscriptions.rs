@@ -4,7 +4,7 @@ use crate::{
 };
 use axum::{
     Json,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::{HeaderMap, header},
 };
 use serde::Deserialize;
@@ -15,6 +15,8 @@ use uuid::Uuid;
 
 #[path = "subscription_renewals.rs"]
 pub(crate) mod renewals;
+#[path = "subscription_installment_accounting.rs"]
+mod installments;
 
 const SECTION: &str = "tariff-subscriptions";
 const TABLE: &str = "control_tariff_subscriptions_resource";
@@ -139,7 +141,7 @@ pub(crate) async fn detail(
     let Some(mut item) = record(&mut tx, id).await? else {
         return Ok(None);
     };
-    let actions = match (item["kind"].as_str(), item["status"].as_str()) {
+    let mut actions = match (item["kind"].as_str(), item["status"].as_str()) {
         (Some("plan"), Some("published")) => vec![action(
             "retire",
             "Закрыть версию для новых подписок",
@@ -168,14 +170,18 @@ pub(crate) async fn detail(
         }
         _ => vec![],
     };
+    if item["kind"] == "plan" {
+        let policy=installments::plan(&mut tx,id).await?;
+        if item["status"]=="published" {actions.push(installments::split_action(&policy));}
+        item["installment_split"]=policy;
+    }
     if item["kind"] == "subscription" {
         item["renewal"] = sqlx::query_scalar::<_,String>("SELECT json_object('id',id,'status',status,'plan_id',plan_id,'version',version,'amount_minor',CAST(amount_minor AS TEXT),'period_days',period_days,'first_due',first_due,'expires_at',expires_at,'max_count',max_count,'remaining',remaining,'next_due',next_due) FROM subscription_renewal_latest WHERE subscription_id=?").bind(id).fetch_optional(&mut *tx).await?.map(decode).transpose()?.unwrap_or(Value::Null);
-        item["charges"]=json!(sqlx::query_scalar::<_,String>(
-            "SELECT json_object('id',id,'amount_minor',CAST(amount_minor AS TEXT),'paid_from',paid_from,'paid_until',paid_until,
-             'source',CASE WHEN idempotency_key GLOB 'renewal:*' THEN 'scheduled' ELSE 'operator' END,
-             'mandate_id',CASE WHEN idempotency_key GLOB 'renewal:*' THEN substr(idempotency_key,9,36) END)
-            FROM tariff_subscription_charges WHERE subscription_id=? ORDER BY paid_from DESC,id LIMIT 25")
-          .bind(id).fetch_all(&mut *tx).await?.into_iter().map(decode).collect::<Result<Vec<_>,_>>()?);
+        let (posted,_,count)=installments::charges(&mut tx,id,None,true).await?;
+        let refundable: bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM subscription_installment_overview WHERE subscription_id=? AND refundable>0)").bind(id).fetch_one(&mut *tx).await?;
+        if refundable {actions.push(installments::refund_action());}
+        item["charges"]=json!(posted);
+        item["charge_count"]=json!(count);
     }
     tx.commit().await?;
     Ok(Some(json!({"record":item,"actions":actions})))
@@ -260,6 +266,12 @@ async fn administer(
         record(&mut **tx, id).await?
     };
     match (id, op) {
+        (_, "set-installment-split") if before.as_ref().is_some_and(|r|r["kind"]=="plan" && r["status"]=="published")=>{
+            return installments::set_split(tx,actor,id,body).await.map(Some);
+        }
+        (_, "refund-installment") if before.as_ref().is_some_and(|r|r["kind"]=="subscription")=>{
+            return installments::refund(tx,actor,id,body,key).await.map(Some);
+        }
         ("new", "publish") => {
             let family = text_input(body, "family", 1, 48)?;
             if !family
@@ -365,9 +377,16 @@ fn session(headers: &HeaderMap, write: bool) -> Api<Vec<u8>> {
     Ok(Sha256::digest(cookie.as_bytes()).to_vec())
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct MerchantSubscriptionQuery {
+    charge_subscription: Option<Uuid>,
+    charge_before: Option<Uuid>,
+}
 pub(crate) async fn merchant_list(
     State(app): State<App>,
     Path(merchant): Path<Uuid>,
+    Query(query): Query<MerchantSubscriptionQuery>,
     h: HeaderMap,
 ) -> Api<Json<Value>> {
     let hash = session(&h, false)?;
@@ -380,7 +399,23 @@ pub(crate) async fn merchant_list(
         .fetch_optional(&mut *tx)
         .await?
         .ok_or(NOT_FOUND)?;
-    let rows=sqlx::query_scalar::<_,String>(
+    if let Some(sub)=query.charge_subscription {
+        let sub=sub.to_string();
+        let scoped:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM tariff_subscriptions WHERE id=? AND merchant_id=?)")
+            .bind(&sub).bind(&merchant).fetch_one(&mut *tx).await?;
+        if !scoped{return Err(NOT_FOUND);}
+        let cursor=if let Some(before)=query.charge_before {
+            let before=before.to_string();
+            let at:i64=sqlx::query_scalar("SELECT paid_from FROM tariff_subscription_charges WHERE subscription_id=? AND id=?")
+                .bind(&sub).bind(&before).fetch_optional(&mut *tx).await?.ok_or(NOT_FOUND)?;
+            Some((at,before))
+        }else{None};
+        let (charges,next,count)=installments::charges(&mut tx,&sub,cursor,false).await?;
+        tx.commit().await?;
+        return Ok(Json(json!({"charges":charges,"next_before":next,"charge_count":count})));
+    }
+    if query.charge_before.is_some(){return Err(bad("invalid_subscription_data"));}
+    let mut rows=sqlx::query_scalar::<_,String>(
         "SELECT json_object('id',s.id,'status',s.status,'title',p.title,'version',p.version,
          'plan_id',p.id,'amount_minor',CAST(p.amount_minor AS TEXT),'period_days',p.period_days,'card_bps',p.card_bps,
          'renewal',json((SELECT json_object('id',r.id,'status',r.status,'remaining',r.remaining,'next_due',r.next_due,'first_due',r.first_due,'max_count',r.max_count,'expires_at',r.expires_at) FROM subscription_renewal_latest r WHERE r.subscription_id=s.id)),
@@ -388,6 +423,13 @@ pub(crate) async fn merchant_list(
          FROM tariff_subscriptions s JOIN tariff_subscription_plans p ON p.id=s.plan_id WHERE s.merchant_id=?
          ORDER BY CASE s.status WHEN 'accepted' THEN 0 WHEN 'offered' THEN 1 ELSE 2 END,s.offered_at DESC,s.id LIMIT 30")
       .bind(&merchant).fetch_all(&mut *tx).await?.into_iter().map(decode).collect::<Result<Vec<_>,_>>()?;
+    for row in &mut rows {
+        let id=row["id"].as_str().ok_or_else(||bad("invalid_subscription_data"))?.to_owned();
+        let (charges,next,count)=installments::charges(&mut tx,&id,None,false).await?;
+        row["charges"]=json!(charges);
+        row["charge_count"]=json!(count);
+        row["charges_next_before"]=json!(next);
+    }
     tx.commit().await?;
     Ok(Json(json!({"items":rows,"renewals_available":renewals::available()})))
 }
