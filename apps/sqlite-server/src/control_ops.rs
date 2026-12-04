@@ -206,13 +206,16 @@ const SPECS: &[Spec] = &[
         group: "operations",
         order: "id",
         columns: &[
-            ("id", "Задача"),
+            ("label", "Показатель или задача"),
+            ("source", "Источник"),
+            ("value", "Значение"),
+            ("unit", "Ед."),
             ("failures", "Сбоев подряд"),
             ("last_success_at", "Последний успех"),
             ("last_count", "Объектов"),
             ("next_run_at", "Следующий запуск"),
         ],
-        query: "SELECT name AS id,failures,last_success_at,last_count,next_run_at,last_attempt_at,last_error,period_seconds FROM maintenance_schedules",
+        query: "SELECT name AS id,name AS label,'scheduler' AS source,NULL AS value,NULL AS unit,NULL AS description,failures,last_success_at,last_count,next_run_at,last_attempt_at,last_error,period_seconds FROM maintenance_schedules UNION ALL SELECT json_extract(value,'$.id'),json_extract(value,'$.label'),'process',json_extract(value,'$.value'),json_extract(value,'$.unit'),json_extract(value,'$.description'),NULL,NULL,NULL,NULL,NULL,NULL,NULL FROM json_each(?1)",
     },
     Spec {
         id: "incidents",
@@ -358,6 +361,13 @@ fn search_pattern(input: &str) -> String {
     pattern.push('*');
     pattern
 }
+fn runtime_rows(section: &str) -> String {
+    if section == "monitoring" {
+        diagnostics::process_metrics().to_string()
+    } else {
+        "[]".into()
+    }
+}
 pub(crate) async fn list(
     db: &SqlitePool,
     section: &str,
@@ -370,25 +380,28 @@ pub(crate) async fn list(
     };
     let page = page.max(1);
     let q = search_pattern(q);
+    let source = runtime_rows(section);
     let mut tx = db.begin().await?;
     let predicate = spec
         .columns
         .iter()
         .filter(|(k, _)| *k != "id")
-        .map(|(k, _)| format!(" OR CAST(r.\"{k}\" AS TEXT) GLOB ?1"))
+        .map(|(k, _)| format!(" OR CAST(r.\"{k}\" AS TEXT) GLOB ?2"))
         .collect::<String>();
     let filtered = format!(
-        "FROM ({}) r WHERE ?1='**' OR r.id GLOB ?1{}",
+        "FROM ({}) r WHERE ?2='**' OR r.id GLOB ?2{}",
         spec.query, predicate
     );
     let total: i64 = sqlx::query_scalar(&format!("SELECT count(*) {filtered}"))
+        .bind(&source)
         .bind(&q)
         .fetch_one(&mut *tx)
         .await?;
     let rows = sqlx::query(&format!(
-        "SELECT r.* {filtered} ORDER BY {} LIMIT ?2 OFFSET ?3",
+        "SELECT r.* {filtered} ORDER BY {} LIMIT ?3 OFFSET ?4",
         sort_clause(spec, sort)
     ))
+    .bind(&source)
     .bind(&q)
     .bind(i64::from(PAGE))
     .bind(i64::from(page - 1) * i64::from(PAGE))
@@ -432,7 +445,8 @@ pub(crate) async fn detail(
         return Ok(None);
     };
     let mut tx = db.begin().await?;
-    let Some(row) = sqlx::query(&format!("SELECT r.* FROM ({}) r WHERE r.id=?", spec.query))
+    let Some(row) = sqlx::query(&format!("SELECT r.* FROM ({}) r WHERE r.id=?2", spec.query))
+        .bind(runtime_rows(section))
         .bind(id)
         .fetch_optional(&mut *tx)
         .await?
@@ -569,7 +583,7 @@ pub(crate) async fn detail(
                 json!(keys.iter().map(projection).collect::<Result<Vec<_>, _>>()?);
             Vec::new()
         }
-        "monitoring" => {
+        "monitoring" if record["source"] == "scheduler" => {
             let runs=sqlx::query("SELECT id,started_at,finished_at,outcome,affected,error_class FROM maintenance_runs WHERE name=? ORDER BY finished_at DESC,id LIMIT 25")
                 .bind(id).fetch_all(&mut *tx).await?;
             record["latest_runs"] =
@@ -951,6 +965,21 @@ mod tests {
                 );
             }
         }
+        let monitoring = list(&db, "monitoring", "", 1, "source:asc")
+            .await
+            .unwrap()
+            .unwrap();
+        let rows = monitoring["rows"].as_array().unwrap();
+        assert!(rows.iter().any(|r| r["source"] == "scheduler"));
+        assert!(rows.iter().any(|r| r["source"] == "process"
+            && r["id"] == "process:uptime"
+            && r["value"].is_string()));
+        let clock = detail(&db, "monitoring", "process:uptime")
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(clock["record"]["description"].is_string());
+        assert_eq!(clock["actions"], json!([]));
         let found = list(&db, "support", "кАрТа [тЕсТ]*", 1, "subject:asc")
             .await
             .unwrap()
