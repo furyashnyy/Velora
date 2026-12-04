@@ -72,7 +72,7 @@ const endpoint = (...parts) => "/resources/" + parts.map((part) => {
 const isOverview = (s) => s && ([s.id,s.label].some(x => ["overview","обзор"].includes(keyOf(x))));
 function groupName(raw) {
   const key = keyOf(raw);
-  const alias = {ops: "operations", management: "governance", administration: "governance", entities: "participants"};
+  const alias = {control: "governance", ops: "operations", management: "governance", administration: "governance", entities: "participants"};
   return groups.get(key) || groups.get(alias[key]) || [...groups.values()].find(x => keyOf(x) === key) || String(raw || "Разделы");
 }
 function groupIcon(label) {
@@ -82,7 +82,9 @@ function allowed(s) {
   if (!isObject(s) || !validId(s.id) || !s.label || !Array.isArray(s.columns)) return false;
   return ![s.id,s.label,s.group].some(x => /(?:^|[^a-z])(kyc|aml|ledger)(?:$|[^a-z])|кассовое по|кассовое программное обеспечение|cash.register.software/i.test(String(x)));
 }
-const state = {sections: [], overview: null, csrf: "", current: null, q: "", sort: "", page: 1, recordId: null};
+const selected = new Set();
+let actionTarget = null;
+const state = {sections: [], overview: null, attention: null, status: "", csrf: "", current: null, q: "", sort: "", page: 1, recordId: null};
 const requests = new Map();
 const expanded = new Set();
 let listTimer, searchTimer, selectAfterAccess, detailData, sending = false;
@@ -108,7 +110,7 @@ async function request(path, options = {}) {
   let data;
   if (text) {
     try { data = JSON.parse(text); }
-    catch { if (response.ok && options.method !== "POST") throw Error("Сервер вернул нечитаемый ответ."); }
+    catch { if (response.ok) throw Error("Сервер вернул нечитаемый ответ."); }
   }
   if (!response.ok) throw new ApiError(response.status, data);
   return data;
@@ -168,6 +170,7 @@ function closeDetail() {
   if ($("drawer").open) $("drawer").close();
   state.recordId = null;
   detailData = null;
+  actionTarget = null;
   $("detail").replaceChildren();
 }
 function closeSearch() {
@@ -185,6 +188,8 @@ function clearConsole() {
   if ($("access").open) $("access").close();
   $("access-form").reset();
   Object.assign(state, {sections: [], overview: null, current: null, csrf: "", q: "", sort: "", page: 1});
+  state.attention = null;
+  selected.clear();
   expanded.clear();
   $("nav").replaceChildren();
   $("notice").textContent = "";
@@ -208,7 +213,7 @@ function currentGroups() {
   const order = [...groups.values(), ...result.keys()];
   return [...new Set(order)].filter(key => result.has(key)).map(key => [key, result.get(key)]);
 }
-function canOverview() { return state.overview !== null || state.sections.some(isOverview); }
+function canOverview() { return state.attention !== null || state.overview !== null || state.sections.some(isOverview); }
 function nav() {
   const menu = $("nav");
   menu.replaceChildren();
@@ -244,6 +249,7 @@ function bootstrap(preferred = null) {
   return read("bootstrap","/bootstrap", data => {
     if (!Array.isArray(data?.sections) || !isObject(data.actor)) throw Error("Некорректное описание консоли.");
     state.sections = data.sections.filter(allowed);
+    state.attention = Array.isArray(data.attention) ? data.attention : null;
     state.overview = Array.isArray(data.overview) ? data.overview : null;
     state.csrf = typeof data.csrf === "string" ? data.csrf : "";
     const actor = String(data.actor.label || "").trim();
@@ -265,10 +271,12 @@ function selectSection(section, query = "") {
   cancel("list");
   clearTimeout(listTimer);
   state.current = isOverview(section) ? null : section || null;
-  Object.assign(state, {q: query, sort: "", page: 1});
+  Object.assign(state, {q: query, sort: "", status: "", page: 1});
+  selected.clear();
   $("content").setAttribute("aria-busy", "false");
   $("notice").textContent = "";
   $("refresh").hidden = false;
+  $("main").focus({preventScroll:true});
   if (state.current) expanded.add(groupName(section.group));
   nav();
   if (state.current) {
@@ -287,19 +295,46 @@ function overview() {
     for (const item of state.overview) {
       if (!isObject(item) || !item.label || !Object.hasOwn(item,"value")) continue;
       const metric = node("div","metric");
-      metric.append(node("dt","",item.label), node("dd","",value(item.value)));
+      const label = node("dt","",item.label);
+      const shown = item.unit === "minor" && item.value != null ? String(item.value) : value(item.value);
+      const amount = node("dd","",shown);
+      metric.append(label, amount);
+      if (item.unit === "minor" || item.currency || item.hint) {
+        metric.append(node("dd","metric-unit",[item.currency,item.unit === "minor" ? "мин. ед." : "",item.hint].filter(Boolean).join(" · ")));
+      }
       metrics.append(metric);
     }
     content.append(metrics);
   } else if (canOverview()) {
     content.append(stateBox("Показатели отсутствуют", "Сервер пока не передал показатели обзора."));
   }
+  if (state.attention !== null) {
+    const queue = node("section","panel attention");
+    const header = node("div","panel-bar");
+    header.append(node("h2","","Требуют внимания"));
+    queue.append(header);
+    let visible = 0;
+    for (const item of state.attention.slice(0,6)) {
+      const section = state.sections.find(s => s.id === item?.section && !isOverview(s));
+      if (!section || !validId(item.id)) continue;
+      const row = button("","queue-row",() => { selectSection(section); openDetail(item.id); });
+      const name = node("span","queue-name");
+      name.append(node("strong","",item.label || String(item.id)),node("small","",section.label));
+      row.append(name,cellValue("status",item.status),cellValue("created_at",item.created_at),icon("right","chev"));
+      queue.append(row);
+      visible++;
+    }
+    if (!visible) queue.append(stateBox("Нет записей, требующих внимания"));
+    content.append(queue);
+  }
   const entries = currentGroups();
   if (!entries.length) {
     content.append(stateBox("Нет доступных разделов", "Для этой учётной записи разделы не назначены."));
     return;
   }
-  content.append(node("h2","","Рабочие разделы"));
+  const shortcuts = node("details","shortcuts");
+  shortcuts.open = state.attention === null;
+  shortcuts.append(node("summary","","Рабочие разделы"));
   const directory = node("div","directory");
   for (const [label, sections] of entries) {
     const card = node("article","panel");
@@ -309,7 +344,8 @@ function overview() {
     for (const s of sections) card.append(button(s.label,"",() => selectSection(s)));
     directory.append(card);
   }
-  content.append(directory);
+  shortcuts.append(directory);
+  content.append(shortcuts);
 }
 
 function columns(section) {
@@ -360,7 +396,26 @@ function listView() {
   bar.append(title,search,sorter);
   const body = node("div");
   body.id = "list-body";
-  panel.append(bar,body);
+  const tools = node("div","list-tools");
+  for (const action of actionsOf(state.current.actions)) {
+    tools.append(button(action.label, "button primary", () => startAction(action, {kind:"create"})));
+  }
+  if (reportExport(state.current)) tools.append(button("Скачать CSV","button",downloadReport));
+  const statusFilter = state.current.filters?.find?.(f => f?.key === "status" && Array.isArray(f.options));
+  if (statusFilter) {
+    const label = node("label","filter",statusFilter.label || "Статус");
+    const select = node("select");
+    select.setAttribute("aria-label",statusFilter.label || "Статус");
+    select.add(new Option("Все",""));
+    addOptions(select,statusFilter.options);
+    select.onchange = () => { state.status = select.value; state.page = 1; loadList(); };
+    label.append(select);
+    tools.append(label);
+  }
+  const bulk = node("div","bulk-tools");
+  bulk.id = "bulk-tools";
+  if (tools.childElementCount) panel.append(tools);
+  panel.append(bar,bulk,body);
   $("content").replaceChildren(panel);
   loadList();
 }
@@ -374,11 +429,14 @@ function loadList() {
   const body = $("list-body");
   const section = state.current;
   if (!section || !body) return;
+  selected.clear();
+  updateSelection();
   $("sorter").value = state.sort;
   $("list-count").textContent = "";
   body.setAttribute("aria-busy","true");
   body.replaceChildren(stateBox("Загрузка записей…"));
   const query = new URLSearchParams({q: state.q, page: String(state.page), sort: state.sort});
+  if (state.status) query.set("status",state.status);
   return read("list", endpoint(section.id) + "?" + query, data => {
     if (!validList(data)) throw Error("Сервер вернул некорректный реестр.");
     const pages = Math.max(1, Math.ceil(data.total / data.page_size));
@@ -416,14 +474,30 @@ function loadList() {
     failure(body,error,loadList);
   });
 }
+const statuses = new Map(Object.entries({
+  authorized:["Авторизован","wait"], captured:["Списано","good"], declined:["Отклонено","bad"],
+  active:["Активен","good"], frozen:["Заморожен","wait"], suspended:["Приостановлен","bad"],
+  paid:["Оплачено","good"], settled:["Рассчитано","good"], success:["Успешно","good"],
+  completed:["Завершено","good"], succeeded:["Успешно","good"], pending:["Ожидает","wait"],
+  processing:["В обработке","wait"], queued:["В очереди","wait"], failed:["Ошибка","bad"],
+  blocked:["Заблокировано","bad"], cancelled:["Отменено","bad"], refunded:["Возвращено","good"],
+  open:["Открыто","wait"], investigating:["Расследуется","wait"], resolved:["Решено","good"],
+  closed:["Закрыто",""], retry:["Повтор","wait"], critical:["Критический","bad"]
+}));
+const dateTime = new Intl.DateTimeFormat("ru-RU",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});
 function cellValue(key, data) {
+  if (["created_at","updated_at","expires_at"].includes(key) && /^-?\d{1,11}$/.test(String(data))) {
+    const date = new Date(Number(data) * 1000);
+    if (Number.isFinite(date.valueOf())) {
+      const el = node("time","",dateTime.format(date));
+      el.dateTime = date.toISOString();
+      return el;
+    }
+  }
   if (/^(status|state|статус)$/i.test(key) && typeof data === "string") {
     const s = keyOf(data);
-    let color = "";
-    if (["active","paid","settled","success","completed","succeeded","активен","проведена","исполнена","зачислено"].includes(s)) color = "good";
-    if (["pending","processing","queued","в обработке","ожидает"].includes(s)) color = "wait";
-    if (["failed","declined","blocked","cancelled","отклонена","отменена","заблокирован"].includes(s)) color = "bad";
-    return node("span","pill " + color,data);
+    const [label,color] = statuses.get(s) || [data,""];
+    return node("span","pill " + color,label);
   }
   if ((key === "id" || key.endsWith("_id")) && data != null) return node("span","mono",String(data));
   return node("span","",value(data));
@@ -447,6 +521,23 @@ function makeTable(section, cols, rows, sortable, onOpen) {
     } else th.textContent = c.label;
     head.append(th);
   }
+  const bulk = sortable && actionsOf(section.bulk_actions).length > 0;
+  if (bulk) {
+    const selectAll = node("input");
+    selectAll.type = "checkbox";
+    selectAll.id = "select-page";
+    selectAll.setAttribute("aria-label","Выбрать страницу");
+    selectAll.onchange = () => {
+      for (const row of rows) {
+        if (selectAll.checked) selected.add(row.id); else selected.delete(row.id);
+      }
+      body.querySelectorAll(".row-check").forEach(c => { c.checked = selectAll.checked; });
+      updateSelection();
+    };
+    const th = node("th","check-cell");
+    th.append(selectAll);
+    head.append(th);
+  }
   head.append(node("th"));
   const body = table.createTBody();
   for (const row of rows) {
@@ -465,20 +556,87 @@ function makeTable(section, cols, rows, sortable, onOpen) {
       } else td.append(content);
       if (typeof row[c.key] === "number" && c.key !== "id") td.classList.add("numeric");
     }
+    if (bulk) {
+      const cell = tr.insertCell();
+      cell.className = "check-cell";
+      const check = node("input","row-check");
+      check.type = "checkbox";
+      check.setAttribute("aria-label","Выбрать " + row.id);
+      check.onchange = () => {
+        if (check.checked) selected.add(row.id); else selected.delete(row.id);
+        updateSelection();
+      };
+      cell.append(check);
+    }
     const arrow = tr.insertCell();
     arrow.className = "arrow-cell";
     arrow.append(icon("arrow"));
     tr.addEventListener("click",e => {
-      if (!e.target.closest("button") && !window.getSelection()?.toString()) onOpen(row.id);
+      if (!e.target.closest("button,input,.check-cell") && !window.getSelection()?.toString()) onOpen(row.id);
     });
   }
   wrap.append(table);
   return wrap;
 }
+function actionsOf(raw) {
+  return Array.isArray(raw) ? raw.filter(a => isObject(a) && validId(a.id) && a.label) : [];
+}
+function addOptions(input, options) {
+  for (const option of options) {
+    if (typeof option === "string") input.add(new Option(option,option));
+    else if (isObject(option) && option.value != null) input.add(new Option(option.label || String(option.value),String(option.value)));
+  }
+}
+function reportExport(section) {
+  if (section.id !== "reports" || typeof section.export_url !== "string") return false;
+  const path = api + "/resources/reports/export";
+  return section.export_url === path || section.export_url === location.origin + path;
+}
+async function downloadReport() {
+  const section = state.current;
+  if (!reportExport(section)) return;
+  try {
+    const response = await fetch(api + "/resources/reports/export",{credentials:"same-origin",cache:"no-store",redirect:"error"});
+    if (!response.ok) throw new ApiError(response.status,await response.json().catch(() => null));
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = node("a");
+    link.href = url;
+    link.download = "velora-reports.csv";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url),1000);
+  } catch (error) {
+    if (section === state.current && !denied(error)) $("notice").textContent = errorText(error);
+  }
+}
+function updateSelection() {
+  const bar = $("bulk-tools");
+  if (!bar) return;
+  bar.replaceChildren();
+  const all = $("select-page");
+  if (all) {
+    const total = $("list-body").querySelectorAll(".row-check").length;
+    all.checked = total > 0 && selected.size === total;
+    all.indeterminate = selected.size > 0 && selected.size < total;
+  }
+  if (!selected.size) return;
+  bar.append(node("span","","Выбрано записей: " + selected.size));
+  for (const a of actionsOf(state.current.bulk_actions)) {
+    bar.append(button(a.label,"button",() => startAction(a,{kind:"bulk",ids:[...selected]})));
+  }
+}
+function startAction(action,target) {
+  actionTarget = target;
+  $("detail-section").textContent = state.current.label;
+  $("detail-title").textContent = target.kind === "bulk" ? "Групповое действие" : "Новая запись";
+  $("drawer").showModal();
+  editAction(action);
+}
 function openDetail(id) {
   if (sending || !validId(id) || !state.current) return;
   const section = state.current;
   state.recordId = id;
+  actionTarget = {kind:"record",id};
   detailData = null;
   $("detail-section").textContent = section.label;
   $("detail-title").textContent = "Запись " + id;
@@ -510,10 +668,7 @@ function showDetail() {
   const keys = [...new Set([...cols.keys(), ...Object.keys(record)])].filter(k => Object.hasOwn(record,k));
   const box = $("detail");
   box.replaceChildren(namedValues(keys.map(k => [cols.get(k) || k,cellValue(k,record[k])])));
-  // A record-specific empty array revokes every section-level action for that record.
-  const actions = Object.hasOwn(detailData,"actions") ? detailData.actions : section.actions;
-  if (!Array.isArray(actions)) return;
-  const available = actions.filter(a => isObject(a) && validId(a.id) && a.label);
+  const available = actionsOf(detailData.actions);
   if (!available.length) return;
   box.append(node("h3","","Доступные действия"));
   const controls = node("div","actions");
@@ -531,16 +686,25 @@ function editAction(action, previous = {}) {
     if (controls.has(field.key)) continue;
     const label = node("label","",field.label || field.key);
     const type = keyOf(field.type);
-    const input = node(type === "textarea" || type === "multiline" ? "textarea" : "input");
+    const money = /_minor$/.test(field.key);
+    const input = node(type === "select" ? "select" : type === "textarea" || type === "multiline" ? "textarea" : "input");
+    if (type === "select") {
+      input.add(new Option("Выберите значение",""));
+      if (Array.isArray(field.options)) addOptions(input,field.options);
+    }
     if (input.tagName === "INPUT") {
-      if (["integer","number","decimal"].includes(type)) { input.type = "number"; input.step = type === "integer" ? "1" : "any"; }
+      if (money) { input.type = "text"; input.inputMode = "numeric"; input.pattern = "-?[0-9]+"; }
+      else if (["integer","number","decimal"].includes(type)) { input.type = "number"; input.step = type === "integer" ? "1" : "any"; }
       else if (["bool","boolean","checkbox"].includes(type)) input.type = "checkbox";
       else if (["date","datetime-local","email","text","time","url"].includes(type)) input.type = type;
       else input.type = "text";
     }
+    input.setAttribute("aria-label",field.label || field.key);
     input.required = !!field.required && input.type !== "checkbox";
-    if (input.type === "checkbox") input.checked = previous[field.key] === true;
-    else input.value = Object.hasOwn(previous,field.key) ? String(previous[field.key]) : "";
+    const initial = Object.hasOwn(previous,field.key) ? previous[field.key] : field.default ?? field.value
+      ?? (field.key === "expected_version" ? detailData?.record?.version : undefined);
+    if (input.type === "checkbox") input.checked = initial === true;
+    else if (initial != null) input.value = String(initial);
     label.append(input);
     form.append(label);
     controls.set(field.key,{input,label:field.label || field.key});
@@ -548,7 +712,7 @@ function editAction(action, previous = {}) {
   const bar = node("div","actions");
   const submit = node("button","button primary","Проверить действие");
   submit.type = "submit";
-  bar.append(submit,button("Отмена","button",showDetail));
+  bar.append(submit,button("Отмена","button",() => actionTarget?.kind === "record" ? showDetail() : closeDetail()));
   form.append(bar);
   form.addEventListener("submit", e => {
     e.preventDefault();
@@ -565,20 +729,44 @@ function editAction(action, previous = {}) {
         continue;
       }
       const data = input.type === "checkbox" ? input.checked : input.type === "number" ? input.valueAsNumber : input.value.trim();
+      if (input.type === "number" && (!Number.isFinite(data) || Math.abs(data) > Number.MAX_SAFE_INTEGER
+        || (input.step === "1" && !Number.isSafeInteger(data))
+        || !sameDecimal(input.value,data))) {
+        input.setCustomValidity("Введите число, представимое без потери точности.");
+        input.reportValidity();
+        input.setCustomValidity("");
+        return;
+      }
       payload[key] = data;
       preview.push([label, value(data)]);
     }
     reviewAction(action,payload,preview);
   });
   $("detail").replaceChildren(form);
-  form.querySelector("input,textarea")?.focus();
+  form.querySelector("input,textarea,select")?.focus();
+}
+// Compare decimal coefficients and exponents without parsing the user's digits as a float.
+function sameDecimal(text,numberValue) {
+  function canonical(raw) {
+    const [mantissa, exp = "0"] = raw.toLowerCase().split("e");
+    const [whole, fraction = ""] = mantissa.replace(/^[-+]/,"").split(".");
+    const digits = (whole + fraction).replace(/^0+/,"");
+    if (!digits) return "0";
+    const significant = digits.replace(/0+$/,"");
+    return (mantissa.startsWith("-") ? "-" : "") + significant + "e" + (Number(exp) - fraction.length + digits.length - significant.length);
+  }
+  return canonical(text) === canonical(String(numberValue));
 }
 const pendingActions = new Map();
 function reviewAction(action,payload,preview) {
+  const target = actionTarget;
+  if (!target) return;
+  if (target.kind === "bulk") payload.ids = target.ids;
+  const identifier = target.kind === "bulk" ? ["Записи",target.ids.join(", ")] : ["Запись",target.kind === "create" ? "Новая" : String(target.id)];
   const review = node("div","review");
   review.append(node("h3","","Подтверждение действия"),
     node("p","","Проверьте запись и значения перед отправкой."),
-    namedValues([["Действие",action.label],["Раздел",state.current.label],["Запись",String(state.recordId)],...preview]));
+    namedValues([["Действие",action.label],["Раздел",state.current.label],identifier,...preview]));
   const controls = node("div","actions");
   const errorBox = node("p","error-text");
   errorBox.setAttribute("role","alert");
@@ -589,7 +777,8 @@ function reviewAction(action,payload,preview) {
       errorBox.textContent = "Сервер не выдал токен подтверждения. Обновите доступ к консоли.";
       return;
     }
-    const url = endpoint(state.current.id,state.recordId,"actions",action.id);
+    const url = target.kind === "bulk" ? endpoint(state.current.id,"bulk",action.id)
+      : endpoint(state.current.id,target.kind === "create" ? "new" : target.id,"actions",action.id);
     const body = JSON.stringify(payload);
     const signature = JSON.stringify([$("actor-name").textContent,url,body]);
     if (!pendingActions.has(signature)) pendingActions.set(signature,crypto.randomUUID());
@@ -606,7 +795,7 @@ function reviewAction(action,payload,preview) {
     } catch (error) {
       if (denied(error)) return;
       if (error.status === 403 || error.status === 404) {
-        failure($("detail"),error,() => openDetail(state.recordId));
+        failure($("detail"),error,() => { if (target.kind === "record") openDetail(target.id); else { closeDetail(); bootstrap(state.current?.id); } });
         return;
       }
       errorBox.textContent = errorText(error) + " Проверьте состояние записи перед повторным подтверждением.";
@@ -721,7 +910,11 @@ $("access-form").addEventListener("submit",async e => {
     bootstrap(preferred);
   } catch (error) {
     if (error.status === 401) denied(error);
-    else if (error.status === 403 && !stepRequired(error)) {
+    else if (error.status === 403 && ["password_incorrect","mfa_invalid"].includes(error.code)) {
+      const password = error.code === "password_incorrect";
+      $("access-error").textContent = password ? "Неверный пароль. Введите пароль и новый код." : "Код не подошёл. Введите пароль и новый код из приложения.";
+      $(password ? "access-password" : "access-code").focus();
+    } else if (error.status === 403 && !stepRequired(error)) {
       $("access").close();
       failure($("content"),error,() => bootstrap());
     } else {
