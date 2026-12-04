@@ -563,18 +563,18 @@
     },
     {
       "path": "apps/web/control-center.css",
-      "bytes": 18143,
-      "sha256": "650ec0b6beb55a69a6e5f6cb3683e35352eacf15f4757a835fe2a6b96c8c3e3d"
+      "bytes": 19647,
+      "sha256": "f8273b48feca39021882c7365251a9c907ef3b0597554a829734868e02a66271"
     },
     {
       "path": "apps/web/control-center.html",
-      "bytes": 3829,
-      "sha256": "45281f0bf51897c67b42979d5f3d468acb2b4835ad0efb30ecbff5d831d335f0"
+      "bytes": 3917,
+      "sha256": "fb76fcf2d4dddf45623dbe4b45d04fbfd2b13d90e712c02f6e1f47a9b80ace38"
     },
     {
       "path": "apps/web/control-center.js",
-      "bytes": 44696,
-      "sha256": "4d6b8083640a7a0572634a5aa5e8d7811f531ce1893ecd2abc70d740041d929e"
+      "bytes": 52928,
+      "sha256": "d9c400c119ed4c8708889a765ff71d8a696fdfa13e8135d4b040cb7d0bcd01fe"
     },
     {
       "path": "apps/web/control-mini-entry.js",
@@ -878,8 +878,8 @@
     },
     {
       "path": "docs/CONTROL-CENTER-API.md",
-      "bytes": 9531,
-      "sha256": "b3b4e115ce36306e115b311c5059d69b9f98e5e9d0898fdcaa973646ce0eb084"
+      "bytes": 9819,
+      "sha256": "947c4106d11e7b8a66bf31fbe9c432466e6c1ba9718f446816abb7e8a183419e"
     },
     {
       "path": "docs/CONTROL-OPERATIONS.md",
@@ -888,8 +888,8 @@
     },
     {
       "path": "docs/CONTROL-REGISTRY.md",
-      "bytes": 8581,
-      "sha256": "a12bf38ed41ac332d934f8a4470d11d57dd59cd6595df8d4a6d7396349ac861b"
+      "bytes": 9411,
+      "sha256": "900ad4b63703a9b947b4af3dee882337eb9847da49a133b411d2c80da972aad1"
     },
     {
       "path": "docs/COOLIFY.md",
@@ -2718,8 +2718,8 @@
     },
     {
       "path": "tests/control_center_browser.py",
-      "bytes": 6162,
-      "sha256": "33af65804a8946a5e02b45ed8b6fee70898335b6bdc4f337234f2492d07a88cf"
+      "bytes": 7078,
+      "sha256": "8e56546c66be5f5b9e4c3fa1d8c80c71f995e11bb76f85a5f8f7baf2daa955c1"
     },
     {
       "path": "tests/control_center_live.py",
@@ -2728,8 +2728,8 @@
     },
     {
       "path": "tests/control_center_ui.py",
-      "bytes": 20947,
-      "sha256": "699d80198906dc582703334250df1ac828917a11795443cf836a92bc4c559c34"
+      "bytes": 23760,
+      "sha256": "712a0c692137c607c6121807d5d47572ea30134690d635aff0545a9228eb9db7"
     },
     {
       "path": "tests/control_registry_migration_test.py",

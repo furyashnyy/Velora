@@ -11,6 +11,7 @@ WEB = Path(__file__).resolve().parents[1] / "apps" / "web"
 ORIGIN = "https://velora.test"
 API = "/api/v1/control"
 EXACT = "90071992547409931234"
+REVIEW_ID = "0b6c703f-94d0-4209-aba7-273109d46038"
 STAMP = 1796360400
 COLUMNS = [
     {"key": key, "label": label}
@@ -64,6 +65,7 @@ class Fixture:
         self.export = API + "/resources/reports/export"
         self.detail_actions = True
         self.empty_attention = False
+        self.review_card = False
 
     def descriptor(self):
         sections = [PAY]
@@ -83,7 +85,7 @@ class Fixture:
                 {"label": "Открытые инциденты", "value": 3},
             ],
             "attention": [] if self.empty_attention else [
-                {"section": "transactions", "id": ROWS[0]["id"], "label": "Проверка списания", "status": "pending", "created_at": STAMP},
+                {"section": "transactions", "id": REVIEW_ID if self.review_card else ROWS[0]["id"], "label": "Проверка списания", "status": "major", "created_at": STAMP},
                 {"section": "incidents", "id": "OPS-816", "label": "Задержка выплаты", "status": "open", "created_at": STAMP-230},
                 {"section": "hidden", "id": "h", "label": "Недоступная запись", "status": "pending", "created_at": STAMP},
             ],
@@ -134,6 +136,18 @@ class Fixture:
         if len(parts) == 3:
             row = next((r for r in ROWS if r["id"] == parts[2]), {"id": parts[2]})
             data = {"record": {**row, "version": 7, "notes": "<b>test</b>"}}
+            if parts[2] == REVIEW_ID:
+                data["record"] = {
+                    "id": REVIEW_ID, "description": "Оплата заказа", "currency": "SIM:VLR",
+                    "captured_minor": "150", "changed_at": STAMP,
+                    "events": [
+                        {"status": "authorized", "created_at": "2026-12-04 04:57:00"},
+                        {"status": "refund", "created_at": STAMP, "amount_minor": EXACT,
+                         "operation_reference": "OP-77", "processor_hint": "R-01"},
+                    ],
+                    "accounts": [{"id": "T-2", "currency": "SIM:RUB", "balance_minor": "107"}],
+                    "audit": {"before": {"state": "pending"}, "future_code": "X-42", "scheduled_at": "По запросу"},
+                }
             if self.detail_actions and parts[1] == "transactions":
                 data["actions"] = [ACTION]
             return route.fulfill(json=data)
@@ -353,6 +367,36 @@ def main(out):
             }""")
             assert ratios and min(ratios)>=4.5, (theme,ratios)
             print(f"{theme}: minimum rendered status contrast {min(ratios):.2f}:1")
+        fixture.review_card = True
+        fixture.empty_attention = False
+        for width, height in [(1440, 960), (360, 800)]:
+            page.set_viewport_size({"width":width,"height":height})
+            page.emulate_media(color_scheme="light")
+            goto()
+            queue = page.locator(".queue-row").first
+            expect(queue).to_contain_text("Серьёзный")
+            queue.click()
+            card = page.locator("#detail")
+            expect(page.locator("#detail-title")).to_have_text("Карточка транзакции")
+            expect(page.locator("#detail-id")).to_have_text(REVIEW_ID)
+            expect(card.get_by_text("Изменено", exact=True)).to_be_visible()
+            expect(card.get_by_text("Списано", exact=True)).to_be_visible()
+            events = card.locator(".timeline > li")
+            expect(events).to_have_count(2)
+            expect(events.nth(0)).to_contain_text("Авторизован")
+            expect(events.nth(0).locator("time")).to_have_attribute("datetime", "2026-12-04T04:57:00.000Z")
+            expect(events.nth(1)).to_contain_text("Возврат")
+            expect(events.nth(1).locator(".money")).to_have_text("900 719 925 474 099 312,34 SIM:VLR")
+            expect(events.nth(1)).to_contain_text("OP-77")
+            expect(events.nth(1)).to_contain_text("R-01")
+            shot(f"velora-control-card-{width}.png")
+            card.get_by_text("Счета · 1", exact=True).click()
+            expect(card.get_by_text("107 мин. ед. SIM:RUB")).to_be_visible()
+            card.get_by_text("Аудит · 3", exact=True).click()
+            expect(card.get_by_text("X-42")).to_be_visible()
+            expect(card.get_by_text("По запросу")).to_be_visible()
+            fits()
+            assert page.locator("#drawer").evaluate("el => el.scrollWidth <= el.clientWidth")
         assert not errors, errors
         browser.close()
         print("PASS: overview, scoped/global search, filtering, sorting, pagination, detail, exact amounts, "

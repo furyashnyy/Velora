@@ -57,7 +57,18 @@ def main():
                 page.unroute(sdk)
                 init=signed_telegram()
                 page.route(sdk,lambda route:route.fulfill(body="window.Telegram={WebApp:{ready(){},initData:"+json.dumps(init)+"}}",content_type="application/javascript"))
-                page.goto(base+'/mini/control')
+                root_page=page
+                frame_mode=os.getenv('VELORA_CONTROL_TEST_TELEGRAM_FRAME')=='1'
+                if frame_mode:
+                    host_page='https://web.telegram.org/velora-local-fixture'
+                    root_page.route(host_page,lambda route:route.fulfill(
+                        content_type='text/html',body='<iframe style="width:100%;height:100vh;border:0" id="velora-frame" src="'+base+'/mini/control"></iframe>'))
+                    root_page.goto(host_page)
+                    expect(root_page.frame_locator('#velora-frame').locator('#access')).to_be_visible(timeout=7000)
+                    page=root_page.frame(url=base+'/mini/control')
+                    assert page is not None
+                else:
+                    page.goto(base+'/mini/control')
                 expect(page.locator('#access')).to_be_visible(timeout=5000)
                 page.locator('#access-password').fill(owner['password'])
                 fresh = totp(secret,counter+1)
@@ -69,6 +80,8 @@ def main():
                 expect(page.locator('#actor-name')).to_have_text(owner['username'],timeout=6000)
                 auth_cookie=next((c for c in context.cookies() if c['name']==SESSION),{})
                 assert auth_cookie.get('httpOnly') and auth_cookie.get('secure') and auth_cookie.get('sameSite')=='None'
+                if frame_mode:
+                    assert auth_cookie.get('partitionKey') in ('https://telegram.org','https://web.telegram.org')
                 assert init not in page.url
                 assert init not in str(page.evaluate('({...localStorage,...sessionStorage})'))
                 nav=page.locator('#nav')
@@ -87,8 +100,8 @@ def main():
                 shots = os.environ.get('VELORA_CONTROL_SHOTS')
                 if shots:
                     Path(shots).mkdir(parents=True,exist_ok=True)
-                    page.screenshot(path=str(Path(shots)/'control-live-desktop.png'), full_page=True)
-                page.set_viewport_size({'width':390,'height':844})
+                    root_page.screenshot(path=str(Path(shots)/'control-live-desktop.png'), full_page=True)
+                root_page.set_viewport_size({'width':390,'height':844})
                 expect(page.locator('#open-nav')).to_be_visible()
                 page.locator('#open-nav').click()
                 expect(page.locator('#nav-dialog')).to_be_visible()
@@ -96,7 +109,7 @@ def main():
                 expect(page.locator('#nav-dialog')).not_to_be_visible()
                 assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
                 if shots:
-                    page.screenshot(path=str(Path(shots)/'control-live-mobile.png'), full_page=True)
+                    root_page.screenshot(path=str(Path(shots)/'control-live-mobile.png'), full_page=True)
                 assert not errors, errors
     print('PASS: real Chromium with password+TOTP, participant drilldown and narrow mobile navigation')
 
