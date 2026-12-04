@@ -209,6 +209,26 @@ async fn cross_issuer_authorization_crosses_reserves_and_honors_snapshot() {
  network::step(&p,&buyer,fixed,"cancel",None,None).await.unwrap();
  assert_eq!(reserve(&p,"test-bank").await,(15000,15000));
  assert_eq!(reserve(&p,"velora").await,(v,v));
+ let mut tx=p.begin().await.unwrap();
+ core::control_finance::reserve_policy_in_tx(&mut tx,&a.user_id,merchant,4000,60,"Cross issuer reserve").await.unwrap();
+ tx.commit().await.unwrap();
+ let routed=id(&network::create(&p,&owner,Uuid::new_v4(),terminal,4000,"Cross-bank refund",Default::default()).await.unwrap());
+ network::step(&p,&buyer,routed,"authorize",Some(card),Some(4000)).await.unwrap();
+ network::step(&p,&owner,routed,"capture",None,None).await.unwrap();
+ assert_eq!(reserve(&p,"test-bank").await,(11000,11000));
+ assert_eq!(reserve(&p,"velora").await,(v+4000,v+4000));
+ let mut tx=p.begin().await.unwrap();
+ core::control_finance::refund_in_tx(&mut tx,&a.user_id,routed,1250,Uuid::new_v4(),"Cross issuer refund").await.unwrap();
+ let dispute=id(&core::control_finance::open_dispute_in_tx(&mut tx,&a.user_id,routed,750,"Payer dispute").await.unwrap());
+ core::control_finance::decide_dispute_in_tx(&mut tx,&c.user_id,dispute,"upheld","Fulfillment not delivered").await.unwrap();
+ tx.commit().await.unwrap();
+ assert_eq!(reserve(&p,"test-bank").await,(13000,13000));
+ assert_eq!(reserve(&p,"velora").await,(v+2000,v+2000));
+ assert_eq!(network::detail(&p,&buyer,routed).await.unwrap()["returned_amount_minor"],"2000");
+ assert_eq!(sqlx::query_scalar::<_,i64>("SELECT count(*) FROM control_reconciliation").fetch_one(&p).await.unwrap(),0);
+ assert_eq!(network::step(&p,&owner,routed,"refund",None,None).await.unwrap()["status"],"refunded");
+ assert_eq!(reserve(&p,"test-bank").await,(15000,15000));
+ assert_eq!(reserve(&p,"velora").await,(v,v));
  p.close().await;
  std::fs::remove_dir_all(path).unwrap();
 }
