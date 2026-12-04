@@ -45,6 +45,9 @@ const errors = {
   already_exists: 'Компания уже подключена.',
   tariff_changed: 'Тариф изменился. Откройте форму ещё раз.',
   subscription_state_changed: 'Подписка уже изменилась или действует другая подписка. Откройте список заново.',
+  renewals_disabled: 'Автопродление приостановлено сервисом. Ручная оплата и отзыв согласия доступны.',
+  renewal_state_changed: 'Срок или состояние подписки уже изменилось. Откройте тарифы заново.',
+  invalid_renewal_terms: 'Проверьте сумму, срок и число разрешённых взносов.',
   invalid_subscription_data: 'Проверьте версию тарифа и отметку о согласии.',
   idempotency_conflict: 'Эта операция уже отправлена с другими данными. Обновите список.',
   credential_changed: 'Ключ изменился в другом окне. Откройте управление ключом ещё раз.',
@@ -348,6 +351,20 @@ async function tariffSubscriptions(merchant) {
         if (!active && !item.plan_retired) controls.append(btn('Условия и согласие',() => decideTariffSubscription(merchant,item,'accept')));
         controls.append(btn('Отклонить предложение',() => decideTariffSubscription(merchant,item,'decline')));
       } else if (item.status === 'accepted') {
+        const renewal = item.renewal;
+        const renewalLabels = {active:'Включено',revoked:'Отключено владельцем',cancelled:'Отключено',expired:'Срок согласия истёк',
+          completed:'Разрешённые периоды завершены',insufficient_funds:'Остановлено: недостаточно средств',unavailable:'Остановлено: платёж недоступен',failed:'Остановлено: ошибка проведения'};
+        row.append(el('p','Автопродление: ' + (renewal ? renewalLabels[renewal.status] || 'Недоступно' : 'Выключено')));
+        if (renewal?.status === 'active') {
+          row.append(el('p','Осталось периодов: ' + renewal.remaining + ' · следующий взнос ' + deadlineText(renewal.next_due*1000)
+            + ' · согласие до ' + deadlineText(renewal.expires_at*1000),'muted'));
+          if (!data.renewals_available) row.append(el('p','Автоматические списания приостановлены сервисом.','muted'));
+          controls.append(btn('Отключить автопродление',() => renewalSettings(merchant,item,true)));
+        } else if (data.renewals_available && item.paid_until && item.due_at === item.paid_until && item.due_at*1000 > Date.now()) {
+          controls.append(btn('Настроить автопродление',() => renewalSettings(merchant,item,false)));
+        } else if (!renewal && !item.paid_until) {
+          row.append(el('p','Автопродление можно включить отдельно после оплаты первого периода.','muted'));
+        }
         controls.append(btn('Отменить подписку',() => decideTariffSubscription(merchant,item,'cancel')));
       }
       if (controls.childElementCount) row.append(controls);
@@ -356,6 +373,52 @@ async function tariffSubscriptions(merchant) {
   } catch(e) {
     if (state.dialog === current && $dialog.open) note('dialog-message',explain(e),true);
   }
+}
+function renewalSettings(merchant,item,revoke) {
+  const form = el('form',undefined,'stack');
+  form.append(el('h3',item.title + ' · версия ' + item.version));
+  const submit = el('button',revoke ? 'Отключить автопродление' : 'Разрешить автопродление','primary');
+  submit.type = 'submit';
+  let request = null, confirmed = null;
+  if (revoke) {
+    form.append(el('p','Будущие автоматические платежи прекратятся. Оплаченный период сохранится. Сама подписка останется доступна для оплаты оператором.'));
+    request = {operation:'revoke',subscription_id:item.id,mandate_id:item.renewal.id};
+  } else {
+    form.append(el('p','Со счёта компании: ' + money(item.amount_minor) + ' за каждые ' + item.period_days + ' дн.'
+      + ' Первый автоматический взнос не раньше ' + deadlineText(item.due_at*1000) + '. Сейчас списания не будет.'));
+    const counts = Array.from({length:12},(_,i) => i+1).filter(n =>
+      (item.due_at + (n-1)*item.period_days*86400 + 86400)*1000 <= Date.now()+367*86400*1000);
+    if (!counts.length) { void tariffSubscriptions(merchant); return; }
+    const periods = select(counts.map(n => [String(n),String(n)]));
+    form.append(field('Сколько будущих периодов разрешить',periods));
+    const terms = el('p');
+    form.append(terms,el('p','Если средств не хватит или платёж просрочен более чем на сутки, автопродление остановится без повторного списания. Отозвать разрешение можно в любой момент.','muted'));
+    confirmed = el('input'); confirmed.type = 'checkbox'; confirmed.required = true;
+    const label = field('Разрешаю списания на этих условиях',confirmed); label.className = 'store-authorization-toggle'; form.append(label);
+    const refresh = () => {
+      const n = Number(periods.value), expires = item.due_at + (n-1)*item.period_days*86400 + 86400;
+      terms.textContent = 'Максимум за ' + n + ' пер.: ' + money(BigInt(item.amount_minor)*BigInt(n)) + '. Разрешение действует до ' + deadlineText(expires*1000) + '.';
+      confirmed.checked = false; submit.disabled = true;
+      request = {operation:'enable',subscription_id:item.id,plan_id:item.plan_id,version:item.version,amount_minor:item.amount_minor,
+        period_days:item.period_days,first_due:item.due_at,max_count:n,expires_at:expires,confirmed:true};
+    };
+    periods.addEventListener('change',refresh); confirmed.addEventListener('change',() => { submit.disabled = !confirmed.checked; }); refresh();
+  }
+  form.append(submit,btn('Назад к тарифам',() => tariffSubscriptions(merchant)));
+  const current = dialog(revoke ? 'Отключение автопродления' : 'Согласие на автопродление',form);
+  let key = crypto.randomUUID(); let previous = '';
+  form.addEventListener('submit',async e => {
+    e.preventDefault();
+    if (dialogBusy || (!revoke && !confirmed.checked)) return;
+    const fingerprint = JSON.stringify(request); if (fingerprint !== previous) { key = crypto.randomUUID(); previous = fingerprint; }
+    setDialogBusy(true);
+    try {
+      await api('/network/merchants/' + encodeURIComponent(merchant) + '/subscription-renewals',{method:'POST',key,data:request});
+      if (state.dialog === current && $dialog.open) void tariffSubscriptions(merchant);
+    } catch (error) {
+      if (state.dialog === current && $dialog.open) note('dialog-message',explain(error),true);
+    } finally {setDialogBusy(false);}
+  });
 }
 function decideTariffSubscription(merchant,item,operation) {
   const form = el('form',undefined,'stack');
@@ -370,7 +433,7 @@ function decideTariffSubscription(merchant,item,operation) {
     form.append(el('p','Комиссия VelCard после оплаты: ' + rateText));
     form.append(el('p',money(item.amount_minor) + ' с баланса компании каждые ' + item.period_days + ' дн. '
       + 'Первый взнос доступен сразу, ставка включается после оплаты.'));
-    form.append(el('p','Взносы проводит оператор. Нет списаний за пропущенные дни. Отменить можно в любой момент.','muted'));
+    form.append(el('p','Автопродление по умолчанию выключено. Взносы проводит оператор; автоматические списания требуют отдельного согласия после первой оплаты. Отменить подписку можно в любой момент.','muted'));
     const check = consentInput = el('input');
     check.type = 'checkbox';
     check.required = true;

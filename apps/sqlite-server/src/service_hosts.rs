@@ -156,6 +156,7 @@ fn merchant_api(method: &Method, path: &str) -> bool {
         _ => terminal_credential(path) || match network_parts(path) {
             Some(("terminals", _, Some("authorization"))) => read || write,
             Some(("merchants", _, Some("card-authorization" | "subscriptions"))) => read || write,
+            Some(("merchants", _, Some("subscription-renewals"))) => write,
             Some(("payments", _, None)) => read,
             Some(("payments", _, Some("capture" | "cancel" | "refund"))) => write,
             _ => false,
