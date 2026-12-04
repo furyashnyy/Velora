@@ -129,6 +129,12 @@ async function read(slot, path, done, failed) {
   }
 }
 function errorText(error) {
+  const expenseError = {independent_approval_required:"Инициатор не может подтвердить свою заявку.",
+    operating_account_ineligible:"Счёт недоступен для этой операции. Для расхода нужен пополненный бюджет банка и валюты получателя; получатель не может проводить свою выплату.",
+    duplicate_expense_reference:"Документ с таким номером уже зарегистрирован для этого счёта.",
+    expense_already_decided:"По этой заявке уже принято решение.",invalid_document_reference:"Введите номер документа латиницей: до 64 знаков.",
+    insufficient_funds:"Недостаточно доступных средств для операции."};
+  if (Object.hasOwn(expenseError,error.code)) return expenseError[error.code];
   if (error.status === 403) return "Для этого запроса недостаточно прав.";
   if (error.status === 404) return "Запись или раздел больше недоступны.";
   if (error.status === 429) return "Слишком много запросов. Попробуйте немного позже.";
@@ -515,6 +521,11 @@ function columnLabel(c) {
   return /_minor$/.test(c.key) ? String(c.label).replace(/,\s*мин\.\s*ед\.?$/i,"") : c.label;
 }
 function cellValue(key, data, currency) {
+  if (state.current?.id === "platform-expenses" && ["kind","category","status"].includes(key)) {
+    const words = {fund:"Взнос в бюджет",expense:"Оплата расхода",funding:"Финансирование",services:"Услуги",
+      infrastructure:"Инфраструктура",support:"Поддержка",other:"Прочее",rejected:"Отклонено",settled:"Проведено",pending:"Ожидает решения"};
+    if (Object.hasOwn(words,data)) return node("span",key === "status" ? "pill" : "",words[data]);
+  }
   if (/_minor$/.test(key)) return moneyValue(data,currency);
   if (["created_at","updated_at","expires_at"].includes(key) && /^-?\d{1,11}$/.test(String(data))) {
     const date = new Date(Number(data) * 1000);
@@ -710,6 +721,10 @@ const detailLabels = new Map(Object.entries({
   username:"Логин", owners:"Владельцы", licenses:"Лицензии", web_sessions:"Веб-сессии", mini_sessions:"Сессии Mini App",
   actor_id:"Идентификатор автора", operation_id:"Идентификатор операции", payment_id:"Идентификатор платежа",
   user_id:"Идентификатор пользователя", account_id:"Идентификатор счёта", card_id:"Идентификатор карты",
+  reference:"Номер документа",category:"Статья",proposer:"Инициатор",reviewer:"Проверил",settlement_id:"Проведённая операция",
+  outcome_reason:"Основание решения",decided_at:"Решение принято",budget_balance_minor:"Текущий остаток бюджета",
+  restricted_fee_change_minor:"Изменение защищённых долей",subscription_income_minor:"Доход от подписок",
+  operating_expense_minor:"Проведённые расходы",tracked_result_minor:"Результат по учтённым операциям",
   issuer:"Эмитент", issuers:"Эмитенты", reserve_positions:"Резервные позиции", changes:"Изменения"
 }));
 const eventNames = new Map(Object.entries({

@@ -3,7 +3,7 @@ use super::*;
 use std::collections::BTreeMap;
 
 const CHUNK: i64 = 512;
-pub(super) const COVERAGE: &str = "Комиссионный доход Velora по фактически проведённым операциям. Резервы и выплаты не относятся к доходу или расходу. Данных для полной себестоимости и прибыли нет.";
+pub(super) const COVERAGE: &str = "Результат по учтённым операциям в каждой валюте: комиссии за вычетом возвратов и защищённых долей, плюс оплаченные подписки, минус проведённые операционные расходы. Взносы в бюджет, холды и выплаты мерчантам не являются доходами или расходами. Это не полная прибыль бизнеса.";
 // One row per settlement event per currency. Gross returns are actual credits
 // to the payer deposit, not the intermediary reserve/clearing legs. Credits
 // may be split (rolling reserve + merchant), so sum only the payer's final type.
@@ -13,7 +13,7 @@ WITH page AS MATERIALIZED(
     SELECT id,event_type,created_at,pairs FROM settlement_batches
     WHERE event_type IN ('payment_capture','payment_refund','payment_partial_return','payment_chargeback',
                          'merchant_fee','terminal_fee','tariff_subscription_charge','company_formation',
-                         'bank_application_fee','share_listing_fee')
+                         'bank_application_fee','share_listing_fee','acquiring_fee_allocation','acquiring_fee_recoup','operating_expense_paid')
       AND created_at>=?1 AND created_at<?2 AND (created_at,id)>(?3,?4)
     ORDER BY created_at,id LIMIT ?5
 ), legs AS MATERIALIZED(
@@ -30,13 +30,15 @@ WITH page AS MATERIALIZED(
            SUM(CASE WHEN l.book='velora' AND l.credit='00000000-0000-4000-8000-000000000005'
                     THEN l.amount ELSE 0 END) AS fee_credited,
            SUM(CASE WHEN l.book='velora' AND l.debit='00000000-0000-4000-8000-000000000005'
-                    THEN l.amount ELSE 0 END) AS fee_debited
+                    THEN l.amount ELSE 0 END) AS fee_debited,
+           SUM(CASE WHEN l.event_type='tariff_subscription_charge' AND l.credit='8c111b8d-4fdc-4c75-8cfe-0c28eadabce4' THEN l.amount ELSE 0 END) AS subscriptions,
+           SUM(CASE WHEN l.event_type='operating_expense_paid' THEN l.amount ELSE 0 END) AS expenses
     FROM legs l LEFT JOIN accounts a ON a.id=l.credit
     GROUP BY l.id,l.event_type,l.created_at,l.currency
 )
 SELECT l.id,l.event_type,l.created_at,date(l.created_at,'unixepoch') AS day,l.currency,
        CASE WHEN l.event_type='payment_capture' AND l.currency=buyer.currency THEN v.captured_amount ELSE NULL END capture_cash,
-       l.refund_cash,l.fee_credited,l.fee_debited
+       l.refund_cash,l.fee_credited,l.fee_debited,l.expenses,l.subscriptions
 FROM parts l
 LEFT JOIN payment_actions act ON l.event_type='payment_capture' AND act.id=l.id AND act.action='captured'
 LEFT JOIN payment_actuals v ON v.id=act.payment_id
@@ -55,6 +57,8 @@ struct Event {
     refund_cash: i64,
     fee_credited: i64,
     fee_debited: i64,
+    subscriptions: i64,
+    expenses: i64,
 }
 #[derive(Default)]
 struct Activity {
@@ -67,6 +71,9 @@ struct Activity {
     pay_fee: i128,
     other_fee: i128,
     fee_loss: i128,
+    restricted_net: i128,
+    expenses: i128,
+    subscriptions: i128,
 }
 impl Activity {
     fn accrue(&mut self, ev: &Event) {
@@ -92,6 +99,10 @@ impl Activity {
                 }
                 self.fee_loss += i128::from(ev.fee_debited);
             }
+            "operating_expense_paid" => self.expenses += i128::from(ev.expenses),
+            "tariff_subscription_charge" => self.subscriptions += i128::from(ev.subscriptions),
+            "acquiring_fee_allocation" => self.restricted_net += i128::from(ev.fee_debited),
+            "acquiring_fee_recoup" => self.restricted_net -= i128::from(ev.fee_credited),
             _ => self.other_fee += i128::from(ev.fee_credited),
         }
     }
@@ -102,6 +113,9 @@ impl Activity {
             || self.pay_fee != 0
             || self.other_fee != 0
             || self.fee_loss != 0
+            || self.restricted_net != 0
+            || self.expenses != 0
+            || self.subscriptions != 0
     }
     fn row(self, day: String, currency: String) -> Value {
         let all = self.pay_fee + self.other_fee;
@@ -110,7 +124,10 @@ impl Activity {
             "gross_minor":self.gross.to_string(),"refunds_minor":self.refund_cash.to_string(),
             "chargebacks_minor":self.chargeback_cash.to_string(),"fees_minor":self.pay_fee.to_string(),
             "service_fees_minor":self.other_fee.to_string(),"fees_returned_minor":self.fee_loss.to_string(),
-            "net_recognized_minor":(all-self.fee_loss).to_string()})
+            "net_recognized_minor":(all-self.fee_loss).to_string(),
+            "restricted_fee_change_minor":self.restricted_net.to_string(),
+            "subscription_income_minor":self.subscriptions.to_string(),"operating_expense_minor":self.expenses.to_string(),
+            "tracked_result_minor":(all-self.fee_loss-self.restricted_net+self.subscriptions-self.expenses).to_string()})
     }
 }
 struct Snapshot {
@@ -175,6 +192,10 @@ const KEYS: &[&str] = &[
     "service_fees_minor",
     "fees_returned_minor",
     "net_recognized_minor",
+    "restricted_fee_change_minor",
+    "subscription_income_minor",
+    "operating_expense_minor",
+    "tracked_result_minor",
 ];
 fn with_order(rows: &mut [Value], sort: &str) {
     let (first, asc) = if let Some(key) = sort.strip_prefix('-') {
@@ -257,7 +278,7 @@ pub(super) async fn detail(db: &SqlitePool, id: &str) -> Result<Option<Value>, s
 pub(super) async fn export(db: &SqlitePool) -> Api<Response> {
     let snapshot = load(db).await?;
     let mut csv = String::from(
-        "day_utc,currency,captures,refunds,chargebacks,gross_minor,refunds_minor,chargebacks_minor,fees_minor,service_fees_minor,fees_returned_minor,net_recognized_minor,period_start_utc,period_end_utc_exclusive\r\n",
+        "day_utc,currency,captures,refunds,chargebacks,gross_minor,refunds_minor,chargebacks_minor,fees_minor,service_fees_minor,fees_returned_minor,net_recognized_minor,restricted_fee_change_minor,subscription_income_minor,operating_expense_minor,tracked_result_minor,period_start_utc,period_end_utc_exclusive\r\n",
     );
     for row in snapshot.rows {
         for (i, key) in KEYS.iter().enumerate() {
@@ -306,6 +327,8 @@ mod tests {
                 fee_credited: i64::MAX,
                 refund_cash: 0,
                 fee_debited: 0,
+                subscriptions: 0,
+                expenses: 0,
             });
         }
         let row = a.row("2026-01-01".into(), "SIM:VLR".into());
@@ -326,6 +349,110 @@ mod tests {
         );
     }
 
+    #[tokio::test]
+    async fn paid_operating_costs_only_are_reported_in_their_actual_currency() {
+        let path = std::env::temp_dir().join(format!(
+            "velora-operating-report-{}.sqlite3",
+            Uuid::new_v4()
+        ));
+        let db = core::open(&path).await.unwrap();
+        let maker = core::register(&db, "expense_maker", "$argon2id$fixture", &[81; 32])
+            .await
+            .unwrap();
+        let reviewer = core::register(&db, "expense_checker", "$argon2id$fixture", &[82; 32])
+            .await
+            .unwrap();
+        let payee = core::register(&db, "expense_supplier", "$argon2id$fixture", &[83; 32])
+            .await
+            .unwrap();
+        let maker_nva = core::fx::open_wallet(&db, &[81; 32], "SIM:NVA")
+            .await
+            .unwrap();
+        let payee_nva = core::fx::open_wallet(&db, &[83; 32], "SIM:NVA")
+            .await
+            .unwrap();
+        core::fx::place(
+            &db,
+            &[81; 32],
+            Uuid::new_v4(),
+            "NVA-VLR",
+            "buy",
+            "IOC",
+            220,
+            10,
+        )
+        .await
+        .unwrap();
+        let submit = |kind: &str, account: &str, amount: i64| {
+            let (kind, acct, actor, db) = (
+                kind.to_owned(),
+                account.to_owned(),
+                maker.user_id.clone(),
+                db.clone(),
+            );
+            async move {
+                let id = Uuid::new_v4().to_string();
+                sqlx::query("INSERT INTO operating_requests(id,kind,account_id,proposer,amount_minor,reference,category,reason) VALUES(?,?,?,?,?,?,?, 'Test document')")
+                    .bind(&id).bind(&kind).bind(acct).bind(actor).bind(amount).bind(id.to_ascii_uppercase())
+                    .bind(if kind=="fund"{"funding"}else{"services"}).execute(&db).await.unwrap();
+                id
+            }
+        };
+        let decide = |id: String, decision: &str| {
+            let (db, actor, d) = (db.clone(), reviewer.user_id.clone(), decision.to_owned());
+            async move {
+                sqlx::query("INSERT INTO operating_decisions(id,request_id,reviewer,decision,reason) VALUES(?,?,?,?, 'Reviewed invoice')")
+                .bind(Uuid::new_v4().to_string()).bind(id).bind(actor).bind(d).execute(&db).await
+            }
+        };
+        for (src, dst, currency, funding, paid) in [
+            (
+                maker.account_id.as_str(),
+                payee.account_id.as_str(),
+                "SIM:VLR",
+                300,
+                127,
+            ),
+            (
+                maker_nva["id"].as_str().unwrap(),
+                payee_nva["id"].as_str().unwrap(),
+                "SIM:NVA",
+                200,
+                13,
+            ),
+        ] {
+            let tx = submit("fund", src, funding).await;
+            decide(tx, "approve").await.unwrap();
+            let expense = submit("expense", dst, paid).await;
+            let void = submit("expense", dst, 19).await;
+            decide(void, "reject").await.unwrap();
+            let over = submit("expense", dst, funding + 1).await;
+            assert!(decide(over, "approve").await.is_err());
+            assert!(
+                list(&db, currency, 1, "").await.unwrap()["rows"]
+                    .as_array()
+                    .unwrap()
+                    .is_empty()
+            );
+            decide(expense, "approve").await.unwrap();
+        }
+        let r = list(&db, "", 1, "tracked_result_minor:asc").await.unwrap();
+        let rows = r["rows"].as_array().unwrap();
+        assert_eq!(rows.len(), 2);
+        for (r, code, paid, net) in [
+            (&rows[0], "SIM:VLR", "127", "-127"),
+            (&rows[1], "SIM:NVA", "13", "-13"),
+        ] {
+            assert_eq!(r["currency"], code);
+            assert_eq!(r["operating_expense_minor"], paid);
+            assert_eq!(r["tracked_result_minor"], net);
+            assert_eq!(r["net_recognized_minor"], "0");
+            assert_eq!(r["restricted_fee_change_minor"], "0");
+            assert!(r.get("profit_minor").is_none());
+        }
+        db.close().await;
+        std::fs::remove_file(path).unwrap();
+    }
     #[tokio::test]
     async fn actual_full_and_partial_returns_reconcile_on_their_own_settlement_days() {
         let path = std::env::temp_dir().join(format!("velora-report-{}.sqlite3", Uuid::new_v4()));
@@ -374,6 +501,8 @@ mod tests {
                 .await
                 .unwrap(),
         );
+        sqlx::query("INSERT INTO control_commission_policy_versions(merchant_id,version,issuer_bps,operations_bps,actor,reason) VALUES(?,1,2500,2500,?,'Test allocation')")
+            .bind(mid.to_string()).bind(&seller.user_id).execute(&db).await.unwrap();
         let pos = id(&core::network::register_terminal(
             &db,
             &[51; 32],
@@ -455,7 +584,7 @@ mod tests {
             .execute(&mut *tx)
             .await
             .unwrap();
-        sqlx::query("UPDATE settlement_batches SET created_at=unixepoch('now','start of day','-1 day','+1 hour') WHERE event_type NOT IN ('payment_refund','payment_partial_return','payment_chargeback')")
+        sqlx::query("UPDATE settlement_batches SET created_at=unixepoch('now','start of day','-1 day','+1 hour') WHERE event_type NOT IN ('payment_refund','payment_partial_return','payment_chargeback','acquiring_fee_recoup')")
             .execute(&mut *tx).await.unwrap();
         sqlx::query("CREATE TRIGGER settlement_no_update BEFORE UPDATE ON settlement_batches BEGIN SELECT RAISE(ABORT,'immutable settlement'); END")
             .execute(&mut *tx).await.unwrap();
@@ -485,6 +614,22 @@ mod tests {
         assert_eq!(
             today["net_recognized_minor"],
             if has_partial { "-300" } else { "-200" }
+        );
+        assert_eq!(
+            yesterday["restricted_fee_change_minor"],
+            if has_partial { "200" } else { "100" }
+        );
+        assert_eq!(
+            yesterday["tracked_result_minor"],
+            if has_partial { "65200" } else { "65100" }
+        );
+        assert_eq!(
+            today["restricted_fee_change_minor"],
+            if has_partial { "-150" } else { "-100" }
+        );
+        assert_eq!(
+            today["tracked_result_minor"],
+            if has_partial { "-150" } else { "-100" }
         );
         assert_eq!(today["refunds"], if has_partial { 2 } else { 1 });
         assert_eq!(today["chargebacks"], if has_partial { 1 } else { 0 });
