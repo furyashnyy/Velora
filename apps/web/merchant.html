@@ -8,7 +8,7 @@
   <link rel="icon" href="/assets/velora-mark.svg">
   <link rel="stylesheet" href="/assets/interaction.css">
   <link rel="stylesheet" href="/assets/merchant.css">
-  <script defer src="/assets/merchant.js"></script>
+  <script defer src="/assets/history-sheet.js"></script><script defer src="/assets/merchant.js"></script>
 </head>
 <body>
   <section id="gate" class="gate">
@@ -97,7 +97,7 @@
   </div>
 
   <dialog id="dialog" aria-labelledby="dialog-title">
-    <div class="dialog-head"><h2 id="dialog-title"></h2><button id="dialog-close" class="close" type="button" aria-label="Закрыть">×</button></div>
+    <div class="dialog-head"><h2 id="dialog-title"></h2><button id="dialog-close" data-sheet-close class="close" type="button" autofocus aria-label="Закрыть">×</button></div>
     <div id="dialog-content"></div>
     <p id="dialog-message" class="message" role="status"></p>
   </dialog>

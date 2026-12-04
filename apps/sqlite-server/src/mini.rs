@@ -74,10 +74,10 @@ pub(crate) async fn resume(State(app):State<App>,h:HeaderMap,Json(b):Json<Init>)
 pub(crate) async fn register(State(app):State<App>,Json(b):Json<Register>)->Api<Json<Value>> {
  enabled(&app)?;let bot=telegram::bot_token().ok_or_else(unauthorized)?;Ok(Json(core::telegram::register_telegram(&app.db,&b.init_data,&bot,&b.username).await?))
 }
-pub(crate) async fn read(State(app):State<App>,Path(view):Path<String>,h:HeaderMap)->Api<Json<Value>> {
+pub(crate) async fn read(State(app):State<App>,Path(view):Path<String>,h:HeaderMap,axum::extract::Query(page):axum::extract::Query<HistoryPage>)->Api<Json<Value>> {
  enabled(&app)?;if !matches!(view.as_str(),"home"|"history"|"notifications"|"cards"){return Err(bad("mini_invalid"));}
  let token=bearer(&h)?;
- let v=core::telegram::read(&app.db,token,&view).await?;
+ let v=core::telegram::read_page(&app.db,token,&view,page.before.as_deref()).await?;
  if v["email_verified"].as_bool()!=Some(true){return Err(ApiError(StatusCode::FORBIDDEN,"email_verification_required"));}
  Ok(Json(v))
 }

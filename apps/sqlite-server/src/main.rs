@@ -115,7 +115,11 @@ async fn register(State(app):State<App>,Json(c):Json<Credentials>)->Api<Json<Val
 async fn login(State(app):State<App>,Json(c):Json<LoginCredentials>)->Api<Json<Value>>{let _p=password_permit(&app)?;Ok(Json(core::auth::login(&app.db,app.mfa_key.as_ref(),&c.username,c.password,c.code.as_deref()).await?))}
 async fn logout(State(app):State<App>,h:HeaderMap)->Api<Json<Value>>{if !core::logout(&app.db,&session_hash(&h)?).await?{return Err(unauthorized());}ok()}
 async fn me(State(app):State<App>,h:HeaderMap)->Api<Json<Value>>{Ok(Json(core::reads::accounts(&app.db,&session_hash(&h)?).await?))}
-async fn history(State(app):State<App>,h:HeaderMap)->Api<Json<Value>>{Ok(Json(core::reads::history(&app.db,&session_hash(&h)?).await?))}
+#[derive(Deserialize)]
+struct HistoryPage { before:Option<String> }
+async fn history(State(app):State<App>,h:HeaderMap,axum::extract::Query(page):axum::extract::Query<HistoryPage>)->Api<Json<Value>>{
+ Ok(Json(core::reads::history_page(&app.db,&session_hash(&h)?,page.before.as_deref()).await?))
+}
 async fn catalog(State(app):State<App>)->Api<Json<Value>>{Ok(Json(core::reads::catalog(&app.db).await?))}
 fn currency_burn_enabled()->bool{std::env::var("VELORA_CURRENCY_BURN").is_ok_and(|v|v.trim()=="1")}
 async fn transfer_quote(State(app):State<App>,h:HeaderMap,Json(t):Json<TransferQuote>)->Api<Json<Value>>{
@@ -171,6 +175,7 @@ async fn terminal_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/java
 async fn auth_ui_css() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/css; charset=utf-8")],include_str!("../../web/auth-ui.css")) }
 async fn auth_ui_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/auth-ui.js")) }
 async fn landing_css() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/css; charset=utf-8")],include_str!("../../web/landing.css")) }
+async fn history_sheet_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/history-sheet.js")) }
 async fn interaction_css() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/css; charset=utf-8")],include_str!("../../web/interaction.css")) }
 async fn css() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/css; charset=utf-8")],include_str!("../../web/style.css")) }
 async fn i18n_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/i18n.js")) }
@@ -356,6 +361,7 @@ let password_slots=bounded_env("VELORA_PASSWORD_SLOTS",1,1,8)?;
     .route("/mini/bank",get(mini::bank_page))
     .route("/api/v1/mini/bank-session",post(mini::bank_session))
     .route("/assets/interaction.css",get(interaction_css))
+    .route("/assets/history-sheet.js",get(history_sheet_js))
     .route("/assets/mini-storage.js",get(mini::storage_js))
     .route("/assets/mini.js",get(mini::js))
     .route("/assets/mini.css",get(mini::css))

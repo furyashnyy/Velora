@@ -93,9 +93,21 @@ let dialogBusy = false;
 let currentFilters = {};
 let holdActionTimer = null;
 const $dialog = byId('dialog');
+let selectedHistoryPayment = null;
+const merchantHistorySheet = window.VeloraHistorySheet?.create($dialog,{
+  canDismiss:()=>!dialogBusy,
+  restoreFocus:()=>[...document.querySelectorAll('.record[data-payment-id]')].find(
+    row=>row.dataset.paymentId===selectedHistoryPayment&&!row.closest('[hidden]'))||
+    document.querySelector('.view:not([hidden]) [data-open="invoice"]'),
+  onClose:()=>{ selectedHistoryPayment = null; }
+});
 $dialog.addEventListener('cancel', e => { if (dialogBusy) e.preventDefault(); });
 $dialog.addEventListener('close', () => { clearTimeout(holdActionTimer); state.dialog++; byId('dialog-content').replaceChildren(); });
-byId('dialog-close').onclick = () => { if (!dialogBusy) $dialog.close(); };
+function dismissMerchantDialog({immediate=false,navigating=false} = {}) {
+  if (merchantHistorySheet?.isOpen()) merchantHistorySheet.close({skipHistory:navigating,immediate,force:immediate});
+  else $dialog.close();
+}
+byId('dialog-close').onclick = () => { if (!dialogBusy) dismissMerchantDialog(); };
 
 async function api(path, {method='GET',data,token,key} = {}) {
   const headers = {};
@@ -168,7 +180,9 @@ function renderPayments(id, items) {
   if (!items.length) container.append(el('p',id === 'all-payments' && Object.keys(currentFilters).length
     ? 'По выбранным фильтрам платежей нет.' : 'Платежей пока нет.','empty'));
   for (const payment of items) {
-    const node = btn('', () => openPayment(payment.id), 'record');
+    const node = btn('', () => openPayment(payment.id,node), 'record');
+    node.dataset.paymentId = payment.id;
+    node.setAttribute('aria-haspopup','dialog');
     const text = el('span',undefined,'record-text');
     text.append(el('strong',payment.description),el('small',payment.terminal + ' · ' + date(payment.created_at)));
     const mode = invoiceModeLabel(payment);
@@ -313,12 +327,13 @@ byId('filter-reset').onclick = () => {
 };
 byId('more').onclick = () => { if (state.cursor) void loadPayments(true); };
 
-function dialog(title, content) {
+function dialog(title, content, options) {
   clearTimeout(holdActionTimer);
   note('dialog-message');
   byId('dialog-title').textContent = title;
   byId('dialog-content').replaceChildren(content);
-  if (!$dialog.open) $dialog.showModal();
+  if (options?.sheet && merchantHistorySheet) merchantHistorySheet.open(options.trigger);
+  else if (!$dialog.open) $dialog.showModal();
   return ++state.dialog;
 }
 const tariffSubscriptionStatuses = {
@@ -646,9 +661,10 @@ function paymentFees(detail,p){
     }
   }
 }
-async function openPayment(paymentId) {
-  if (dialogBusy) return;
-  const version = dialog('Детали счёта',el('p','Загрузка…','muted'));
+async function openPayment(paymentId,trigger) {
+  if (dialogBusy || $dialog.hasAttribute('data-sheet-closing')) return;
+  selectedHistoryPayment = paymentId;
+  const version = dialog('Детали счёта',el('p','Загрузка…','muted'),{sheet:true,trigger});
   try {
     const p = await api('/network/payments/' + encodeURIComponent(paymentId));
     if (version !== state.dialog || !$dialog.open) return;
@@ -736,7 +752,7 @@ function confirmAction(payment, action, label) {
     try {
       await api('/network/payments/' + encodeURIComponent(payment.id) + '/' + action,{method:'POST'});
       note('global-message','Статус платежа обновлён.');
-      $dialog.close();
+      dismissMerchantDialog({immediate:true});
       await sync();
     } catch (e) { note('dialog-message',explain(e),true); }
     finally { setDialogBusy(false); button.disabled=false; }
@@ -791,7 +807,7 @@ function captureAuthorization(payment) {
     try {
       await api('/network/payments/' + encodeURIComponent(payment.id) + '/capture',{method:'POST',data:{amount_minor:final}});
       note('global-message','Статус платежа обновлён.');
-      $dialog.close();
+      dismissMerchantDialog({immediate:true});
       await sync();
     } catch (e) { note('dialog-message',explain(e),true); }
     finally { setDialogBusy(false); update(); }
@@ -1074,7 +1090,7 @@ byId('logout').onclick = async () => {
     byId('gate').hidden = false;
     note('global-message');
     note('auth-message');
-    if ($dialog.open) $dialog.close();
+    if ($dialog.open) dismissMerchantDialog({immediate:true,navigating:true});
     for (const id of ['recent-payments','all-payments','merchants']) byId(id).replaceChildren();
     byId('login-email').focus();
   } catch(e) { note('global-message',explain(e),true); }

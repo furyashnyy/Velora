@@ -2802,3 +2802,8 @@ body.bank .vx-actions:has(#home-fast-pay:not([hidden])) .vx-action{
 #home-qr-feedback .text-btn{min-height:44px;padding-block:4px}
 #home-qr-copy-status:empty{display:none}
 #home-qr-command{overflow-wrap:anywhere;user-select:all}
+
+.history-paging{margin-top:10px}
+.history-paging button{display:inline-flex;align-items:center;min-height:44px}
+.history-paging .muted{margin:0 0 7px;font-size:.81rem}
+.history-paging .message:not(:empty){margin-top:7px}
