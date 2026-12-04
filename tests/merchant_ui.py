@@ -22,6 +22,7 @@ T = '33333333-3333-4333-8333-333333333333'
 M2 = '28282828-2828-4282-8282-282828282828'
 T2 = '38383838-3838-4383-8383-383838383838'
 KEY = '44444444-4444-4444-8444-444444444444'
+SUBSCRIPTION = '55555555-5555-4555-8555-555555555555'
 P = '55555555-5555-4555-8555-555555555555'
 H = '66666666-6666-4666-8666-666666666666'
 V = '63636363-6363-4363-8363-636363636363'
@@ -56,6 +57,8 @@ class Server:
     terminal_defaults = []
     shop_policy = {'enabled':True,'amount_minor':None,'version':0}
     shop_posts = []
+    subscription_status = 'offered'
+    subscription_posts = []
     conflict = False
 
     def serve(self, route):
@@ -153,6 +156,18 @@ class Server:
                                     authorization_amount_minor=self.shop_policy['amount_minor'])
             else:
                 result = self.shop_policy
+        elif path == f'/network/merchants/{M}/subscriptions':
+            if method == 'POST':
+                assert len(req.headers['idempotency-key']) == 36
+                assert body['subscription_id'] == SUBSCRIPTION and body['version']==2
+                assert body['confirmed'] == (body['operation']=='accept')
+                self.subscription_posts.append(body)
+                self.subscription_status={'accept':'accepted','cancel':'cancelled'}[body['operation']]
+                result={'id':SUBSCRIPTION,'status':self.subscription_status}
+            else:
+                result={'items':[{'id':SUBSCRIPTION,'status':self.subscription_status,'title':'Студийный тариф',
+                    'version':2,'amount_minor':'1500','period_days':30,'card_bps':350,'plan_retired':False,
+                    'paid_until':None}]}
         elif path == f'/network/terminals/{T}/authorization':
             terminal = merchants[0]['terminals'][0]
             if method == 'POST':
@@ -483,6 +498,24 @@ with sync_playwright() as pw:
     p.locator('[data-view="terminals"]').click()
     expect(p.locator('#view-terminals')).to_be_visible()
     p.screenshot(path=str(out/'merchant-terminals-mobile.png'),full_page=True)
+    p.get_by_role('button',name='Подписки на тарифы').first.click()
+    expect(p.get_by_text('Студийный тариф',exact=True)).to_be_visible()
+    expect(p.get_by_text('15,00 VLR за 30 дн. · VelCard 3,50%',exact=True)).to_be_visible()
+    p.get_by_role('button',name='Условия и согласие').click()
+    expect(p.get_by_role('heading',name='Согласие на подписку')).to_be_visible()
+    expect(p.get_by_text('Комиссия VelCard после оплаты: 3,50%')).to_be_visible()
+    expect(p.get_by_role('button',name='Принять условия')).to_be_disabled()
+    assert server.subscription_posts == []
+    p.screenshot(path=str(out/'merchant-subscription-consent-mobile.png'),full_page=True)
+    p.get_by_role('checkbox',name='Я согласен на периодические списания по указанным условиям').check()
+    p.get_by_role('button',name='Принять условия').click()
+    expect(p.get_by_text('Ожидает первый взнос. До списания действует прежний тариф.')).to_be_visible()
+    assert [r['operation'] for r in server.subscription_posts] == ['accept']
+    p.get_by_role('button',name='Отменить подписку').click()
+    p.get_by_role('button',name='Подтвердить').click()
+    expect(p.get_by_text('Отменено',exact=True)).to_be_visible()
+    assert [r['operation'] for r in server.subscription_posts] == ['accept','cancel']
+    p.locator('#dialog-close').click()
     p.get_by_role('button',name='Доступ кассы').first.click()
     p.get_by_role('button',name='Выпустить ключ').click()
     p.get_by_role('button',name='Выпустить ключ').click()

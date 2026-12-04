@@ -362,29 +362,34 @@ function decideTariffSubscription(merchant,item,operation) {
   const accepting = operation === 'accept';
   const title = accepting ? 'Согласие на подписку' : operation === 'cancel' ? 'Отмена подписки' : 'Отклонение предложения';
   form.append(el('h3',item.title + ' · версия ' + item.version));
+  const button = el('button',accepting ? 'Принять условия' : 'Подтвердить','primary');
+  button.type = 'submit';
+  let consentInput = null;
   if (accepting) {
     const rateText = String(Math.floor(item.card_bps/100)) + ',' + String(item.card_bps%100).padStart(2,'0') + '%';
     form.append(el('p','Комиссия VelCard после оплаты: ' + rateText));
-    form.append(el('p','Разрешаете списывать ' + money(item.amount_minor) + ' с баланса компании за каждые '
-      + item.period_days + ' дн. Первый взнос может быть проведён сразу после подтверждения. Ставка применяется после оплаты. '
-      + 'Наступившие взносы проводит оператор; пропущенные дни не начисляются задним числом. Отменить можно в любой момент.'));
-    const check = el('input');
+    form.append(el('p',money(item.amount_minor) + ' с баланса компании каждые ' + item.period_days + ' дн. '
+      + 'Первый взнос доступен сразу, ставка включается после оплаты.'));
+    form.append(el('p','Взносы проводит оператор. Нет списаний за пропущенные дни. Отменить можно в любой момент.','muted'));
+    const check = consentInput = el('input');
     check.type = 'checkbox';
     check.required = true;
-    form.append(field('Я согласен на периодические списания по указанным условиям',check));
+    const consent = field('Я согласен на периодические списания по указанным условиям',check);
+    consent.className = 'store-authorization-toggle';
+    button.disabled = true;
+    check.addEventListener('change',() => { button.disabled = !check.checked; });
+    form.append(consent);
   } else {
     form.append(el('p',operation === 'cancel'
       ? 'Новые списания остановятся, а ставка подписки отключится сразу. Проведённые взносы не возвращаются автоматически.'
       : 'Предложение будет закрыто без списаний.'));
   }
-  const button = el('button',accepting ? 'Принять условия' : 'Подтвердить','primary');
-  button.type = 'submit';
   form.append(button,btn('Назад к тарифам',() => tariffSubscriptions(merchant)));
   const current = dialog(title,form);
   const key = crypto.randomUUID();
   form.addEventListener('submit',async e => {
     e.preventDefault();
-    if (dialogBusy) return;
+    if (dialogBusy || (accepting && !consentInput?.checked)) return;
     setDialogBusy(true);
     try {
       await api('/network/merchants/' + encodeURIComponent(merchant) + '/subscriptions',{
