@@ -3,7 +3,7 @@ use super::*;
 use std::collections::BTreeMap;
 
 const CHUNK: i64 = 512;
-pub(super) const COVERAGE: &str = "Результат по учтённым операциям в каждой валюте: комиссии за вычетом возвратов и защищённых долей, плюс оплаченные подписки, минус проведённые операционные расходы. Взносы в бюджет, холды и выплаты мерчантам не являются доходами или расходами. Это не полная прибыль бизнеса.";
+pub(super) const COVERAGE: &str = "Результат по учтённым операциям в каждой валюте: комиссии за вычетом возвратов и защищённых долей, плюс взносы за подписки за вычетом их возвратов и защищённой операционной доли, минус проведённые операционные расходы. Взносы в бюджет, холды и выплаты мерчантам не являются доходами или расходами. Это не полная прибыль бизнеса.";
 // One row per settlement event per currency. Gross returns are actual credits
 // to the payer deposit, not the intermediary reserve/clearing legs. Credits
 // may be split (rolling reserve + merchant), so sum only the payer's final type.
@@ -13,7 +13,7 @@ WITH page AS MATERIALIZED(
     SELECT id,event_type,created_at,pairs FROM settlement_batches
     WHERE event_type IN ('payment_capture','payment_refund','payment_partial_return','payment_chargeback',
                          'merchant_fee','terminal_fee','tariff_subscription_charge','company_formation',
-                         'bank_application_fee','share_listing_fee','acquiring_fee_allocation','acquiring_fee_recoup','operating_expense_paid')
+                         'bank_application_fee','share_listing_fee','acquiring_fee_allocation','acquiring_fee_recoup','operating_expense_paid','tariff_subscription_allocation','tariff_subscription_refund')
       AND created_at>=?1 AND created_at<?2 AND (created_at,id)>(?3,?4)
     ORDER BY created_at,id LIMIT ?5
 ), legs AS MATERIALIZED(
@@ -32,13 +32,16 @@ WITH page AS MATERIALIZED(
            SUM(CASE WHEN l.book='velora' AND l.debit='00000000-0000-4000-8000-000000000005'
                     THEN l.amount ELSE 0 END) AS fee_debited,
            SUM(CASE WHEN l.event_type='tariff_subscription_charge' AND l.credit='8c111b8d-4fdc-4c75-8cfe-0c28eadabce4' THEN l.amount ELSE 0 END) AS subscriptions,
+           SUM(CASE WHEN l.event_type='tariff_subscription_refund' THEN l.amount ELSE 0 END) AS subscription_refunds,
+           SUM(CASE WHEN l.event_type='tariff_subscription_allocation' AND l.credit GLOB 'subscription-operations:*' THEN l.amount ELSE 0 END) AS subscription_allocations,
+           SUM(CASE WHEN l.event_type='tariff_subscription_refund' AND l.debit GLOB 'subscription-operations:*' THEN l.amount ELSE 0 END) AS subscription_recouped,
            SUM(CASE WHEN l.event_type='operating_expense_paid' THEN l.amount ELSE 0 END) AS expenses
     FROM legs l LEFT JOIN accounts a ON a.id=l.credit
     GROUP BY l.id,l.event_type,l.created_at,l.currency
 )
 SELECT l.id,l.event_type,l.created_at,date(l.created_at,'unixepoch') AS day,l.currency,
        CASE WHEN l.event_type='payment_capture' AND l.currency=buyer.currency THEN v.captured_amount ELSE NULL END capture_cash,
-       l.refund_cash,l.fee_credited,l.fee_debited,l.expenses,l.subscriptions
+       l.refund_cash,l.fee_credited,l.fee_debited,l.expenses,l.subscriptions,l.subscription_refunds,l.subscription_allocations,l.subscription_recouped
 FROM parts l
 LEFT JOIN payment_actions act ON l.event_type='payment_capture' AND act.id=l.id AND act.action='captured'
 LEFT JOIN payment_actuals v ON v.id=act.payment_id
@@ -58,6 +61,9 @@ struct Event {
     fee_credited: i64,
     fee_debited: i64,
     subscriptions: i64,
+    subscription_refunds: i64,
+    subscription_allocations: i64,
+    subscription_recouped: i64,
     expenses: i64,
 }
 #[derive(Default)]
@@ -74,6 +80,9 @@ struct Activity {
     restricted_net: i128,
     expenses: i128,
     subscriptions: i128,
+    subscription_refunds: i128,
+    subscription_allocations: i128,
+    subscription_recouped: i128,
 }
 impl Activity {
     fn accrue(&mut self, ev: &Event) {
@@ -101,6 +110,11 @@ impl Activity {
             }
             "operating_expense_paid" => self.expenses += i128::from(ev.expenses),
             "tariff_subscription_charge" => self.subscriptions += i128::from(ev.subscriptions),
+            "tariff_subscription_allocation" => self.subscription_allocations += i128::from(ev.subscription_allocations),
+            "tariff_subscription_refund" => {
+                self.subscription_refunds += i128::from(ev.subscription_refunds);
+                self.subscription_recouped += i128::from(ev.subscription_recouped);
+            }
             "acquiring_fee_allocation" => self.restricted_net += i128::from(ev.fee_debited),
             "acquiring_fee_recoup" => self.restricted_net -= i128::from(ev.fee_credited),
             _ => self.other_fee += i128::from(ev.fee_credited),
@@ -116,9 +130,13 @@ impl Activity {
             || self.restricted_net != 0
             || self.expenses != 0
             || self.subscriptions != 0
+            || self.subscription_refunds != 0
+            || self.subscription_allocations != 0
+            || self.subscription_recouped != 0
     }
     fn row(self, day: String, currency: String) -> Value {
         let all = self.pay_fee + self.other_fee;
+        let net_subscriptions = self.subscriptions-self.subscription_refunds-self.subscription_allocations+self.subscription_recouped;
         json!({"id":format!("{day}:{currency}"),"day":day,"currency":currency,
             "captures":self.captures,"refunds":self.refunds,"chargebacks":self.chargebacks,
             "gross_minor":self.gross.to_string(),"refunds_minor":self.refund_cash.to_string(),
@@ -126,8 +144,12 @@ impl Activity {
             "service_fees_minor":self.other_fee.to_string(),"fees_returned_minor":self.fee_loss.to_string(),
             "net_recognized_minor":(all-self.fee_loss).to_string(),
             "restricted_fee_change_minor":self.restricted_net.to_string(),
-            "subscription_income_minor":self.subscriptions.to_string(),"operating_expense_minor":self.expenses.to_string(),
-            "tracked_result_minor":(all-self.fee_loss-self.restricted_net+self.subscriptions-self.expenses).to_string()})
+            "subscription_gross_minor":self.subscriptions.to_string(),
+            "subscription_refunds_minor":self.subscription_refunds.to_string(),
+            "subscription_allocated_minor":self.subscription_allocations.to_string(),
+            "subscription_allocations_recouped_minor":self.subscription_recouped.to_string(),
+            "subscription_income_minor":net_subscriptions.to_string(),"operating_expense_minor":self.expenses.to_string(),
+            "tracked_result_minor":(all-self.fee_loss-self.restricted_net+net_subscriptions-self.expenses).to_string()})
     }
 }
 struct Snapshot {
@@ -193,6 +215,10 @@ const KEYS: &[&str] = &[
     "fees_returned_minor",
     "net_recognized_minor",
     "restricted_fee_change_minor",
+    "subscription_gross_minor",
+    "subscription_refunds_minor",
+    "subscription_allocated_minor",
+    "subscription_allocations_recouped_minor",
     "subscription_income_minor",
     "operating_expense_minor",
     "tracked_result_minor",
@@ -278,7 +304,7 @@ pub(super) async fn detail(db: &SqlitePool, id: &str) -> Result<Option<Value>, s
 pub(super) async fn export(db: &SqlitePool) -> Api<Response> {
     let snapshot = load(db).await?;
     let mut csv = String::from(
-        "day_utc,currency,captures,refunds,chargebacks,gross_minor,refunds_minor,chargebacks_minor,fees_minor,service_fees_minor,fees_returned_minor,net_recognized_minor,restricted_fee_change_minor,subscription_income_minor,operating_expense_minor,tracked_result_minor,period_start_utc,period_end_utc_exclusive\r\n",
+        "day_utc,currency,captures,refunds,chargebacks,gross_minor,refunds_minor,chargebacks_minor,fees_minor,service_fees_minor,fees_returned_minor,net_recognized_minor,restricted_fee_change_minor,subscription_gross_minor,subscription_refunds_minor,subscription_allocated_minor,subscription_allocations_recouped_minor,subscription_income_minor,operating_expense_minor,tracked_result_minor,period_start_utc,period_end_utc_exclusive\r\n",
     );
     for row in snapshot.rows {
         for (i, key) in KEYS.iter().enumerate() {
@@ -328,6 +354,9 @@ mod tests {
                 refund_cash: 0,
                 fee_debited: 0,
                 subscriptions: 0,
+                subscription_refunds: 0,
+                subscription_allocations: 0,
+                subscription_recouped: 0,
                 expenses: 0,
             });
         }

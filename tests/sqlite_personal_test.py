@@ -85,7 +85,7 @@ class Personal(unittest.TestCase):
         self.assertEqual(self.query('accounts',self.u)['accounts'][0]['balance_minor'],'87655');self.assertEqual(self.query('accounts',self.v)['accounts'][0]['balance_minor'],'112345')
     def test_history_private(self):
         self.upgrade_read_models()
-        self.assertEqual({i['account_id'] for i in self.query('history',self.u)['items']},{self.a});self.assertEqual({i['account_id'] for i in self.query('history',self.v)['items']},{self.b})
+        self.assertEqual({i['account_id'] for i in self.query('history',self.u,None,None,None,101)['items']},{self.a});self.assertEqual({i['account_id'] for i in self.query('history',self.v,None,None,None,101)['items']},{self.b})
     def test_catalog_dynamic(self):
         self.db.execute("INSERT INTO currencies(code,name) VALUES('SIM:XYZ','Test')");self.assertIn('SIM:XYZ',{x['code'] for x in self.query('catalog')['currencies']})
     def test_integrity(self):

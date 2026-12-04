@@ -98,6 +98,6 @@ class AuthSupport(unittest.TestCase):
         h=b'h'*32;self.db.execute('INSERT INTO mini_proofs VALUES(?,unixepoch()+600)',(h,));self.assertEqual(self.db.execute('INSERT INTO mini_proofs VALUES(?,unixepoch()+600) ON CONFLICT DO NOTHING',(h,)).rowcount,0)
     def test_mini_unlink_cascade(self):
         self.linked();self.mini();self.db.execute('DELETE FROM telegram_links WHERE user_id=?',(self.u,));self.assertEqual(self.scalar('SELECT count(*) FROM mini_sessions'),0);self.assertFalse(self.payload('mini_settings',(self.u,))['enabled']);self.assertEqual(self.payload('mini_settings',(self.u,))['events'][0]['kind'],'unlinked')
-    def test_mini_history(self):self.assertEqual(self.payload('mini_history',(self.u,))['items'][0]['account_id'],self.a)
+    def test_mini_history(self):self.assertEqual(self.payload('mini_history',(self.u,None,None,None,51))['items'][0]['account_id'],self.a)
     def test_foreign_keys(self):self.assertEqual(self.db.execute('PRAGMA foreign_key_check').fetchall(),[]);self.assertEqual(self.scalar('PRAGMA integrity_check'),'ok')
 if __name__=='__main__':unittest.main(verbosity=2)

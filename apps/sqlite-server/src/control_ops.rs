@@ -190,7 +190,7 @@ const SPECS: &[Spec] = &[
             ("fees_returned_minor", "Возврат комиссий"),
             ("net_recognized_minor", "Комиссии после возвратов"),
             ("restricted_fee_change_minor", "Изменение защищённых долей комиссий"),
-            ("subscription_income_minor", "Оплаченные подписки"),
+            ("subscription_income_minor", "Доход по подпискам после возвратов и долей"),
             ("operating_expense_minor", "Проведённые операционные расходы"),
             ("tracked_result_minor", "Результат по учтённым операциям"),
         ],

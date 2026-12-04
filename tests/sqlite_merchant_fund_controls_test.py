@@ -141,7 +141,7 @@ class MerchantFunds(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):
             self.refund(p, 1000, 20, 980, key=k)
         self.assertEqual(self.fx.bal(self.fx.b), 38700)
-        payer = [x for x in self.fx.query("history", self.fx.v)["items"] if x["type"]=="payment_partial_return"]
+        payer = [x for x in self.fx.query("history", self.fx.v, None, None, None, 101)["items"] if x["type"]=="payment_partial_return"]
         self.assertEqual([(x["amount_minor"],x["receipt_kind"]) for x in payer],[("1000","velora_pay")])
         self.assertEqual(self.fx.query("receipt", self.fx.v, payer[0]["id"], self.fx.b)["details"]["merchant_name"], "Company")
         d = self.dispute(p, 500)

@@ -115,7 +115,11 @@ async fn register(State(app):State<App>,Json(c):Json<Credentials>)->Api<Json<Val
 async fn login(State(app):State<App>,Json(c):Json<LoginCredentials>)->Api<Json<Value>>{let _p=password_permit(&app)?;Ok(Json(core::auth::login(&app.db,app.mfa_key.as_ref(),&c.username,c.password,c.code.as_deref()).await?))}
 async fn logout(State(app):State<App>,h:HeaderMap)->Api<Json<Value>>{if !core::logout(&app.db,&session_hash(&h)?).await?{return Err(unauthorized());}ok()}
 async fn me(State(app):State<App>,h:HeaderMap)->Api<Json<Value>>{Ok(Json(core::reads::accounts(&app.db,&session_hash(&h)?).await?))}
-async fn history(State(app):State<App>,h:HeaderMap)->Api<Json<Value>>{Ok(Json(core::reads::history(&app.db,&session_hash(&h)?).await?))}
+#[derive(Deserialize)]
+struct HistoryPage { before:Option<String> }
+async fn history(State(app):State<App>,h:HeaderMap,axum::extract::Query(page):axum::extract::Query<HistoryPage>)->Api<Json<Value>>{
+ Ok(Json(core::reads::history_page(&app.db,&session_hash(&h)?,page.before.as_deref()).await?))
+}
 async fn catalog(State(app):State<App>)->Api<Json<Value>>{Ok(Json(core::reads::catalog(&app.db).await?))}
 fn currency_burn_enabled()->bool{std::env::var("VELORA_CURRENCY_BURN").is_ok_and(|v|v.trim()=="1")}
 async fn transfer_quote(State(app):State<App>,h:HeaderMap,Json(t):Json<TransferQuote>)->Api<Json<Value>>{
@@ -171,6 +175,7 @@ async fn terminal_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/java
 async fn auth_ui_css() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/css; charset=utf-8")],include_str!("../../web/auth-ui.css")) }
 async fn auth_ui_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/auth-ui.js")) }
 async fn landing_css() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/css; charset=utf-8")],include_str!("../../web/landing.css")) }
+async fn history_sheet_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/history-sheet.js")) }
 async fn interaction_css() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/css; charset=utf-8")],include_str!("../../web/interaction.css")) }
 async fn css() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/css; charset=utf-8")],include_str!("../../web/style.css")) }
 async fn i18n_js() -> impl IntoResponse { ([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../../web/i18n.js")) }
@@ -261,17 +266,22 @@ fn bounded_env(key:&str,default:u32,min:u32,max:u32)->Result<u32,Box<dyn std::er
 }
 #[tokio::main]
 async fn main()->Result<(),Box<dyn std::error::Error>>{
- if std::env::args().nth(1).as_deref()==Some("--healthcheck"){std::process::exit(if healthcheck(){0}else{1});}
+ let command=std::env::args().nth(1);
+ serve(command.as_deref()).await
+}
+
+async fn serve(command:Option<&str>)->Result<(),Box<dyn std::error::Error>>{
+ if command==Some("--healthcheck"){std::process::exit(if healthcheck(){0}else{1});}
  tracing_subscriber::fmt().with_ansi(false).with_max_level(diagnostics::level()).init();
  diagnostics::init_process_metrics();
- if std::env::args().nth(1).as_deref()==Some("--version"){println!("velora-server SQLite candidate {}",env!("CARGO_PKG_VERSION"));return Ok(());}
+ if command==Some("--version"){println!("velora-server SQLite candidate {}",env!("CARGO_PKG_VERSION"));return Ok(());}
  let raw=std::env::var("SQLITE_PATH")?;let path=Path::new(&raw);if !path.is_absolute()||path.file_name().is_none(){return Err("SQLITE_PATH must be an absolute file path".into());}
  let env=std::env::var("APP_ENV")?;if env!="development"{return Err("SQLite candidate only: APP_ENV=development required until live parity is verified".into());}
  if std::env::var_os("DATABASE_URL").is_some()||std::env::var_os("MIGRATION_DATABASE_URL").is_some(){return Err("Do not supply PostgreSQL URLs to SQLite candidate".into());}
  let parent=path.parent().ok_or("invalid SQLite path")?;
  if !parent.is_dir(){return Err("create private SQLite parent directory first".into());}
  #[cfg(unix)] {use std::os::unix::fs::PermissionsExt;if std::fs::metadata(parent)?.permissions().mode()&0o077!=0{return Err("SQLite directory must be private (0700)".into());}}
- let init=std::env::args().nth(1).as_deref()==Some("--init");
+ let init=command==Some("--init");
  if init==path.exists(){return Err(if init{"refusing to initialize existing SQLite file"}else{"SQLite file missing: run --init explicitly"}.into());}
  if std::fs::symlink_metadata(parent)?.file_type().is_symlink(){return Err("SQLite directory cannot be a symlink".into());}
  if init {
@@ -356,6 +366,7 @@ let password_slots=bounded_env("VELORA_PASSWORD_SLOTS",1,1,8)?;
     .route("/mini/bank",get(mini::bank_page))
     .route("/api/v1/mini/bank-session",post(mini::bank_session))
     .route("/assets/interaction.css",get(interaction_css))
+    .route("/assets/history-sheet.js",get(history_sheet_js))
     .route("/assets/mini-storage.js",get(mini::storage_js))
     .route("/assets/mini.js",get(mini::js))
     .route("/assets/mini.css",get(mini::css))
@@ -437,6 +448,30 @@ async fn shutdown_signal() {
     #[cfg(not(unix))]
     {let _=tokio::signal::ctrl_c().await;}
     tracing::info!("Shutdown requested; draining HTTP requests");
+}
+
+// Subprocess entry point used only by the loopback protocol regression.
+#[cfg(test)]
+mod notice_wire_fixture {
+    fn env(key:&str)->String{std::env::var(key).expect(key)}
+    #[test]
+    #[ignore = "start only from tests/control_notice_wire.py"]
+    fn launch() {
+        let mode=env("VELORA_TEST_NOTICE_MODE");
+        let address:std::net::SocketAddr=env("APP_BIND").parse().unwrap();
+        assert!(address.ip().is_loopback() && address.port()>1024);
+        assert_eq!(env("SMTP_HOST"),"127.0.0.1");
+        assert!(env("SMTP_FROM").ends_with("@fixture.invalid"));
+        assert_eq!(env("VELORA_TELEGRAM_POLLING"),"0");
+        assert!(std::env::var_os("VELORA_PAY_TARGETS").is_none());
+        assert_eq!(env("TELEGRAM_BOT_TOKEN"),format!("123456789:{}", "A".repeat(40)));
+        assert!(env("VELORA_TEST_SMTP_NOTICE_PORT").parse::<u16>().is_ok_and(|port|port>1024));
+        assert!(env("VELORA_TEST_TELEGRAM_NOTICE_PORT").parse::<u16>().is_ok_and(|port|port>1024));
+        assert!(std::path::Path::new(&env("VELORA_TEST_NOTICE_CA")).is_file());
+        assert!(std::path::Path::new(&env("SQLITE_PATH")).file_name().is_some_and(|n|n=="wire-fixture.sqlite3"));
+        let command=match mode.as_str() {"init"=>Some("--init"),"serve"=>None,_=>panic!("invalid fixture mode")};
+        tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap().block_on(super::serve(command)).unwrap();
+    }
 }
 
 #[cfg(test)]

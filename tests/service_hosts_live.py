@@ -103,6 +103,8 @@ def main():
         assert invoice['checkout_path']=='/pay/test/'+invoice['id']
         assert r(PAY,'GET','/api/v1/pay/test/sessions/'+invoice['id'])[0]==200
         assert r(MERCHANT,'GET','/assets/merchant.js')[0]==200
+        assert r(MERCHANT,'GET','/assets/history-sheet.js')[0]==200
+        assert r(BANK,'GET','/assets/history-sheet.js')[0]==200
         assert r(MERCHANT,'POST','/api/v1/transfers')[0]==404
         shop_setting='/api/v1/network/merchants/'+pid+'/card-authorization'
         assert r(MERCHANT,'GET',shop_setting)[0]==401

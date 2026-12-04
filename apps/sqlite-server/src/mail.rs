@@ -113,6 +113,9 @@ fn notice_message(from:&str,to:&str,id:&str,title:&str,body:&str)->Result<Messag
     Message::builder().from(from.parse().map_err(|_|())?).to(to.parse().map_err(|_|())?)
         .message_id(Some(format!("<notice-{id}@velora.invalid>")))
         .subject(format!("Velora · {title}"))
+        // Plain ASCII is the MIME default if the charset is omitted; mark
+        // campaign text explicitly so Russian and all other UTF-8 render intact.
+        .header(lettre::message::header::ContentType::TEXT_PLAIN)
         .body(format!("{body}\n\nVelora — банковский симулятор.\nНе отправляйте в ответ пароли или реквизиты."))
         .map_err(|_|())
 }
@@ -141,6 +144,17 @@ pub(crate) async fn send_notice(to:&str,id:&str,title:&str,body:&str)->crate::co
     };
     let Ok(builder)=builder else {return Outcome::Rejected;};
     let mut builder=builder.port(port).timeout(Some(std::time::Duration::from_secs(8)));
+    // A test-built server can trust only its ephemeral loopback CA for this relay.
+    #[cfg(test)]
+    if let Some(ca_file)=std::env::var_os("VELORA_TEST_NOTICE_CA"){
+        use lettre::transport::smtp::client::{Certificate,CertificateStore,Tls,TlsParameters};
+        assert_eq!(host,"127.0.0.1");
+        let root=Certificate::from_pem(&std::fs::read(ca_file).unwrap()).unwrap();
+        let tls=TlsParameters::builder(host).certificate_store(CertificateStore::None).add_root_certificate(root).build().unwrap();
+        let local_port:u16=std::env::var("VELORA_TEST_SMTP_NOTICE_PORT").unwrap().parse().unwrap();
+        assert!(local_port>1024);
+        builder=builder.port(local_port).tls(if port==465{Tls::Wrapper(tls)}else{Tls::Required(tls)});
+    }
     if let (Some(u),Some(p))=(username,password){builder=builder.credentials(Credentials::new(u,p));}
     submit_notice(&builder.build(),message).await
 }

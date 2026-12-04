@@ -133,7 +133,10 @@ function errorText(error) {
     operating_account_ineligible:"Счёт недоступен для этой операции. Для расхода нужен пополненный бюджет банка и валюты получателя; получатель не может проводить свою выплату.",
     duplicate_expense_reference:"Документ с таким номером уже зарегистрирован для этого счёта.",
     expense_already_decided:"По этой заявке уже принято решение.",invalid_document_reference:"Введите номер документа латиницей: до 64 знаков.",
-    insufficient_funds:"Недостаточно доступных средств для операции."};
+    insufficient_funds:"Недостаточно доступных средств для операции.",
+    installment_policy_changed:"Настройки распределения уже изменились. Откройте тариф заново.",
+    installment_refund_exceeds_available:"Эта сумма превышает доступный остаток возврата по взносу.",
+    insufficient_installment_funds:"Недостаточно средств именно по этому взносу. Возврат не проведён."};
   if (Object.hasOwn(expenseError,error.code)) return expenseError[error.code];
   if (error.status === 403) return "Для этого запроса недостаточно прав.";
   if (error.status === 404) return "Запись или раздел больше недоступны.";
@@ -728,6 +731,15 @@ const detailLabels = new Map(Object.entries({
   reference:"Номер документа",category:"Статья",proposer:"Инициатор",reviewer:"Проверил",settlement_id:"Проведённая операция",
   outcome_reason:"Основание решения",decided_at:"Решение принято",budget_balance_minor:"Текущий остаток бюджета",
   restricted_fee_change_minor:"Изменение защищённых долей",subscription_income_minor:"Доход от подписок",
+  subscription_gross_minor:"Получено по подпискам",subscription_refunds_minor:"Возвраты подписок",
+  subscription_allocated_minor:"Выделено в операционный фонд",
+  subscription_allocations_recouped_minor:"Возвраты из доли фонда",
+  installment_split:"Распределение будущих взносов",charges:"Взносы",refunded_minor:"Возвращено",
+  refundable_minor:"Осталось вернуть не более",allocation:"Распределение взноса",refunds:"Возвраты",
+  operations_bps:"Доля операционного фонда",platform_bps:"Доля платформы",
+  operations_minor:"Распределено в операционный фонд",platform_minor:"Распределено платформе",
+  operations_remaining_minor:"Остаток доли фонда",platform_remaining_minor:"Остаток доли платформы",
+  paid_from:"Начало оплаченного периода",paid_until:"Конец оплаченного периода",source:"Кем проведён взнос",
   operating_expense_minor:"Проведённые расходы",tracked_result_minor:"Результат по учтённым операциям",
   issuer:"Эмитент", issuers:"Эмитенты", reserve_positions:"Резервные позиции", changes:"Изменения"
 }));
@@ -758,13 +770,17 @@ function detailTime(data) {
   return el;
 }
 function scalarDetail(key,data,currency) {
-  if (key.endsWith("_at")) return detailTime(data) || node("span","",data == null ? "—" : String(data));
+  if (key.endsWith("_at") || key === "paid_from" || key === "paid_until") return detailTime(data) || node("span","",data == null ? "—" : String(data));
+  if ((key === "operations_bps" || key === "platform_bps") && Number.isInteger(data) && data >= 0 && data <= 10000)
+    return node("span","",String(Math.floor(data / 100)) + "," + String(data % 100).padStart(2, "0") + "%");
   if (key === "operation_reference") return node("span","mono",data == null ? "—" : String(data));
   if (["from_state","to_state","severity"].includes(key)) return cellValue("status",data);
   if (key === "payment_method" && typeof data === "string") {
     const method = {card:"Карта",fast_pay:"Velora Fast Pay",account:"Счёт"};
     return node("span","",Object.hasOwn(method,data) ? method[data] : data);
   }
+  if (key === "source" && (data === "scheduled" || data === "operator"))
+    return node("span","",data === "scheduled" ? "Автопродление" : "Администратор");
   return cellValue(key,data,currency);
 }
 function structured(data) { return isObject(data) || Array.isArray(data); }
@@ -855,13 +871,33 @@ function showDetail() {
 function editAction(action, previous = {}) {
   const form = node("form","action-form");
   form.append(node("h3","",action.label));
-  const declared = Array.isArray(action.fields) ? action.fields : [];
+  const tariff = state.current?.id === "tariff-subscriptions";
+  const tariffRefund = tariff && action.id === "refund-installment";
+  const tariffSplit = tariff && action.id === "set-installment-split";
+  if (tariffRefund)
+    form.append(node("p","meta","Возврат поступит на тот же счёт компании. Он не отменяет оплаченный период и не отключает подписку."));
+  if (tariffSplit)
+    form.append(node("p","meta","Укажите долю операционного фонда в процентах. Остаток получает платформа. Настройка применяется только к будущим взносам."));
+  let declared = Array.isArray(action.fields) ? action.fields : [];
+  if (tariffRefund) {
+    const charges = Array.isArray(detailData?.record?.charges) ? detailData.record.charges : [];
+    const refundable = charges.filter(c => typeof c?.id === "string" && typeof c.refundable_minor === "string" &&
+      /^\d+$/.test(c.refundable_minor) && BigInt(c.refundable_minor) > 0n);
+    if (refundable.length) declared = declared.map(field => field?.key !== "charge_id" ? field : {
+      ...field, label:"Взнос для возврата", type:"select", required:true,
+      options:[...refundable.map(c => ({value:c.id,label:(detailTime(c.paid_from)?.textContent || "Взнос") +
+        " · можно вернуть " + moneyValue(c.refundable_minor,"SIM:VLR").textContent})),
+        {value:"__older_charge",label:"Указать ID другого взноса"}],
+    });
+  }
   const fields = [...declared.filter(f => isObject(f) && typeof f.key === "string" && f.key && f.key !== "reason"),
     {key:"reason",label:"Основание",type:"textarea",required:true}];
   const controls = new Map();
   for (const field of fields) {
     if (controls.has(field.key)) continue;
-    const label = node("label","",field.label || field.key);
+    const human = tariffRefund && field.key === "amount_minor" ? "Сумма возврата, VLR"
+      : tariffSplit && field.key === "operations_bps" ? "Доля операционного фонда, %" : null;
+    const label = node("label","",human || field.label || field.key);
     const type = keyOf(field.type);
     const money = /_minor$/.test(field.key);
     const input = node(type === "select" ? "select" : type === "textarea" || type === "multiline" ? "textarea" : "input");
@@ -870,21 +906,44 @@ function editAction(action, previous = {}) {
       if (Array.isArray(field.options)) addOptions(input,field.options);
     }
     if (input.tagName === "INPUT") {
-      if (money) { input.type = "text"; input.inputMode = "numeric"; input.pattern = "-?[0-9]+"; }
+      if (human) { input.type = "text"; input.inputMode = "decimal"; input.maxLength = 16; }
+      else if (money) { input.type = "text"; input.inputMode = "numeric"; input.pattern = "-?[0-9]+"; }
       else if (["integer","number","decimal"].includes(type)) { input.type = "number"; input.step = type === "integer" ? "1" : "any"; }
       else if (["bool","boolean","checkbox"].includes(type)) input.type = "checkbox";
       else if (["date","datetime-local","email","text","time","url"].includes(type)) input.type = type;
       else input.type = "text";
     }
-    input.setAttribute("aria-label",field.label || field.key);
+    input.setAttribute("aria-label",human || field.label || field.key);
     input.required = !!field.required && input.type !== "checkbox";
     const initial = Object.hasOwn(previous,field.key) ? previous[field.key] : field.default ?? field.value
       ?? (field.key === "expected_version" ? detailData?.record?.version : undefined);
     if (input.type === "checkbox") input.checked = initial === true;
-    else if (initial != null) input.value = String(initial);
+    else if (initial != null) {
+      input.value = human && /^\d+$/.test(String(initial))
+        ? String(BigInt(initial) / 100n) + "," + String(BigInt(initial) % 100n).padStart(2,"0")
+        : String(initial);
+    }
     label.append(input);
     form.append(label);
-    controls.set(field.key,{input,label:field.label || field.key});
+    let manual;
+    if (tariffRefund && field.key === "charge_id" && input.tagName === "SELECT" &&
+        Array.from(input.options).some(option => option.value === "__older_charge")) {
+      const manualLabel = node("label","","ID взноса");
+      manual = node("input");
+      manual.maxLength = 36;
+      manual.autocomplete = "off";
+      manual.setAttribute("aria-label","ID взноса");
+      manualLabel.append(manual);
+      form.append(manualLabel);
+      if (initial && !input.value) { input.value = "__older_charge"; manual.value = String(initial); }
+      const syncManual = () => {
+        const shown = input.value === "__older_charge";
+        manualLabel.hidden = !shown; manual.disabled = !shown; manual.required = shown;
+      };
+      input.addEventListener("change",syncManual);
+      syncManual();
+    }
+    controls.set(field.key,{input,label:human || field.label || field.key,human,manual});
   }
   const bar = node("div","actions");
   const submit = node("button","button primary","Проверить действие");
@@ -895,7 +954,7 @@ function editAction(action, previous = {}) {
     e.preventDefault();
     const payload = Object.create(null);
     const preview = [];
-    for (const [key,{input,label}] of controls) {
+    for (const [key,{input,label,human,manual}] of controls) {
       if (input.type !== "checkbox" && !input.value.trim()) {
         if (input.required) {
           input.setCustomValidity("Заполните поле.");
@@ -905,7 +964,19 @@ function editAction(action, previous = {}) {
         }
         continue;
       }
-      const data = input.type === "checkbox" ? input.checked : input.type === "number" ? input.valueAsNumber : input.value.trim();
+      let data = input.type === "checkbox" ? input.checked : input.type === "number" ? input.valueAsNumber : input.value.trim();
+      if (manual && data === "__older_charge") data = manual.value.trim();
+      if (human) {
+        const decimal = /^(\d{1,12})(?:[,.](\d{1,2}))?$/.exec(data);
+        const unit = decimal ? BigInt(decimal[1])*100n + BigInt((decimal[2] || "").padEnd(2,"0")) : -1n;
+        if (unit < (tariffRefund ? 1n : 0n) || unit > (tariffSplit ? 10000n : 1000000000000n)) {
+          input.setCustomValidity(tariffSplit ? "Введите процент от 0 до 100, до двух знаков после запятой." : "Введите положительную сумму в VLR, до двух знаков после запятой.");
+          input.reportValidity();
+          input.setCustomValidity("");
+          return;
+        }
+        data = tariffSplit ? Number(unit) : String(unit);
+      }
       if (input.type === "number" && (!Number.isFinite(data) || Math.abs(data) > Number.MAX_SAFE_INTEGER
         || (input.step === "1" && !Number.isSafeInteger(data))
         || !sameDecimal(input.value,data))) {
@@ -915,7 +986,10 @@ function editAction(action, previous = {}) {
         return;
       }
       payload[key] = data;
-      preview.push([label, value(data)]);
+      preview.push([label, human && tariffRefund ? moneyValue(data,"SIM:VLR")
+        : human && tariffSplit ? scalarDetail(key,data)
+        : tariffRefund && key === "charge_id" && input.tagName === "SELECT" && manual?.disabled ? input.selectedOptions[0].text
+        : value(data)]);
     }
     reviewAction(action,payload,preview);
   });

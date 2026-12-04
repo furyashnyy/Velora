@@ -60,6 +60,7 @@ class Server:
     subscription_status = 'offered'
     subscription_posts = []
     conflict = False
+    paginate = False
 
     def serve(self, route):
         req = route.request
@@ -72,6 +73,8 @@ class Server:
         if not path.startswith('/api/v1/'):
             files = {'/merchant': ('merchant.html','text/html'), '/assets/merchant.css': ('merchant.css','text/css'),
                      '/assets/merchant.js': ('merchant.js','application/javascript'),
+                     '/assets/history-sheet.js': ('history-sheet.js','application/javascript'),
+                     '/assets/interaction.css': ('interaction.css','text/css'),
                      '/assets/velora-mark.svg': ('velora-mark.svg','image/svg+xml')}
             if path not in files:
                 route.fulfill(status=404)
@@ -108,7 +111,14 @@ class Server:
             items = [p for p in payments if (not q.get('search') or q['search'][0] in p['description'])
                      and (not q.get('status') or q['status'][0] == p['status'])
                      and (not q.get('terminal') or q['terminal'][0] == p['terminal_id'])]
-            result = {'items':items,'next_cursor':None,'summary':{'captured_minor':'124900','authorized_minor':'250000'}}
+            next_cursor=None
+            if self.paginate and q.get('limit') == ['14']:
+                if q.get('before') == ['page-two']:
+                    items=items[-1:]
+                else:
+                    assert len(items)>1
+                    items,next_cursor=items[:-1],'page-two'
+            result = {'items':items,'next_cursor':next_cursor,'summary':{'captured_minor':'124900','authorized_minor':'250000'}}
         elif path == '/network/payments' and method == 'POST':
             assert len(req.headers['idempotency-key']) == 36
             if body.get('card_authorization') and not self.shop_policy['enabled']:
@@ -287,7 +297,24 @@ with sync_playwright() as pw:
     p.screenshot(path=str(out/'merchant-overview-desktop.png'),full_page=True)
     p.set_viewport_size({'width':390,'height':844})
     p.screenshot(path=str(out/'merchant-overview-mobile.png'),full_page=True)
+    # The same read-only details sheet is available from the dashboard feed and the full history.
+    recent = p.locator('#recent-payments .record').filter(has_text='Заказ № 248')
+    recent.focus()
+    recent.press('Enter')
+    sheet = p.locator('#dialog')
+    expect(sheet).to_have_class(re.compile('velora-history-sheet'))
+    expect(sheet).to_contain_text('Заказ № 248')
+    p.emulate_media(reduced_motion='reduce')
+    assert sheet.evaluate("el=>getComputedStyle(el).animationName") == 'none'
+    assert sheet.evaluate("el=>Math.abs(el.getBoundingClientRect().bottom-innerHeight)<1")
+    p.screenshot(path=out/'merchant-payment-sheet-mobile.png',animations='disabled')
+    p.evaluate('history.back()')
+    expect(sheet).to_be_hidden()
+    expect(recent).to_be_focused()
+    expect(p.locator('#view-overview')).to_be_visible()
+    p.emulate_media(reduced_motion='no-preference')
     p.locator('#overview-create').click()
+    expect(sheet).not_to_have_class(re.compile('velora-history-sheet'))
     invoice_type = p.get_by_label('Вид счёта')
     expect(invoice_type).to_have_value('standard')
     expect(invoice_type.locator('option')).to_have_text(['Обычный счёт','Авторизация карты'])
@@ -300,6 +327,13 @@ with sync_playwright() as pw:
     p.locator('#dialog-close').click()
     p.locator('[data-view="payments"]').click()
     expect(p.locator('#all-payments')).to_contain_text('Заказ № 723')
+    listed = p.locator('#all-payments .record').filter(has_text='Заказ № 723')
+    listed.click()
+    expect(sheet).to_have_class(re.compile('velora-history-sheet'))
+    expect(sheet).to_contain_text('Заказ № 723')
+    p.keyboard.press('Escape')
+    expect(sheet).to_be_hidden()
+    expect(listed).to_be_focused()
     p.screenshot(path=str(out/'merchant-payments-mobile.png'),full_page=True)
     for w in [320,390,768,1024,1366]:
         p.set_viewport_size({'width':w,'height':844})
@@ -321,6 +355,19 @@ with sync_playwright() as pw:
     expect(p.locator('#filter-search')).to_be_focused()
     expect(p.locator('#filter-result')).to_be_hidden()
     expect(p.locator('#all-payments .record')).to_have_count(4)
+    server.paginate=True
+    p.locator('#filters button[type=submit]').click()
+    expect(p.locator('#all-payments .record')).to_have_count(3)
+    p.locator('#more').click()
+    older = p.locator('#all-payments .record').filter(has_text='Печать фотокниги')
+    expect(older).to_be_visible()
+    older.click()
+    expect(sheet).to_have_class(re.compile('velora-history-sheet'))
+    expect(sheet).to_contain_text('Печать фотокниги')
+    p.locator('#dialog-close').click()
+    expect(sheet).to_be_hidden()
+    expect(older).to_be_focused()
+    server.paginate=False
     p.locator('#filter-status').select_option('authorized')
     p.locator('#filters button[type=submit]').click()
     expect(p.locator('#all-payments .record')).to_have_count(1)

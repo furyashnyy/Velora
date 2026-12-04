@@ -209,3 +209,17 @@ body:has(dialog[open]) .shell {overflow-y:hidden;}
 @media(hover:hover) and (pointer:fine){
   body .shell {scrollbar-width:thin;scrollbar-color:rgba(132,139,153,.45) transparent;}
 }
+
+#content .row.history-open{width:100%;margin:0;padding:12px 9px;border-radius:12px;color:inherit;background:transparent;text-align:start}
+#content .row.history-open:hover{background:color-mix(in srgb,var(--text) 6%,transparent)}
+#content .row.history-open .amount{flex:none}
+#mini-history-sheet .mini-history-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:0}
+#mini-history-sheet h2{margin:0;font-size:1.13rem;overflow-wrap:anywhere}
+#mini-history-close{flex:none;width:44px;height:44px;padding:0;font-size:23px}
+#mini-history-amount{margin:14px 0;font:750 clamp(22px,6vw,32px)/1.2 system-ui;overflow-wrap:anywhere}
+#mini-history-sheet dl{display:grid;grid-template-columns: minmax(0,42%) minmax(0,1fr);margin:0;gap:12px;font-size:.89rem}
+#mini-history-sheet dt{color:var(--muted)}
+#mini-history-sheet dd{text-align:end;margin:0;overflow-wrap:anywhere}
+
+.mini-history-paging:has(button:not([hidden])){padding:9px 0 0}
+#mini-history-more{min-height:44px}

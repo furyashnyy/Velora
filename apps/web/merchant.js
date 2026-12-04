@@ -93,9 +93,21 @@ let dialogBusy = false;
 let currentFilters = {};
 let holdActionTimer = null;
 const $dialog = byId('dialog');
+let selectedHistoryPayment = null;
+const merchantHistorySheet = window.VeloraHistorySheet?.create($dialog,{
+  canDismiss:()=>!dialogBusy,
+  restoreFocus:()=>[...document.querySelectorAll('.record[data-payment-id]')].find(
+    row=>row.dataset.paymentId===selectedHistoryPayment&&!row.closest('[hidden]'))||
+    document.querySelector('.view:not([hidden]) [data-open="invoice"]'),
+  onClose:()=>{ selectedHistoryPayment = null; }
+});
 $dialog.addEventListener('cancel', e => { if (dialogBusy) e.preventDefault(); });
 $dialog.addEventListener('close', () => { clearTimeout(holdActionTimer); state.dialog++; byId('dialog-content').replaceChildren(); });
-byId('dialog-close').onclick = () => { if (!dialogBusy) $dialog.close(); };
+function dismissMerchantDialog({immediate=false,navigating=false} = {}) {
+  if (merchantHistorySheet?.isOpen()) merchantHistorySheet.close({skipHistory:navigating,immediate,force:immediate});
+  else $dialog.close();
+}
+byId('dialog-close').onclick = () => { if (!dialogBusy) dismissMerchantDialog(); };
 
 async function api(path, {method='GET',data,token,key} = {}) {
   const headers = {};
@@ -168,7 +180,9 @@ function renderPayments(id, items) {
   if (!items.length) container.append(el('p',id === 'all-payments' && Object.keys(currentFilters).length
     ? 'По выбранным фильтрам платежей нет.' : 'Платежей пока нет.','empty'));
   for (const payment of items) {
-    const node = btn('', () => openPayment(payment.id), 'record');
+    const node = btn('', () => openPayment(payment.id,node), 'record');
+    node.dataset.paymentId = payment.id;
+    node.setAttribute('aria-haspopup','dialog');
     const text = el('span',undefined,'record-text');
     text.append(el('strong',payment.description),el('small',payment.terminal + ' · ' + date(payment.created_at)));
     const mode = invoiceModeLabel(payment);
@@ -313,17 +327,92 @@ byId('filter-reset').onclick = () => {
 };
 byId('more').onclick = () => { if (state.cursor) void loadPayments(true); };
 
-function dialog(title, content) {
+function dialog(title, content, options) {
   clearTimeout(holdActionTimer);
   note('dialog-message');
   byId('dialog-title').textContent = title;
   byId('dialog-content').replaceChildren(content);
-  if (!$dialog.open) $dialog.showModal();
+  if (options?.sheet && merchantHistorySheet) merchantHistorySheet.open(options.trigger);
+  else if (!$dialog.open) $dialog.showModal();
   return ++state.dialog;
 }
 const tariffSubscriptionStatuses = {
   offered:'Предложено',accepted:'Принято',declined:'Отклонено',cancelled:'Отменено',withdrawn:'Отозвано',
 };
+const tariffDate = seconds => Number.isSafeInteger(seconds) && seconds > 0
+  ? date(seconds * 1000) : '—';
+function tariffChargeHistory(subscription, path, current) {
+  const entries = Array.isArray(subscription.charges) ? subscription.charges.filter(charge => minorString(charge?.amount_minor)) : [];
+  if (!entries.length) return null;
+  const history = el('details',undefined,'tariff-charge-history');
+  const total = Number.isSafeInteger(subscription.charge_count) && subscription.charge_count >= entries.length
+    ? subscription.charge_count : null;
+  history.append(el('summary',total === null ? 'История взносов' : 'История взносов (' + total + ')'));
+  const rows = el('ul',undefined,'tariff-charge-rows');
+  rows.tabIndex = 0;
+  rows.setAttribute('aria-label','Взносы по тарифу');
+  const shown = new Set();
+  function appendCharge(charge) {
+    if (!minorString(charge?.amount_minor) || typeof charge.id !== 'string' || shown.has(charge.id)) return;
+    shown.add(charge.id);
+    const row = el('li');
+    const line = el('div',undefined,'tariff-charge-line');
+    line.append(el('strong',money(charge.amount_minor)),el('span',tariffDate(charge.paid_from),'muted'));
+    row.append(line);
+    if (charge.source === 'scheduled' || charge.source === 'operator') {
+      row.append(el('p',charge.source === 'scheduled' ? 'Автопродление' : 'Ручной взнос','muted'));
+    }
+    if (minorString(charge.refunded_minor) && BigInt(charge.refunded_minor) > 0n) {
+      const full = BigInt(charge.refunded_minor) === BigInt(charge.amount_minor);
+      row.append(el('p',(full ? 'Возвращён полностью: ' : 'Возвращено: ') + money(charge.refunded_minor)));
+      const credits = Array.isArray(charge.refunds) ? charge.refunds.filter(refund => minorString(refund?.amount_minor)) : [];
+      if (credits.length) {
+        const refunds = el('ul',undefined,'tariff-charge-refunds');
+        for (const refund of credits) {
+          refunds.append(el('li',money(refund.amount_minor) + ' · ' + tariffDate(refund.created_at),'muted'));
+        }
+        if (Number.isSafeInteger(charge.refund_count) && charge.refund_count > credits.length) {
+          refunds.append(el('li','Показаны последние ' + credits.length + ' из ' + charge.refund_count + ' возвратов.','muted'));
+        }
+        row.append(refunds);
+      }
+    }
+    rows.append(row);
+  }
+  entries.forEach(appendCharge);
+  history.append(rows);
+  let cursor = subscription.charges_next_before;
+  if (typeof cursor === 'string' && cursor.length > 0) {
+    const status = el('p',undefined,'muted');
+    status.setAttribute('role','status');
+    const older = btn('Показать более ранние взносы',async () => {
+      if (older.disabled || !cursor) return;
+      const requested = cursor;
+      const hadFocus = document.activeElement === older;
+      older.disabled = true; status.textContent = 'Загружаем взносы…';
+      try {
+        const query = new URLSearchParams({charge_subscription:subscription.id,charge_before:requested});
+        const page = await api(path + '?' + query);
+        if (state.dialog !== current || !$dialog.open || !history.isConnected) return;
+        if (!Array.isArray(page.charges)) throw Error('unreadable_charge_history');
+        page.charges.forEach(appendCharge);
+        cursor = typeof page.next_before === 'string' && page.next_before !== requested ? page.next_before : null;
+        status.textContent = cursor ? 'Загружено взносов: ' + shown.size : 'Все взносы загружены.';
+        if (!cursor) {
+          older.hidden = true;
+          if (hadFocus && (document.activeElement === document.body || document.activeElement === older))
+            status.focus({preventScroll:true});
+        }
+      } catch {
+        if (state.dialog === current && $dialog.open && history.isConnected) status.textContent = 'Не удалось загрузить взносы. Повторите попытку.';
+      } finally { older.disabled = false; }
+    });
+    status.tabIndex = -1;
+    older.classList.add('tariff-charge-more');
+    history.append(older,status);
+  }
+  return history;
+}
 async function tariffSubscriptions(merchant) {
   const view = el('div',undefined,'dialog-stack');
   view.append(el('p','Загружаем предложения…','muted'));
@@ -368,6 +457,8 @@ async function tariffSubscriptions(merchant) {
         controls.append(btn('Отменить подписку',() => decideTariffSubscription(merchant,item,'cancel')));
       }
       if (controls.childElementCount) row.append(controls);
+      const history = tariffChargeHistory(item,path,current);
+      if (history) row.append(history);
       view.append(row);
     }
   } catch(e) {
@@ -646,9 +737,10 @@ function paymentFees(detail,p){
     }
   }
 }
-async function openPayment(paymentId) {
-  if (dialogBusy) return;
-  const version = dialog('Детали счёта',el('p','Загрузка…','muted'));
+async function openPayment(paymentId,trigger) {
+  if (dialogBusy || $dialog.hasAttribute('data-sheet-closing')) return;
+  selectedHistoryPayment = paymentId;
+  const version = dialog('Детали счёта',el('p','Загрузка…','muted'),{sheet:true,trigger});
   try {
     const p = await api('/network/payments/' + encodeURIComponent(paymentId));
     if (version !== state.dialog || !$dialog.open) return;
@@ -736,7 +828,7 @@ function confirmAction(payment, action, label) {
     try {
       await api('/network/payments/' + encodeURIComponent(payment.id) + '/' + action,{method:'POST'});
       note('global-message','Статус платежа обновлён.');
-      $dialog.close();
+      dismissMerchantDialog({immediate:true});
       await sync();
     } catch (e) { note('dialog-message',explain(e),true); }
     finally { setDialogBusy(false); button.disabled=false; }
@@ -791,7 +883,7 @@ function captureAuthorization(payment) {
     try {
       await api('/network/payments/' + encodeURIComponent(payment.id) + '/capture',{method:'POST',data:{amount_minor:final}});
       note('global-message','Статус платежа обновлён.');
-      $dialog.close();
+      dismissMerchantDialog({immediate:true});
       await sync();
     } catch (e) { note('dialog-message',explain(e),true); }
     finally { setDialogBusy(false); update(); }
@@ -1074,7 +1166,7 @@ byId('logout').onclick = async () => {
     byId('gate').hidden = false;
     note('global-message');
     note('auth-message');
-    if ($dialog.open) $dialog.close();
+    if ($dialog.open) dismissMerchantDialog({immediate:true,navigating:true});
     for (const id of ['recent-payments','all-payments','merchants']) byId(id).replaceChildren();
     byId('login-email').focus();
   } catch(e) { note('global-message',explain(e),true); }

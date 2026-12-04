@@ -53,7 +53,7 @@ class Settlement(unittest.TestCase):
  def test_notes_and_history(self):
     p=self.pairs(12345);self.settle(p,12345);self.db.execute('INSERT INTO personal_posting_notes(user_id,journal_id,account_id,category,note) VALUES(?,?,?,?,?)',(self.u,p[0]['id'],self.a,'rtgs','test'));self.assertEqual(self.db.execute('SELECT count(*) FROM personal_posting_notes').fetchone()[0],1)
     with self.assertRaises(sqlite3.IntegrityError):self.db.execute('INSERT INTO personal_posting_notes(user_id,journal_id,account_id,category,note) VALUES(?,?,?,?,?)',(self.v,p[0]['id'],self.a,'rtgs','bad'))
-    q=(ROOT/'queries/history.sql').read_text();self.assertIn('rtgs',[x['type'] for x in json.loads(self.db.execute(q,(self.u,)).fetchone()[0])['items']])
+    q=(ROOT/'queries/history.sql').read_text();self.assertIn('rtgs',[x['type'] for x in json.loads(self.db.execute(q,(self.u,None,None,None,101)).fetchone()[0])['items']])
  def test_concurrent_spend(self):
     def run(_):
      db=connect(self.path)

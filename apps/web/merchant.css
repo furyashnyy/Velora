@@ -187,3 +187,14 @@ dialog::backdrop{background:#0009}
 .store-authorization-toggle{display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:center;gap:12px;padding:4px 11px;min-height:46px;background:#232326;border:1px solid var(--line);border-radius:8px}
 .store-authorization-toggle.renewal-consent{justify-content:flex-end}
 .store-authorization-toggle input[type="checkbox"]{width:20px;min-width:20px;height:20px;min-height:20px;margin:0;accent-color:#e2ded1}
+.tariff-charge-history{margin-top:12px;border-top:1px solid var(--line)}
+.tariff-charge-history>summary{min-height:44px;padding:12px 0;cursor:pointer;font-weight:650}
+.tariff-charge-history>summary:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.tariff-charge-rows,.tariff-charge-refunds{margin:0;padding:0;list-style:none}
+.tariff-charge-rows{max-height:min(20rem,42dvh);overflow-y:auto;overscroll-behavior:contain}
+.tariff-charge-rows:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.tariff-charge-rows>li{padding:10px 0;border-top:1px solid var(--line);font-size:.875rem;overflow-wrap:anywhere}
+.tariff-charge-line{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 12px}
+.tariff-charge-refunds{margin-top:5px;padding-inline-start:10px;border-inline-start:1px solid var(--line)}
+.tariff-charge-more{margin-top:8px;white-space:normal}
+.tariff-charge-more+p:not(:empty){margin-top:6px}
