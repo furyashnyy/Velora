@@ -471,11 +471,6 @@ mod tests {
             .execute(db)
             .await
             .unwrap();
-        sqlx::query("INSERT INTO mini_consents(user_id) VALUES(?) ON CONFLICT DO NOTHING")
-            .bind(&uid)
-            .execute(db)
-            .await
-            .unwrap();
         let factor = core::auth::begin(
             db,
             hashed_bank_session.as_slice(),
@@ -493,6 +488,12 @@ mod tests {
         )
         .await
         .unwrap();
+        // MFA activation intentionally revokes earlier Mini consent for password accounts.
+        sqlx::query("INSERT INTO mini_consents(user_id) VALUES(?) ON CONFLICT DO NOTHING")
+            .bind(&uid)
+            .execute(db)
+            .await
+            .unwrap();
         if role {
             sqlx::query("INSERT INTO control_memberships(user_id,role) VALUES(?,'owner')")
                 .bind(&uid)
