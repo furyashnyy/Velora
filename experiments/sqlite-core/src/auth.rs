@@ -189,9 +189,47 @@ pub async fn set_initial_password(pool:&SqlitePool,t:&[u8],k:Option<&[u8;32]>,pr
 pub async fn developer_issue(pool:&SqlitePool,t:&[u8],k:Option<&[u8;32]>,label:&str,scope:&str,proof:Option<&str>)->Result<Value>{if !(1..=48).contains(&label.trim().chars().count())||label.chars().any(char::is_control)||!matches!(scope,"accounts:read"|"history:read"){return Err(Error::Invalid);}let u=user_for_token(pool,t).await?;rate(pool,&format!("dev-key:{u}"),5).await?;let mut tx=writer(pool).await?;if actor(&mut tx,t).await?!=u{return Err(Error::Unauthorized);}let n:i64=sqlx::query_scalar("SELECT count(*) FROM developer_keys WHERE user_id=? AND revoked_at IS NULL AND expires_at>unixepoch()").bind(&u).fetch_one(&mut *tx).await?;if n>=5{return Err(Error::Limit);}consume(&mut tx,&u,k,proof).await?;let token=format!("vdev_{}",hex(&random::<32>()));let kid=id();let expires:String=sqlx::query_scalar("INSERT INTO developer_keys(id,user_id,label,scope,token_hash,expires_at) VALUES(?,?,?,?,?,unixepoch()+2592000) RETURNING strftime('%Y-%m-%dT%H:%M:%SZ',expires_at,'unixepoch')").bind(&kid).bind(&u).bind(label.trim()).bind(scope).bind(digest(&token)).fetch_one(&mut *tx).await?;tx.commit().await?;Ok(json!({"id":kid,"key":token,"expires_at":expires}))}
 pub async fn developer_snapshot(pool:&SqlitePool,t:&[u8])->Result<Value>{let mut tx=pool.begin().await?;let u=actor(&mut tx,t).await?;let raw:String=sqlx::query_scalar(include_str!("../queries/developer_snapshot.sql")).bind(u).fetch_one(&mut *tx).await?;tx.commit().await?;serde_json::from_str(&raw).map_err(|_|Error::Invalid)}
 pub async fn developer_revoke(pool:&SqlitePool,t:&[u8],kid:Uuid)->Result<()> {let mut tx=writer(pool).await?;let u=actor(&mut tx,t).await?;if sqlx::query("UPDATE developer_keys SET revoked_at=COALESCE(revoked_at,unixepoch()) WHERE user_id=? AND id=?").bind(u).bind(kid.to_string()).execute(&mut *tx).await?.rows_affected()!=1{return Err(Error::NotFound);}tx.commit().await?;Ok(())}
-pub async fn developer_read(pool:&SqlitePool,token:&str,scope:&str)->Result<Value>{if token.len()!=69||!token.starts_with("vdev_")||!token[5..].bytes().all(|b|b.is_ascii_hexdigit()){return Err(Error::Unauthorized);}rate(pool,"developer_read:global",300).await?;let mut tx=pool.begin().await?;let (u,s):(String,String)=sqlx::query_as("SELECT user_id,scope FROM developer_keys WHERE token_hash=? AND revoked_at IS NULL AND expires_at>unixepoch()").bind(digest(token)).fetch_optional(&mut *tx).await?.ok_or(Error::Unauthorized)?;if s!=scope{return Err(Error::ScopeDenied);}let q=match scope{"accounts:read"=>include_str!("../queries/developer_accounts.sql"),"history:read"=>include_str!("../queries/developer_history.sql"),_=>return Err(Error::ScopeDenied)};let raw:String=sqlx::query_scalar(q).bind(u).fetch_one(&mut *tx).await?;tx.commit().await?;serde_json::from_str(&raw).map_err(|_|Error::Invalid)}
-pub async fn cleanup(pool:&SqlitePool)->Result<()>{let mut tx=writer(pool).await?;let r=cleanup_tx(&mut tx).await?;tx.commit().await?;Ok(r)}
-pub(crate) async fn cleanup_tx(tx:&mut Transaction<'_,Sqlite>)->Result<()>{sqlx::query("DELETE FROM initial_password_proofs WHERE expires_at<=unixepoch()").execute(&mut **tx).await?;sqlx::query("DELETE FROM owner_recovery_codes WHERE expires_at<=unixepoch()").execute(&mut **tx).await?;sqlx::query("DELETE FROM mfa_pending WHERE expires_at<=unixepoch()").execute(&mut **tx).await?;sqlx::query("DELETE FROM mfa_events WHERE created_at<unixepoch()-2592000").execute(&mut **tx).await?;sqlx::query("DELETE FROM developer_keys WHERE expires_at<unixepoch()-2592000").execute(&mut **tx).await?;Ok(())}
+async fn developer_usage(tx:&mut Tx<'_>,kid:&str,endpoint:&str,allowed:bool)->Result<()> {
+    sqlx::query("INSERT INTO developer_key_usage(key_id,bucket_start,endpoint,success_count,scope_denied_count,last_seen_at)
+        VALUES(?,unixepoch()/3600*3600,?,?,?,unixepoch())
+        ON CONFLICT(key_id,bucket_start,endpoint) DO UPDATE SET
+          success_count=success_count+excluded.success_count,
+          scope_denied_count=scope_denied_count+excluded.scope_denied_count,
+          last_seen_at=max(last_seen_at,excluded.last_seen_at)")
+        .bind(kid).bind(endpoint).bind(if allowed {1_i64} else {0}).bind(if allowed {0_i64} else {1})
+        .execute(&mut **tx).await?;
+    Ok(())
+}
+
+pub async fn developer_read(pool:&SqlitePool,token:&str,scope:&str)->Result<Value> {
+    if token.len()!=69 || !token.starts_with("vdev_") || !token[5..].bytes().all(|b|b.is_ascii_hexdigit()) {
+        return Err(Error::Unauthorized);
+    }
+    let (endpoint,q)=match scope {
+        "accounts:read"=>("accounts",include_str!("../queries/developer_accounts.sql")),
+        "history:read"=>("history",include_str!("../queries/developer_history.sql")),
+        _=>return Err(Error::ScopeDenied),
+    };
+    rate(pool,"developer_read:global",300).await?;
+    let mut tx=writer(pool).await?;
+    let (kid,u,granted):(String,String,String)=sqlx::query_as(
+        "SELECT k.id,k.user_id,k.scope FROM developer_keys k JOIN users u ON u.id=k.user_id
+         WHERE k.token_hash=? AND k.revoked_at IS NULL AND k.expires_at>unixepoch()
+         AND u.deleted_at IS NULL AND u.deletion_due_at IS NULL
+         AND NOT EXISTS(SELECT 1 FROM admin_suspensions a WHERE a.user_id=u.id)")
+        .bind(digest(token)).fetch_optional(&mut *tx).await?.ok_or(Error::Unauthorized)?;
+    if granted!=scope {
+        developer_usage(&mut tx,&kid,endpoint,false).await?;
+        tx.commit().await?;
+        return Err(Error::ScopeDenied);
+    }
+    let raw:String=sqlx::query_scalar(q).bind(u).fetch_one(&mut *tx).await?;
+    let data=serde_json::from_str(&raw).map_err(|_|Error::Invalid)?;
+    developer_usage(&mut tx,&kid,endpoint,true).await?;
+    tx.commit().await?;
+    Ok(data)
+}
+pub(crate) async fn cleanup_tx(tx:&mut Transaction<'_,Sqlite>)->Result<()>{sqlx::query("DELETE FROM initial_password_proofs WHERE expires_at<=unixepoch()").execute(&mut **tx).await?;sqlx::query("DELETE FROM owner_recovery_codes WHERE expires_at<=unixepoch()").execute(&mut **tx).await?;sqlx::query("DELETE FROM mfa_pending WHERE expires_at<=unixepoch()").execute(&mut **tx).await?;sqlx::query("DELETE FROM mfa_events WHERE created_at<unixepoch()-2592000").execute(&mut **tx).await?;sqlx::query("DELETE FROM developer_key_usage WHERE bucket_start < (unixepoch()/3600-167)*3600").execute(&mut **tx).await?;sqlx::query("DELETE FROM developer_keys WHERE expires_at<unixepoch()-2592000").execute(&mut **tx).await?;Ok(())}
 #[cfg(test)]mod tests{use super::*;#[test]fn rfc4226(){assert_eq!(code(b"12345678901234567890",0),"755224");assert_eq!(code(b"12345678901234567890",1),"287082");}#[test]fn encrypted_seed_is_bound_to_factor(){let u=id();let f=id();let k=[7;32];let s=[1;20];let b=seal(Some(&k),&u,&f,&s).unwrap();assert_eq!(unseal(Some(&k),&u,&f,&b).unwrap(),s);assert!(unseal(Some(&k),&u,&id(),&b).is_err());assert!(unseal(None,&u,&f,&b).is_err());}}
 #[cfg(test)]
 mod live_tests {
