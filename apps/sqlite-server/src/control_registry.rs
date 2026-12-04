@@ -30,11 +30,24 @@ const REGISTRIES: &[Registry] = &[
     Registry {
         id:"banks", label:"Банки", group:"Участники",
         columns:&[("name","Наименование"),("currency","Валюта"),("status","Лицензия на вклады"),("clients","Клиенты")],
-        rows:"SELECT i.id,i.name,COALESCE(l.status,'unlicensed') AS status,0 AS order_value,i.currency AS extra,
-            json_object('id',i.id,'name',i.name,'currency',i.currency,'status',COALESCE(l.status,'unlicensed'),
+        rows:"SELECT i.id,i.name,CASE WHEN b.bank_id IS NOT NULL THEN 'liquidated' ELSE COALESCE(l.status,'unlicensed') END AS status,
+            0 AS order_value,i.currency AS extra,
+            json_object('id',i.id, 'name',i.name,'currency',i.currency,'status',CASE WHEN b.bank_id IS NOT NULL THEN 'liquidated' ELSE COALESCE(l.status,'unlicensed') END,
             'clients',(SELECT count(DISTINCT a.owner_id) FROM accounts a WHERE a.book=i.id AND a.kind='deposit')) AS record
             FROM institutions i LEFT JOIN institution_licenses l ON l.institution_id=i.id AND l.kind='deposit'
-            WHERE i.kind='commercial_bank'",
+            LEFT JOIN control_liquidated_banks b ON b.bank_id=i.id WHERE i.kind='commercial_bank' ",
+    },
+    Registry {
+        id:"bank-liquidations",label:"Ликвидация банков",group:"Участники",
+        columns:&[("name","Банк"),("state","Решение"),("actor","Инициатор"),("created_at","Подача")],
+        rows:"SELECT r.id,i.name,CASE d.decision WHEN 'approve' THEN 'liquidated' WHEN 'reject' THEN 'rejected' ELSE 'pending' END AS status,
+          r.created_at AS order_value,u.username AS extra,
+          json_object('id',r.id,'name',i.name,'bank_id',i.id,'actor',u.username,
+          'status',CASE d.decision WHEN 'approve' THEN 'liquidated' WHEN 'reject' THEN 'rejected' ELSE 'pending' END,
+          'state',CASE d.decision WHEN 'approve' THEN 'liquidated' WHEN 'reject' THEN 'rejected' ELSE 'pending' END,
+          'created_at',datetime(r.created_at,'unixepoch')) AS record
+          FROM control_bank_liquidation_requests r JOIN institutions i ON i.id=r.bank_id JOIN users u ON u.id=r.requester
+          LEFT JOIN control_bank_liquidation_decisions d ON d.request_id=r.id",
     },
     Registry {
         id:"bank-applications",label:"Лицензирование банков",group:"Участники",
@@ -256,11 +269,24 @@ const BANK_DETAIL: &str = "SELECT json_object(
      FROM bank_management_roles m JOIN users u ON u.id=m.user_id WHERE m.bank=i.id AND m.role='owner')),
   'licenses',json((SELECT COALESCE(json_group_array(json_object('type',kind,'status',status)),'[]')
      FROM institution_licenses WHERE institution_id=i.id)),
-  'capital_minor',(SELECT CAST(capital AS TEXT) FROM bank_applications WHERE institution_id=i.id),
+   'capital_minor',(SELECT CAST(capital AS TEXT) FROM bank_applications WHERE institution_id=i.id),
+  'liquidation_available',EXISTS(SELECT 1 FROM control_bank_liquidation_positions p WHERE p.bank_id=i.id),
+  'liquidation_pending',EXISTS(SELECT 1 FROM control_bank_liquidation_requests q LEFT JOIN control_bank_liquidation_decisions d ON d.request_id=q.id
+      WHERE q.bank_id=i.id AND d.request_id IS NULL),
+  'liquidated_at',(SELECT datetime(created_at,'unixepoch') FROM control_liquidated_banks WHERE bank_id=i.id),
   'reserve_positions',json((SELECT COALESCE(json_group_array(json_object('currency',currency,
      'reserve_minor',reserve_minor,'liability_minor',liability_minor,'reconciled',reconciled)),'[]')
      FROM cb_bank_monitor WHERE bank=i.id))
 ) FROM institutions i WHERE i.id=?1";
+
+const LIQUIDATION_DETAIL: &str = "SELECT json_object(
+  'reason',q.reason,'review_reason',d.reason,'reviewer',(SELECT username FROM users WHERE id=d.reviewer),
+  'decision_at',datetime(d.created_at,'unixepoch'),'settlement_id',f.settlement_id,
+  'founding_capital_minor',CAST(a.capital AS TEXT),'founding_collateral_minor',CAST(a.collateral AS TEXT),
+  'currently_eligible',EXISTS(SELECT 1 FROM control_bank_liquidation_positions b WHERE b.bank_id=q.bank_id))
+  FROM control_bank_liquidation_requests q JOIN bank_applications a ON a.institution_id=q.bank_id
+  LEFT JOIN control_bank_liquidation_decisions d ON d.request_id=q.id
+  LEFT JOIN control_liquidated_banks f ON f.request_id=q.id WHERE q.id=?1";
 
 const APPLICATION_DETAIL: &str = "SELECT json_object(
  'fee_minor',CAST(a.fee AS TEXT),'collateral_minor',CAST(a.collateral AS TEXT),
@@ -357,7 +383,13 @@ fn actions(section: &str, r: &Value) -> Vec<Value> {
         "users" if stat == "suspended" => vec![simple("unsuspend", "Разблокировать доступ")],
         "currencies" => vec![rename()],
         "banks" => {
+            if stat == "liquidated" {
+                return vec![];
+            }
             let mut list = vec![rename()];
+            if r["liquidation_available"] == 1 && r["liquidation_pending"] == 0 {
+                list.push(simple("request-liquidation", "Запросить ликвидацию банка"));
+            }
             if r["id"] != "velora" && stat == "active" {
                 list.push(simple(
                     "suspend-license",
@@ -365,6 +397,16 @@ fn actions(section: &str, r: &Value) -> Vec<Value> {
                 ));
             } else if r["id"] != "velora" && stat == "suspended" {
                 list.push(simple("resume-license", "Возобновить лицензию на вклады"));
+            }
+            list
+        }
+        "bank-liquidations" if stat == "pending" => {
+            let mut list = vec![simple("reject", "Отклонить ликвидацию")];
+            if r["currently_eligible"] == 1 {
+                list.insert(
+                    0,
+                    simple("approve", "Подтвердить ликвидацию и возврат капитала"),
+                );
             }
             list
         }
@@ -469,6 +511,7 @@ pub(crate) async fn detail(
         "users" => USER_DETAIL,
         "banks" => BANK_DETAIL,
         "bank-applications" => APPLICATION_DETAIL,
+        "bank-liquidations" => LIQUIDATION_DETAIL,
         "currency-charter-requests" => CHARTER_REQUEST_DETAIL,
         "central-banks" => CB_DETAIL,
         "central-bank-proposals" => PROPOSAL_DETAIL,
@@ -982,6 +1025,87 @@ async fn decide_charter(
     ))
 }
 
+async fn request_bank_liquidation(
+    tx: &mut Transaction<'_, Sqlite>,
+    actor: &ControlActor,
+    id: &str,
+    body: &Value,
+) -> Api<Option<Mutation>> {
+    if id == "velora" {
+        return Err(denied());
+    }
+    let (founder, regulator): (String, bool) = sqlx::query_as(
+        "SELECT a.founder,EXISTS(SELECT 1 FROM regulator_members WHERE user_id=?1)
+           FROM bank_applications a WHERE a.institution_id=?2 AND a.status='active'",
+    )
+    .bind(&actor.user_id)
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or_else(not_found)?;
+    if !regulator || founder == actor.user_id {
+        return Err(denied());
+    }
+    let request = Uuid::new_v4().to_string();
+    sqlx::query("INSERT INTO control_bank_liquidation_requests(id,bank_id,requester,reason) VALUES(?,?,?,?)")
+      .bind(&request).bind(id).bind(&actor.user_id).bind(cleaned(body,"reason",5,500)?)
+      .execute(&mut **tx).await.map_err(liquidation_error)?;
+    Ok(change(
+        "not_pending",
+        "pending",
+        json!({"id":request,"bank_id":id,"status":"pending"}),
+    ))
+}
+
+async fn decide_bank_liquidation(
+    tx: &mut Transaction<'_, Sqlite>,
+    actor: &ControlActor,
+    id: &str,
+    verb: &str,
+    body: &Value,
+) -> Api<Option<Mutation>> {
+    if !matches!(verb, "approve" | "reject") {
+        return Ok(None);
+    }
+    let (bank,allowed,decided):(String,bool,bool)=sqlx::query_as(
+        "SELECT q.bank_id,q.requester<>?1 AND a.founder<>?1
+             AND EXISTS(SELECT 1 FROM regulator_members WHERE user_id=?1),
+         EXISTS(SELECT 1 FROM control_bank_liquidation_decisions d WHERE d.request_id=q.id)
+         FROM control_bank_liquidation_requests q JOIN bank_applications a ON a.institution_id=q.bank_id WHERE q.id=?2")
+        .bind(&actor.user_id).bind(id).fetch_optional(&mut **tx).await?.ok_or_else(not_found)?;
+    if !allowed {
+        return Err(denied());
+    }
+    if decided {
+        return Err(conflict("state_changed"));
+    }
+    sqlx::query("INSERT INTO control_bank_liquidation_decisions(request_id,reviewer,decision,reason) VALUES(?,?,?,?)")
+       .bind(id).bind(&actor.user_id).bind(verb).bind(cleaned(body,"reason",5,500)?)
+       .execute(&mut **tx).await.map_err(liquidation_error)?;
+    let status = if verb == "approve" {
+        "liquidated"
+    } else {
+        "rejected"
+    };
+    Ok(change(
+        "pending",
+        status,
+        json!({"id":id,"bank_id":bank,"status":status}),
+    ))
+}
+
+fn liquidation_error(e: sqlx::Error) -> ApiError {
+    match e.as_database_error().map(|x| x.message()) {
+        Some("liquidation unavailable or unauthorized") => {
+            conflict("liquidation_outstanding_positions")
+        }
+        Some("liquidation already pending") => conflict("liquidation_already_pending"),
+        Some("liquidation independent regulator required") => denied(),
+        Some("bank liquidated") => conflict("bank_liquidated"),
+        _ => e.into(),
+    }
+}
+
 pub(crate) async fn mutate(
     tx: &mut Transaction<'_, Sqlite>,
     actor: &ControlActor,
@@ -995,6 +1119,10 @@ pub(crate) async fn mutate(
         "cards" => return card_change(tx, actor, id, action, body).await,
         "central-banks" => return propose(tx, actor, id, action, body).await,
         "central-bank-proposals" => return decide(tx, actor, id, action, body).await,
+        "bank-liquidations" => return decide_bank_liquidation(tx, actor, id, action, body).await,
+        "banks" if action == "request-liquidation" => {
+            return request_bank_liquidation(tx, actor, id, body).await
+        }
         "bank-applications" => return bank_application(tx, actor, id, action, body).await,
         "currency-charter-requests" => return decide_charter(tx, actor, id, action, body).await,
         "banks" if matches!(action, "suspend-license" | "resume-license") => {
@@ -1864,5 +1992,145 @@ mod tests {
         let old_record = detail(pool, "cards", old).await.unwrap().unwrap();
         assert_eq!(old_record["record"]["owner_status"], "closed");
         assert_eq!(old_record["record"]["replacement_id"], new_id);
+    }
+
+    #[tokio::test]
+    async fn liquidation_requires_two_regulators_and_closes_the_real_onboarding_rail() {
+        let db = TestDb::new().await;
+        let pool = &db.1;
+        sqlx::query("UPDATE settings SET value=100000000 WHERE key='starter_grant_minor'")
+            .execute(pool)
+            .await
+            .unwrap();
+        let founder = test_user(pool, "wind_down_founder", &[61; 32]).await;
+        let proposer = crate::control_access::test_actor(
+            test_user(pool, "wind_down_proposer", &[62; 32])
+                .await
+                .user_id,
+        );
+        let reviewer = crate::control_access::test_actor(
+            test_user(pool, "wind_down_reviewer", &[63; 32])
+                .await
+                .user_id,
+        );
+        sqlx::query("INSERT INTO regulator_members(user_id) VALUES(?),(?)")
+            .bind(&proposer.user_id)
+            .bind(&reviewer.user_id)
+            .execute(pool)
+            .await
+            .unwrap();
+        let quote = core::institutions::bank_quote(pool, &[61; 32])
+            .await
+            .unwrap();
+        let proposal = core::institutions::submit_bank(
+            pool,
+            &[61; 32],
+            Uuid::new_v4(),
+            "Wind-down control fixture",
+            quote["version"].as_i64().unwrap(),
+        )
+        .await
+        .unwrap();
+        let app = Uuid::parse_str(proposal["id"].as_str().unwrap()).unwrap();
+        let approved = core::institutions::bank_decide(
+            pool,
+            &[62; 32],
+            app,
+            "approve",
+            "Approved fixture funding",
+        )
+        .await
+        .unwrap();
+        let bank = approved["institution_id"].as_str().unwrap();
+        let old_account = core::settlement::open_account(pool, &[61; 32], bank)
+            .await
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let check = detail(pool, "banks", bank).await.unwrap().unwrap();
+        assert_eq!(check["record"]["liquidation_available"], 1);
+        assert!(check["actions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|a| a["id"] == "request-liquidation"));
+        let start: i64 = sqlx::query_scalar("SELECT balance FROM account_balances WHERE id=?")
+            .bind(&founder.account_id)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        let reason = json!({"reason":"Confirmed bank wind-down"});
+        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+        assert!(mutate(
+            &mut tx,
+            &proposer,
+            "banks",
+            "velora",
+            "request-liquidation",
+            &reason
+        )
+        .await
+        .is_err());
+        let r = mutate(
+            &mut tx,
+            &proposer,
+            "banks",
+            bank,
+            "request-liquidation",
+            &reason,
+        )
+        .await
+        .unwrap()
+        .unwrap()
+        .response;
+        let id = r["id"].as_str().unwrap();
+        assert!(mutate(
+            &mut tx,
+            &proposer,
+            "bank-liquidations",
+            id,
+            "approve",
+            &reason
+        )
+        .await
+        .is_err());
+        mutate(
+            &mut tx,
+            &reviewer,
+            "bank-liquidations",
+            id,
+            "approve",
+            &reason,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        tx.commit().await.unwrap();
+
+        assert!(core::settlement::open_account(pool, &[61; 32], bank)
+            .await
+            .is_err());
+        let original: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM accounts WHERE id=?)")
+            .bind(&old_account)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        assert!(original);
+        let after: i64 = sqlx::query_scalar("SELECT balance FROM account_balances WHERE id=?")
+            .bind(&founder.account_id)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        assert_eq!(after - start, 11_000_000);
+        let bank_detail = detail(pool, "banks", bank).await.unwrap().unwrap();
+        assert_eq!(bank_detail["record"]["status"], "liquidated");
+        assert_eq!(bank_detail["actions"], json!([]));
+        let decision = detail(pool, "bank-liquidations", id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(decision["record"]["settlement_id"], id);
+        assert_eq!(decision["record"]["status"], "liquidated");
     }
 }
