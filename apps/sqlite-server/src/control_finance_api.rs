@@ -2,6 +2,9 @@ use super::*;
 use crate::{control_access::ControlActor, control_center::Mutation};
 use crate::core::control_finance;
 
+#[path = "control_reconciliation.rs"]
+mod reconciliation;
+
 struct Resource {
     id: &'static str,
     label: &'static str,
@@ -135,7 +138,7 @@ const FAST_PAY_LINKS: Resource = Resource {
     order:"created_at",
 };
 const RESOURCES: &[Resource] = &[
-    PROCESSING,TRANSACTIONS,CLEARING,RECEIPTS,PAYOUTS,RESERVE,RECONCILIATION,REFUNDS,DISPUTES,SCHEDULED_PAYOUTS,AUTO_CAPTURE,FAST_PAY_PARTICIPANTS,FAST_PAY_LINKS
+    PROCESSING,TRANSACTIONS,CLEARING,RECEIPTS,PAYOUTS,RESERVE,RECONCILIATION,reconciliation::CASES,REFUNDS,DISPUTES,SCHEDULED_PAYOUTS,AUTO_CAPTURE,FAST_PAY_PARTICIPANTS,FAST_PAY_LINKS
 ];
 
 fn payment_fields() -> Value {
@@ -178,6 +181,7 @@ fn schedule_action(new: bool) -> Value {
 
 fn statuses(section:&str) -> &'static [(&'static str,&'static str)] {
     match section {
+        "reconciliation-cases" => &[("investigating","На расследовании"),("resolved","Подтверждённое устранение")],
         "processing" => &[("pending","Ожидает"),("authorized","Авторизован"),("captured","Списан"),
           ("cancelled","Отменён"),("expired","Истёк"),("refunded","Возвращён")],
         "refunds" | "payouts" => &[("completed","Проведён"),("mismatch","Требует сверки")],
@@ -311,6 +315,7 @@ pub(crate) async fn detail(db:&SqlitePool,section:&str,id:&str)->Result<Option<V
     if section == "fast-pay-links" && matches!(record["status"].as_str(),Some("active" | "unavailable")) {
         actions = json!([{"id":"revoke","label":"Отозвать платёжную ссылку"}]);
     }
+    reconciliation::detail(db,section,id,&mut record,&mut actions).await?;
     Ok(Some(json!({"record":record,"actions":actions})))
 }
 
@@ -325,6 +330,7 @@ fn number_arg(body: &Value, key:&str) -> Api<i64> {
 
 pub(crate) async fn mutate(tx:&mut Transaction<'_,Sqlite>,actor:&ControlActor,section:&str,id:&str,action:&str,body:&Value,key:Uuid)
     -> Api<Option<Mutation>> {
+    if let Some(result)=reconciliation::mutate(tx,actor,section,id,action,body).await? {return Ok(Some(result));}
     let (response,to_state) = match (section,id,action) {
         ("payouts","new","create") => {
             let merchant = uuid_field(body,"merchant_id")?;
