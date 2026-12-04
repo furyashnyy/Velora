@@ -22,7 +22,8 @@ LEFT JOIN card_transfer_receipts c ON o.event_type IN ('transfer','rtgs') AND c.
 LEFT JOIN card_transfer_masks m ON m.receipt_id=c.id
 LEFT JOIN accounts a ON a.id=CASE WHEN o.account_id=c.from_id THEN c.to_id ELSE c.from_id END
 LEFT JOIN users u ON u.id=a.owner_id AND u.deleted_at IS NULL
-LEFT JOIN payment_context p ON o.event_type IN ('payment_hold','payment_capture','payment_release','payment_refund')
- AND p.id=o.correlation AND p.buyer=o.user_id AND p.buyer_account=o.account_id
+LEFT JOIN control_payment_returns r ON o.event_type IN ('payment_partial_return','payment_chargeback') AND r.id=o.correlation
+LEFT JOIN payment_context p ON o.event_type IN ('payment_hold','payment_capture','payment_release','payment_refund','payment_partial_return','payment_chargeback')
+ AND p.id=COALESCE(r.payment_id,o.correlation) AND p.buyer=o.user_id AND p.buyer_account=o.account_id
 LEFT JOIN payment_actions e ON e.payment_id=p.id AND e.action='authorized'
 LEFT JOIN virtual_card_numbers n ON n.card_id=e.card_id

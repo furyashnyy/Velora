@@ -44,7 +44,8 @@ function historyLabel(x){const n=BigInt(x.amount_minor);
  if(x.receipt_kind==='fast_pay'||x.receipt_kind==='velora_pay'){
   if(x.type==='payment_hold')return 'Резерв оплаты';
   if(x.type==='payment_release')return 'Освобождение резерва';
-  if(x.type==='payment_refund')return 'Возврат покупки';
+  if(x.type==='payment_refund'||x.type==='payment_partial_return')return 'Возврат покупки';
+  if(x.type==='payment_chargeback')return 'Возврат по спору';
   return x.receipt_kind==='fast_pay'?'Оплата через Fast Pay':'Оплата через Velora Pay';
  }
  return ({admin_balance_credit:'Административное пополнение',admin_balance_debit:'Административное списание',currency_burn:'Сжигание виртуальной валюты',insurance_premium:'Страховая премия',insurance_payout:'Страховая выплата',share_distribution:'Выплата по долям',money_request:'Оплата запроса',grant:'Стартовый грант',daily_grant:'Ежедневный грант',rtgs:'Банковский перевод',company_fee:'Регистрация компании',company_capital:'Взнос в капитал',company_contribution:'Пополнение компании',company_payment:'Выплата компании',bank_application_fee:'Сбор за заявку банка',bank_capital_hold:'Резерв капитала',bank_collateral_hold:'Резерв залога',fx_hold:'Резерв заявки',fx_release:'Освобождение резерва',fx_trade:'Обмен валют',savings_open:'Открытие вклада',savings_close:'Возврат вклада',savings_interest:'Проценты по вкладу',loan_issue:'Выдача кредита',loan_principal:'Погашение долга',loan_interest:'Проценты по кредиту',cashback:'Кешбэк',atm_withdraw:'Снятие в виртуальный кошелёк',atm_deposit:'Возврат из виртуального кошелька',share_primary:'Первичное размещение долей',share_secondary:'Сделка с долями',shop_purchase:'Покупка в магазине',job_pay:'Оплата задания',payment_hold:'Резерв оплаты',payment_release:'Освобождение резерва',payment_refund:'Возврат покупки',bank_capital_release:'Возврат капитала',bank_collateral_release:'Возврат залога'})[x.type]||(n>0n?'Входящий перевод':'Исходящий перевод');}
@@ -105,7 +106,7 @@ function renderHistoryReceipt(data){
  const {kind,counterparty_username,merchant_name,card_last_four,comment}=data.details||{};
  if(!detailKinds.has(kind))return false;
  const n=BigInt(data.amount_minor);
- const stage={payment_hold:'Резерв оплаты',payment_release:'Освобождение резерва',payment_refund:'Возврат покупки'}[data.event_type];
+ const stage={payment_hold:'Резерв оплаты',payment_release:'Освобождение резерва',payment_refund:'Возврат покупки',payment_partial_return:'Возврат покупки',payment_chargeback:'Возврат по спору'}[data.event_type];
  $('bank-history-receipt-title').textContent={
   card_transfer:n>0n?'Входящий перевод по карте':'Исходящий перевод по карте',
   velora_pay:'Velora Pay',fast_pay:'Fast Pay',currency_burn:'Сжигание виртуальной валюты'

@@ -113,8 +113,8 @@ class MerchantFunds(unittest.TestCase):
         db = db or self.db
         db.execute(
             "INSERT INTO control_payment_returns"
-            "(id,payment_id,kind,source,actor,idempotency_key,amount,fee,reserve_draw,reason)"
-            " VALUES(?,?,'refund','control',?,?,?,?,?,'Operator refund')",
+            "(id,payment_id,kind,source,actor,idempotency_key,amount,fee,reserve_draw,reason,single_payer_credit)"
+            " VALUES(?,?,'refund','control',?,?,?,?,?,'Operator refund',1)",
             (uid(), p, self.fx.w, key or uid(), n, fee, draw),
         )
 
@@ -141,6 +141,9 @@ class MerchantFunds(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):
             self.refund(p, 1000, 20, 980, key=k)
         self.assertEqual(self.fx.bal(self.fx.b), 38700)
+        payer = [x for x in self.fx.query("history", self.fx.v)["items"] if x["type"]=="payment_partial_return"]
+        self.assertEqual([(x["amount_minor"],x["receipt_kind"]) for x in payer],[("1000","velora_pay")])
+        self.assertEqual(self.fx.query("receipt", self.fx.v, payer[0]["id"], self.fx.b)["details"]["merchant_name"], "Company")
         d = self.dispute(p, 500)
         self.db.execute(
             "INSERT INTO control_dispute_evidence(id,dispute_id,actor,evidence)"
@@ -206,3 +209,94 @@ class MerchantFunds(unittest.TestCase):
             t.join()
         self.assertEqual(sorted(out), ["completed", "rejected"])
         self.assertEqual(self.fx.bal(self.fx.b), 45700)
+
+    def test_scheduled_payout_leaves_retain_and_reserved_proceeds_untouched(self):
+        self.policy()
+        p = self.purchase()
+        self.fx.act(p, "captured", self.fx.u)
+        now = self.db.execute("SELECT unixepoch()").fetchone()[0]
+        self.db.execute(
+            "INSERT INTO control_payout_schedules"
+            "(merchant_id,enabled,interval_seconds,minimum,maximum,retained,next_run_at,changed_by,reason)"
+            " VALUES(?,1,3600,100,43000,130000,?,?,'Schedule merchant payouts')",
+            (self.fx.m, now-1, self.fx.w),
+        )
+        start_company, start_wallet = self.fx.bal(self.fx.ca), self.fx.bal(self.fx.a)
+        due, amount = self.db.execute(
+            "SELECT next_run_at,amount FROM control_payout_due_amount WHERE merchant_id=?", (self.fx.m,)
+        ).fetchone()
+        self.assertEqual(amount, start_company-130000)
+        insert = "INSERT INTO control_payout_runs(id,merchant_id,due_at,status,amount) VALUES(?,?,?,'completed',?)"
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(insert, (uid(), self.fx.m, due, amount+1))
+        self.db.execute(insert, (uid(), self.fx.m, due, amount))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(insert, (uid(), self.fx.m, due, amount))
+        self.assertEqual(self.fx.bal(self.fx.a), start_wallet+amount)
+        self.assertEqual(self.fx.bal(self.fx.ca), 130000)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM control_payout_due_amount").fetchone()[0], 0)
+        self.assertEqual(self.db.execute("SELECT status FROM control_reserve_overview").fetchone()[0], "held")
+
+    def test_automatic_capture_policy_snapshots_only_fixed_new_intents(self):
+        old = self.fx.intent()
+        self.db.execute(
+            "INSERT INTO control_auto_capture_policies(merchant_id,enabled,changed_by,reason)"
+            " VALUES(?,1,?,'Enable automatic captures')", (self.fx.m, self.fx.u)
+        )
+        fixed = self.fx.intent()
+        hold,verify,estimate = uid(),uid(),uid()
+        for payment,seconds,verification_only,card_authorization in [(hold,240,0,0),(verify,240,1,0),(estimate,None,0,1)]:
+            self.db.execute(
+                "INSERT INTO payment_intents(id,terminal_id,idem,amount,description,authorization_hold_seconds,"
+                " verification_only,card_authorization) VALUES(?,?,?,300,'Test intent',?,?,?)",
+                (payment,self.fx.t,uid(),seconds,verification_only,card_authorization),
+            )
+        self.db.execute("UPDATE control_auto_capture_policies SET enabled=0 WHERE merchant_id=?", (self.fx.m,))
+        new = self.fx.intent()
+        self.assertEqual(self.db.execute("SELECT payment_id FROM control_auto_capture_intents").fetchall(), [(fixed,)])
+        self.assertEqual(len({old,fixed,hold,verify,estimate,new}), 6)
+
+    def test_upgrade_0056_preserves_split_receipts_and_webhook_retry_leases(self):
+        import pathlib
+        import tempfile
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            (root/"migrations").mkdir()
+            sql = sorted((network.ROOT/"migrations").glob("*.sql"))
+            for path in sql:
+                if path.name[:4] < "0057":
+                    (root/"migrations"/path.name).symlink_to(path)
+            old = network.Network()
+            with patch.object(network, "ROOT", root):
+                old.setUp()
+            self.addCleanup(old.tearDown)
+        db = old.db
+        db.execute(
+            "INSERT INTO control_reserve_policies(merchant_id,basis_points,hold_seconds,changed_by,reason)"
+            " VALUES(?,2500,60,?,'Tier 1 merchant')", (old.m, old.u),
+        )
+        db.execute("INSERT INTO pay_webhook_targets(terminal_id,version) VALUES(?,'legacy')", (old.t,))
+        p = old.intent()
+        old.authorize(p)
+        old.act(p,"captured",old.u)
+        event = uid()
+        db.execute(
+            "INSERT INTO control_payment_returns"
+            "(id,payment_id,kind,source,actor,idempotency_key,amount,fee,reserve_draw,reason)"
+            " VALUES(?,?,'refund','control',?,?,800,16,784,'0056 refund')", (event,p,old.w,uid())
+        )
+        db.execute("UPDATE pay_webhook_events SET attempts=3,lease_until=unixepoch()+60")
+        old_pairs = db.execute("SELECT pairs FROM settlement_batches WHERE id=?", (event,)).fetchone()
+        old_hooks = db.execute(
+            "SELECT id,version,payload,attempts,lease_until FROM pay_webhook_events ORDER BY id"
+        ).fetchall()
+        db.executescript(next(x for x in sql if x.name[:4]=="0057").read_text())
+        self.assertEqual(db.execute("SELECT pairs FROM settlement_batches WHERE id=?", (event,)).fetchone(),old_pairs)
+        self.assertEqual(db.execute("SELECT single_payer_credit FROM control_payment_returns").fetchone()[0],0)
+        self.assertEqual(db.execute("SELECT count(*) FROM control_reconciliation").fetchone()[0],0)
+        self.assertEqual(
+            db.execute("SELECT id,version,payload,attempts,lease_until FROM pay_webhook_events ORDER BY id").fetchall(),
+            old_hooks,
+        )
+        self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(),[])

@@ -61,8 +61,8 @@ async fn make_refund(
     spending_check(tx,&p.merchant_account,amount-fee-draw).await?;
     let id=id();
     sqlx::query(
-        "INSERT INTO control_payment_returns(id,payment_id,kind,source,actor,idempotency_key,amount,fee,reserve_draw,reason)
-         VALUES(?,?,'refund',?,?,?,?,?,?,?)",
+        "INSERT INTO control_payment_returns(id,payment_id,kind,source,actor,idempotency_key,amount,fee,reserve_draw,reason,single_payer_credit)
+         VALUES(?,?,'refund',?,?,?,?,?,?,?,1)",
     ).bind(&id).bind(payment).bind(source).bind(actor).bind(key).bind(amount).bind(fee).bind(draw).bind(reason)
       .execute(&mut **tx).await?;
     Ok(result(&id,payment,amount,false))
