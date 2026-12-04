@@ -159,6 +159,11 @@ where F: FnOnce(Value)->Fut, Fut: std::future::Future<Output=Result<Value,BotFai
 pub(crate) async fn send_notice(client:&Client,id:i64,title:&str,body:&str)->crate::control_notice_delivery::Outcome {
     let Some(token)=bot_token() else { return crate::control_notice_delivery::Outcome::Rejected; };
     let base=format!("https://api.telegram.org/bot{token}");
+    #[cfg(test)]
+    let base=match std::env::var("VELORA_TEST_TELEGRAM_NOTICE_PORT"){
+        Ok(port)=>format!("https://127.0.0.1:{}/bot{token}",port.parse::<u16>().unwrap()),
+        Err(_)=>base,
+    };
     notice_via(id,title,body,|payload|bot_call(client,&base,"sendMessage",payload)).await
 }
 

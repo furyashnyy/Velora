@@ -353,8 +353,8 @@
     },
     {
       "path": "apps/sqlite-server/src/control_notice_delivery.rs",
-      "bytes": 17177,
-      "sha256": "dd89d1535f2c871546a2b41db9e4a7c709c9f75750874e8653bf512c4bb04e65"
+      "bytes": 17499,
+      "sha256": "5195547d49e74030ea6a0b9d32a3812cdc9fd0d8ba7e68c8a3e4242518035588"
     },
     {
       "path": "apps/sqlite-server/src/control_ops.rs",
@@ -448,13 +448,13 @@
     },
     {
       "path": "apps/sqlite-server/src/mail.rs",
-      "bytes": 14896,
-      "sha256": "199747f7973b57d167da250d3e9efdf0cd79810a73d9b4f1d91f4e8423cb88b5"
+      "bytes": 15879,
+      "sha256": "39bbbf2746c99dda244ed2ff2bcb71825c35ba2041beb2e9a3cadf7b8418293f"
     },
     {
       "path": "apps/sqlite-server/src/main.rs",
-      "bytes": 42357,
-      "sha256": "0d6f2bbf5b4b0fb44623c2cf009e092da60bd603c5a718333043445ed9e43d20"
+      "bytes": 43847,
+      "sha256": "e481b3bd9487e27006943559eca9239520636a4145bfe859bd96a0b233953bd7"
     },
     {
       "path": "apps/sqlite-server/src/maintenance.rs",
@@ -548,8 +548,8 @@
     },
     {
       "path": "apps/sqlite-server/src/telegram.rs",
-      "bytes": 22851,
-      "sha256": "ef4d565add62d64a50328172cac288192b394ef0d75be113b3fef109b956dfbe"
+      "bytes": 23058,
+      "sha256": "3d72bcbab400e2f0c9e06e98346b07ef3665cb11e9d6fbd1104c98ec773f1214"
     },
     {
       "path": "apps/sqlite-server/src/terminal_authorization.rs",
@@ -1050,6 +1050,11 @@
       "path": "docs/PROJECT_STATUS_RU.md",
       "bytes": 21289,
       "sha256": "efe1241a3de3d5a8c1da6ca94555eecf257a9027ba1ac2fceec015751fb04da3"
+    },
+    {
+      "path": "docs/QA-NOTICE-DELIVERY.md",
+      "bytes": 3305,
+      "sha256": "4de360c2baa4ab123514a2b4de15f61b18246c8f91baae5dfe4f61d00853559f"
     },
     {
       "path": "docs/QUICKSTART_POSTGRES_LEGACY.md",
@@ -2870,6 +2875,11 @@
       "path": "tests/control_center_ui.py",
       "bytes": 23760,
       "sha256": "712a0c692137c607c6121807d5d47572ea30134690d635aff0545a9228eb9db7"
+    },
+    {
+      "path": "tests/control_notice_wire.py",
+      "bytes": 18807,
+      "sha256": "76bb4f9fe0ed0e6cde0a9e50923508fbb8afe39e3cf1642f3750e03cb8e5f364"
     },
     {
       "path": "tests/control_reconciliation_cases_test.py",

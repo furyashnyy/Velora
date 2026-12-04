@@ -218,12 +218,17 @@ pub(crate) fn spawn(db: SqlitePool) {
         }
         let db = db.clone();
         tokio::spawn(async move {
-            let client = reqwest::Client::builder()
+            let builder = reqwest::Client::builder()
                 .no_proxy()
                 .connect_timeout(Duration::from_secs(5))
                 .timeout(Duration::from_secs(12))
-                .redirect(reqwest::redirect::Policy::none())
-                .build()
+                .redirect(reqwest::redirect::Policy::none());
+            #[cfg(test)]
+            let builder=match std::env::var_os("VELORA_TEST_NOTICE_CA") {
+                Some(path)=>builder.tls_built_in_root_certs(false).add_root_certificate(reqwest::Certificate::from_pem(&std::fs::read(path).unwrap()).unwrap()),
+                None=>builder,
+            };
+            let client=builder.build()
                 .inspect_err(|_| {
                     tracing::error!(
                         event = "notice_delivery_client_unavailable",
