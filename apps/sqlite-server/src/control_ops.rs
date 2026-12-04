@@ -14,7 +14,7 @@ struct Spec {
     order: &'static str,
 }
 const PAGE: u32 = 25;
-const DAILY_REPORTS: &str = "SELECT date(e.created_at,'unixepoch') AS id,date(e.created_at,'unixepoch') AS day,'SIM:VLR' AS currency,count(*) AS captures,CAST(sum(a.captured_amount) AS TEXT) AS gross_minor,CAST(sum(a.fee_minor) AS TEXT) AS fees_minor FROM payment_actions e JOIN payment_actuals a ON a.id=e.payment_id WHERE e.action='captured' AND e.created_at>=unixepoch()-31622400 GROUP BY day";
+mod reporting;
 // Queries are code-owned constants; only search text, primary keys and limits are bound
 // values. Sort fields must match the public column whitelist.
 const SPECS: &[Spec] = &[
@@ -176,13 +176,20 @@ const SPECS: &[Spec] = &[
         group: "operations",
         order: "day",
         columns: &[
-            ("day", "День списания, UTC"),
+            ("day", "День проводки, UTC"),
             ("currency", "Валюта"),
             ("captures", "Списания"),
-            ("gross_minor", "Оборот, мин. ед."),
-            ("fees_minor", "Комиссии, мин. ед."),
+            ("refunds", "Возвраты"),
+            ("chargebacks", "Чарджбэки"),
+            ("gross_minor", "Валовый оборот"),
+            ("refunds_minor", "Возвращено покупателям"),
+            ("chargebacks_minor", "Принудительно возвращено"),
+            ("fees_minor", "Комиссии платежей"),
+            ("service_fees_minor", "Прочие учтённые комиссии"),
+            ("fees_returned_minor", "Возврат комиссий"),
+            ("net_recognized_minor", "Чистый доход от комиссий"),
         ],
-        query: DAILY_REPORTS,
+        query: "",
     },
     Spec {
         id: "api-keys",
@@ -429,6 +436,9 @@ pub(crate) async fn list(
     page: u32,
     sort: &str,
 ) -> Result<Option<Value>, sqlx::Error> {
+    if section == "reports" {
+        return reporting::list(db, q, page, sort).await.map(Some);
+    }
     let Some(spec) = current(section) else {
         return Ok(None);
     };
@@ -468,33 +478,16 @@ pub(crate) async fn list(
     ))
 }
 pub(crate) async fn export_reports(db: &SqlitePool) -> Api<Response> {
-    let rows=sqlx::query_as::<_,(String,String,String,i64,String,String)>(&format!(
-        "SELECT id,day,currency,captures,gross_minor,fees_minor FROM ({DAILY_REPORTS}) ORDER BY day DESC LIMIT 367"
-    )).fetch_all(db).await?;
-    let mut csv = String::from("day_utc,currency,captures,gross_minor,fees_minor\r\n");
-    // All columns are formatted SQLite date/validated currency or exact decimal
-    // integers. No user-provided strings or formula injection in this export.
-    for (_, day, currency, captures, gross, fees) in rows {
-        csv.push_str(&format!("{day},{currency},{captures},{gross},{fees}\r\n"));
-    }
-    Ok((
-        [
-            (header::CONTENT_TYPE, "text/csv; charset=utf-8"),
-            (
-                header::CONTENT_DISPOSITION,
-                "attachment; filename=velora-captures.csv",
-            ),
-            (header::CACHE_CONTROL, "no-store"),
-        ],
-        csv,
-    )
-        .into_response())
+    reporting::export(db).await
 }
 pub(crate) async fn detail(
     db: &SqlitePool,
     section: &str,
     id: &str,
 ) -> Result<Option<Value>, sqlx::Error> {
+    if section == "reports" {
+        return reporting::detail(db, id).await;
+    }
     let Some(spec) = current(section) else {
         return Ok(None);
     };
@@ -1345,7 +1338,7 @@ mod tests {
         assert!(
             std::str::from_utf8(&body)
                 .unwrap()
-                .contains(",SIM:VLR,1,10000,200\r\n")
+                .contains(",SIM:VLR,1,1,0,10000,10000,0,200,65000,200,65000,")
         );
         let mut tx = db.begin().await.unwrap();
         mutate(
