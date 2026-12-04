@@ -245,6 +245,20 @@ const SPECS: &[Spec] = &[
         query: "SELECT c.code AS id,c.name,c.decimals,(SELECT count(*) FROM institutions i WHERE i.currency=c.code) AS institution_count FROM currencies c",
     },
     Spec {
+        id: "backups",
+        label: "Локальные снимки SQLite",
+        group: "control",
+        order: "created_at",
+        columns: &[
+            ("state", "Состояние"),
+            ("created_at", "Запрошен"),
+            ("finished_at", "Завершён"),
+            ("bytes", "Размер, байт"),
+            ("operator", "Администратор"),
+        ],
+        query: "SELECT b.id,b.state,b.created_at,b.finished_at,b.bytes,b.error_class,u.username AS operator FROM control_backups b JOIN users u ON u.id=b.requested_by",
+    },
+    Spec {
         id: "settings",
         label: "Конфигурация",
         group: "control",
@@ -288,6 +302,9 @@ pub(crate) fn sections() -> Vec<Value> {
             v["actions"]=json!([operation("register","Создать шаблон", vec![
                 field("title","Заголовок"),field("body","Текст уведомления")
             ])]);
+        }
+        if spec.id == "backups" && crate::control_backup::enabled() {
+            v["actions"]=json!([operation("create","Создать локальный снимок базы",vec![])]);
         }
         if spec.id == "reports" {
             v["export_url"]=json!("/api/v1/control/resources/reports/export");
@@ -633,6 +650,14 @@ pub(crate) async fn mutate(
     body: &Value,
 ) -> Api<Option<Mutation>> {
     match (section, action) {
+        ("backups", "create") if id == "new" => {
+            if actor.role != "owner" {
+                return Err(ApiError(StatusCode::FORBIDDEN, "forbidden"));
+            }
+            let job = crate::control_backup::enqueue(tx, &actor.user_id).await?;
+            Ok(done(json!({"id":job,"status":"queued"}), None, "queued"))
+        }
+
         ("api-keys", "revoke") => {
             changed(sqlx::query("UPDATE developer_keys SET revoked_at=unixepoch() WHERE id=? AND revoked_at IS NULL AND expires_at>unixepoch()")
                 .bind(id).execute(&mut **tx).await?.rows_affected())?;
