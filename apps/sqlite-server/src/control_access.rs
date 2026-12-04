@@ -1,29 +1,14 @@
 //! Authentication, least-privilege roles and transactional audit for Control Center.
-use super::{
-    Api, ApiError, App, bad, browser, conflict, core, password_permit, throttle, unauthorized,
-};
-use axum::{
-    Json,
-    extract::State,
-    http::{HeaderMap, StatusCode, header},
-};
-use serde::Deserialize;
+use super::{Api, ApiError, bad, conflict};
+pub(crate) use crate::control_mini_access::{actor, require_mutation, step_up};
+use axum::http::StatusCode;
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use sqlx::{Sqlite, SqlitePool, Transaction};
 use std::collections::BTreeSet;
 use uuid::Uuid;
 
-const GRANT_SECONDS: i64 = 300;
 const MAX_GRANT_COUNT: usize = 64;
 const PAGE_SIZE: i64 = 25;
-
-fn denied() -> ApiError {
-    ApiError(StatusCode::FORBIDDEN, "forbidden")
-}
-fn step_up_required() -> ApiError {
-    ApiError(StatusCode::FORBIDDEN, "control_step_up_required")
-}
 
 fn identifier(s: &str) -> bool {
     !s.is_empty()
@@ -50,57 +35,14 @@ pub(crate) fn is_configured_bootstrap(id: &str) -> bool {
     configured_bootstrap().is_some_and(|configured| Uuid::parse_str(id).ok() == Some(configured))
 }
 
-fn browser_token(h: &HeaderMap) -> Api<&str> {
-    // Refuse ambiguous identities and never accept JS-held, developer or Mini API tokens here.
-    if h.contains_key(header::AUTHORIZATION) {
-        return Err(unauthorized());
-    }
-    browser::session_cookie(h).ok_or_else(unauthorized)
-}
-fn require_origin(app: &App, h: &HeaderMap) -> Api<()> {
-    let host = h
-        .get(header::HOST)
-        .and_then(|v| v.to_str().ok())
-        .ok_or_else(denied)?;
-    if app
-        .bank_host
-        .as_deref()
-        .is_some_and(|expected| !host.eq_ignore_ascii_case(expected))
-    {
-        return Err(denied());
-    }
-    // Browser emits Origin for same-origin JSON POST, so do not rely on absence or Fetch-Site.
-    if !h.contains_key(header::ORIGIN) || !browser::same_origin(h, host) {
-        return Err(denied());
-    }
-    Ok(())
-}
-fn check_bank_host(app: &App, h: &HeaderMap) -> Api<()> {
-    if let Some(expected) = &app.bank_host {
-        let host = h
-            .get(header::HOST)
-            .and_then(|v| v.to_str().ok())
-            .ok_or_else(denied)?;
-        if !host.eq_ignore_ascii_case(expected) {
-            return Err(denied());
-        }
-    }
-    Ok(())
-}
-fn csrf_for(token: &str) -> String {
-    let mut sha = Sha256::new();
-    sha.update(b"velora:control-csrf:v1:");
-    sha.update(token.as_bytes());
-    sha.finalize().iter().map(|b| format!("{b:02x}")).collect()
-}
-
 #[derive(Clone)]
 pub(crate) struct ControlActor {
     pub(crate) user_id: String,
     pub(crate) label: String,
     pub(crate) role: String,
-    grants: BTreeSet<String>,
-    csrf: String,
+    pub(crate) grants: BTreeSet<String>,
+    pub(crate) csrf: String,
+    pub(crate) expires_at: i64,
 }
 impl ControlActor {
     pub(crate) fn csrf(&self) -> &str {
@@ -126,195 +68,6 @@ impl ControlActor {
                 || (self.role == "auditor" && permission == "audit.read")
                 || self.grants.contains(permission))
     }
-}
-
-type SessionIdentity = (String, String, Option<String>, String);
-const SESSION_IDENTITY: &str = "
- SELECT u.id,u.username,m.role,f.id FROM sessions s
- JOIN users u ON u.id=s.user_id
- JOIN mfa_factors f ON f.user_id=u.id
- LEFT JOIN control_memberships m ON m.user_id=u.id
- WHERE s.token_hash=? AND s.expires_at>unixepoch()
- AND u.deleted_at IS NULL AND u.deletion_due_at IS NULL
- AND u.telegram_only=0 AND (u.email IS NULL OR u.email_verified=1)
- AND NOT EXISTS (SELECT 1 FROM mini_bank_sessions b WHERE b.token_hash=s.token_hash)
- AND NOT EXISTS (SELECT 1 FROM admin_suspensions a WHERE a.user_id=u.id)";
-
-async fn identity_tx(tx: &mut Transaction<'_, Sqlite>, hash: &[u8]) -> Api<SessionIdentity> {
-    sqlx::query_as(SESSION_IDENTITY)
-        .bind(hash)
-        .fetch_optional(&mut **tx)
-        .await?
-        .ok_or_else(denied)
-}
-async fn load_actor(tx: &mut Transaction<'_, Sqlite>, token: &str) -> Api<ControlActor> {
-    let hash = Sha256::digest(token.as_bytes());
-    let (user_id, label, role, factor_id) = identity_tx(tx, hash.as_slice()).await?;
-    let role = role.ok_or_else(|| {
-        if is_configured_bootstrap(&user_id) {
-            step_up_required()
-        } else {
-            denied()
-        }
-    })?;
-    let fresh: i64 = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM control_stepups
-         WHERE token_hash=? AND factor_id=? AND expires_at>unixepoch())",
-    )
-    .bind(hash.as_slice())
-    .bind(factor_id)
-    .fetch_one(&mut **tx)
-    .await?;
-    if fresh != 1 {
-        return Err(step_up_required());
-    }
-    let grants =
-        sqlx::query_scalar::<_, String>("SELECT permission FROM control_grants WHERE user_id=?")
-            .bind(&user_id)
-            .fetch_all(&mut **tx)
-            .await?
-            .into_iter()
-            .collect();
-    Ok(ControlActor {
-        user_id,
-        label,
-        role,
-        grants,
-        csrf: csrf_for(token),
-    })
-}
-
-pub(crate) async fn actor(app: &App, h: &HeaderMap) -> Api<ControlActor> {
-    check_bank_host(app, h)?;
-    if app.mfa_key.is_none() {
-        return Err(denied());
-    }
-    let token = browser_token(h)?;
-    let mut tx = app.db.begin().await?;
-    let actor = load_actor(&mut tx, token).await?;
-    tx.commit().await?;
-    Ok(actor)
-}
-
-pub(crate) async fn require_mutation(
-    app: &App,
-    tx: &mut Transaction<'_, Sqlite>,
-    h: &HeaderMap,
-    permission: &str,
-) -> Api<ControlActor> {
-    require_origin(app, h)?;
-    if app.mfa_key.is_none() {
-        return Err(denied());
-    }
-    let actor = load_actor(tx, browser_token(h)?).await?;
-    if !actor.allows(permission) {
-        return Err(denied());
-    }
-    let provided = h.get("x-csrf-token").and_then(|v| v.to_str().ok());
-    // Compare digests of independent, session-bound CSRF values. Neither value is logged.
-    if !provided.is_some_and(|value| {
-        value.len() == 64
-            && Sha256::digest(value.as_bytes()) == Sha256::digest(actor.csrf().as_bytes())
-    }) {
-        return Err(ApiError(StatusCode::FORBIDDEN, "control_csrf"));
-    }
-    Ok(actor)
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct StepUp {
-    password: String,
-    code: String,
-}
-
-pub(crate) async fn step_up(
-    State(app): State<App>,
-    h: HeaderMap,
-    Json(input): Json<StepUp>,
-) -> Api<Json<Value>> {
-    require_origin(&app, &h)?;
-    let key = app.mfa_key.as_ref().ok_or_else(denied)?;
-    let hash = Sha256::digest(browser_token(&h)?.as_bytes());
-    let (user_id, _, current_role, _): SessionIdentity = sqlx::query_as(SESSION_IDENTITY)
-        .bind(hash.as_slice())
-        .fetch_optional(&app.db)
-        .await?
-        .ok_or_else(denied)?;
-    if current_role.is_none() && !is_configured_bootstrap(&user_id) {
-        return Err(denied());
-    }
-    throttle(&app, "control-step-up:global", 60).await?;
-    throttle(&app, &format!("control-step-up:{user_id}"), 5).await?;
-    let _permit = password_permit(&app)?;
-    let proof = core::auth::prepare_control_password(&app.db, &user_id, input.password).await?;
-    let mut tx = app.db.begin().await?;
-    sqlx::query("UPDATE writer_gate SET marker=0 WHERE id=1")
-        .execute(&mut *tx)
-        .await?;
-    let (checked_user, label, role, factor_id) = identity_tx(&mut tx, hash.as_slice()).await?;
-    if checked_user != user_id || role != current_role {
-        return Err(denied());
-    }
-    let verified_factor = core::auth::consume_control_password_and_totp(
-        &mut tx,
-        hash.as_slice(),
-        &user_id,
-        Some(key),
-        proof,
-        &input.code,
-    )
-    .await?;
-    if verified_factor != factor_id {
-        return Err(denied());
-    }
-    if role.is_none() {
-        if !is_configured_bootstrap(&user_id) {
-            return Err(denied());
-        }
-        let n = sqlx::query(
-            "INSERT INTO control_bootstrap(singleton,owner_user_id)
-             SELECT 1,? WHERE NOT EXISTS(SELECT 1 FROM control_memberships)
-             ON CONFLICT(singleton) DO NOTHING",
-        )
-        .bind(&user_id)
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
-        if n != 1 {
-            return Err(denied());
-        }
-        sqlx::query("INSERT INTO control_memberships(user_id,role) VALUES(?,'owner')")
-            .bind(&user_id)
-            .execute(&mut *tx)
-            .await?;
-        let owner = ControlActor {
-            user_id,
-            label,
-            role: "owner".into(),
-            grants: BTreeSet::new(),
-            csrf: String::new(),
-        };
-        append_audit(
-            &mut tx,
-            &owner,
-            AuditEvent {
-                action: "admins.bootstrap",
-                target_kind: "admins",
-                target_id: &owner.user_id,
-                reason: "Authenticated initial owner configured by the operator",
-                from_state: None,
-                to_state: Some("owner"),
-            },
-        )
-        .await?;
-    }
-    sqlx::query(
-        "INSERT INTO control_stepups(token_hash,factor_id,expires_at) VALUES(?,?,unixepoch()+?)
-         ON CONFLICT(token_hash) DO UPDATE SET factor_id=excluded.factor_id,expires_at=excluded.expires_at",
-    ).bind(hash.as_slice()).bind(&verified_factor).bind(GRANT_SECONDS).execute(&mut *tx).await?;
-    tx.commit().await?;
-    Ok(Json(json!({"ok":true,"expires_in":GRANT_SECONDS})))
 }
 
 pub(crate) struct AuditEvent<'a> {
@@ -407,9 +160,9 @@ const ADMIN_RECORD: &str = "
    (SELECT permission FROM control_grants g WHERE g.user_id=u.id ORDER BY permission)),''),
   'permission_scope_label',CASE m.role WHEN 'owner' THEN 'Все разделы' WHEN 'operator' THEN 'Обзор и назначенные права'
     ELSE 'Обзор, аудит и назначенные права чтения' END,
-  'active_console_sessions',(SELECT count(*) FROM control_stepups c
-    JOIN sessions s ON s.token_hash=c.token_hash JOIN mfa_factors f ON f.user_id=s.user_id AND f.id=c.factor_id
-    WHERE s.user_id=u.id AND min(s.expires_at,c.expires_at)>unixepoch()))";
+  'active_console_sessions',(SELECT count(*) FROM control_mini_sessions c
+    JOIN mfa_factors f ON f.user_id=c.user_id AND f.id=c.factor_id
+    WHERE c.user_id=u.id AND c.expires_at>unixepoch()))";
 const AUDIT_RECORD: &str = "
  json_object('id',id,'created_at',created_at,'actor_user_id',actor_user_id,
  'actor_label',actor_label,'actor_role',actor_role,'action',action,'target_kind',target_kind,
@@ -603,7 +356,7 @@ pub(crate) async fn mutate(
         return Ok(None);
     }
     if actor.role != "owner" || !actor.allows(&format!("admins.{action}")) {
-        return Err(denied());
+        return Err(ApiError(StatusCode::FORBIDDEN, "forbidden"));
     }
     let target = if action == "grant" && id == "new" {
         body["user_id"]
@@ -655,15 +408,18 @@ pub(crate) async fn mutate(
             };
             let eligible: i64 = sqlx::query_scalar(
                 "SELECT EXISTS(SELECT 1 FROM users u JOIN mfa_factors f ON f.user_id=u.id
+                 JOIN telegram_links l ON l.user_id=u.id JOIN mini_consents c ON c.user_id=u.id
                  WHERE u.id=? AND u.deleted_at IS NULL AND u.deletion_due_at IS NULL
-                 AND u.telegram_only=0 AND (u.email IS NULL OR u.email_verified=1)
+                 AND u.telegram_only=0 AND u.email IS NOT NULL AND u.email_verified=1
                  AND NOT EXISTS(SELECT 1 FROM admin_suspensions a WHERE a.user_id=u.id))",
             )
             .bind(&target)
             .fetch_one(&mut **tx)
             .await?;
             if eligible != 1 {
-                return Err(conflict("control_target_requires_password_and_mfa"));
+                return Err(conflict(
+                    "control_target_requires_verified_telegram_and_mfa",
+                ));
             }
             sqlx::query(
                 "INSERT INTO control_memberships(user_id,role) VALUES(?,?)
@@ -696,9 +452,11 @@ pub(crate) async fn mutate(
             Some("revoked".into())
         }
         "revoke_console_sessions" => {
-            let count = sqlx::query(
-                "DELETE FROM control_stepups WHERE token_hash IN (SELECT token_hash FROM sessions WHERE user_id=?)",
-            ).bind(&target).execute(&mut **tx).await?.rows_affected();
+            let count = sqlx::query("DELETE FROM control_mini_sessions WHERE user_id=?")
+                .bind(&target)
+                .execute(&mut **tx)
+                .await?
+                .rows_affected();
             Some(json!({"ended_console_sessions":count}).to_string())
         }
         _ => return Ok(None),
@@ -718,14 +476,13 @@ pub(crate) fn test_actor(user_id: String) -> ControlActor {
         role: "owner".into(),
         grants: BTreeSet::new(),
         csrf: String::new(),
+        expires_at: 0,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::http::HeaderValue;
-    use std::sync::Arc;
 
     #[test]
     fn blank_permission_editor_does_not_remove_existing_grants() {
@@ -794,172 +551,5 @@ mod tests {
         assert!(a.allows("audit.read"));
         assert!(!a.allows("admins.read"));
         assert!(grants_from_input(&json!({"permissions":"admin.*"}), "operator").is_err());
-    }
-
-    #[tokio::test]
-    async fn fenced_sessions_and_atomic_append_only_audit() {
-        let dir = std::env::temp_dir().join(format!("velora-control-test-{}", Uuid::new_v4()));
-        std::fs::create_dir(&dir).unwrap();
-        let db = core::open(&dir.join("disposable.sqlite3")).await.unwrap();
-        let app = App {
-            db: db.clone(),
-            hosts: Arc::new(vec!["bank.example.test".into()]),
-            password_slots: Arc::new(tokio::sync::Semaphore::new(1)),
-            bank_host: Some("bank.example.test".into()),
-            landing_host: None,
-            services: Default::default(),
-            mfa_key: Some([9; 32]),
-        };
-        let mut h = HeaderMap::new();
-        h.insert(header::HOST, HeaderValue::from_static("bank.example.test"));
-        assert!(matches!(
-            actor(&app, &h).await,
-            Err(ApiError(StatusCode::UNAUTHORIZED, _))
-        ));
-        let r = core::auth::register_user(&db, "test_staff", "synthetic-passphrase".into())
-            .await
-            .unwrap();
-        let token = r["token"].as_str().unwrap();
-        let hash = Sha256::digest(token.as_bytes());
-        h.insert(
-            header::COOKIE,
-            HeaderValue::from_str(&format!("{}={token}", browser::SESSION)).unwrap(),
-        );
-        assert!(matches!(
-            actor(&app, &h).await,
-            Err(ApiError(StatusCode::FORBIDDEN, "forbidden"))
-        ));
-        let user_id: String =
-            sqlx::query_scalar("SELECT id FROM users WHERE username='test_staff'")
-                .fetch_one(&db)
-                .await
-                .unwrap();
-        let factor = Uuid::new_v4().to_string();
-        sqlx::query(
-            "INSERT INTO mfa_factors(user_id,id,sealed,last_counter) VALUES(?,?,zeroblob(48),0)",
-        )
-        .bind(&user_id)
-        .bind(&factor)
-        .execute(&db)
-        .await
-        .unwrap();
-        sqlx::query("INSERT INTO control_memberships(user_id,role) VALUES(?,'owner')")
-            .bind(&user_id)
-            .execute(&db)
-            .await
-            .unwrap();
-        assert!(matches!(
-            actor(&app, &h).await,
-            Err(ApiError(StatusCode::FORBIDDEN, "control_step_up_required"))
-        ));
-        sqlx::query("INSERT INTO control_stepups VALUES(?,?,unixepoch()+299)")
-            .bind(hash.as_slice())
-            .bind(&factor)
-            .execute(&db)
-            .await
-            .unwrap();
-        let owner = actor(&app, &h).await.unwrap();
-        assert_eq!(owner.user_id, user_id);
-        let mut tx = db.begin().await.unwrap();
-        assert!(matches!(
-            require_mutation(&app, &mut tx, &h, "admins.grant").await,
-            Err(ApiError(StatusCode::FORBIDDEN, "forbidden"))
-        ));
-        h.insert(
-            header::ORIGIN,
-            HeaderValue::from_static("https://merchant.example.test"),
-        );
-        assert!(matches!(
-            require_mutation(&app, &mut tx, &h, "admins.grant").await,
-            Err(ApiError(StatusCode::FORBIDDEN, "forbidden"))
-        ));
-        h.insert(
-            header::ORIGIN,
-            HeaderValue::from_static("https://bank.example.test"),
-        );
-        assert!(matches!(
-            require_mutation(&app, &mut tx, &h, "admins.grant").await,
-            Err(ApiError(StatusCode::FORBIDDEN, "control_csrf"))
-        ));
-        h.insert("x-csrf-token", HeaderValue::from_str(owner.csrf()).unwrap());
-        let owner = require_mutation(&app, &mut tx, &h, "admins.grant")
-            .await
-            .unwrap();
-        let action = || AuditEvent {
-            action: "admins.test",
-            target_kind: "admins",
-            target_id: &user_id,
-            reason: "synthetic check",
-            from_state: None,
-            to_state: Some("owner"),
-        };
-        append_audit(&mut tx, &owner, action()).await.unwrap();
-        tx.rollback().await.unwrap();
-        assert_eq!(
-            list(&db, "audit", "synthetic", 1, "")
-                .await
-                .unwrap()
-                .unwrap()["total"],
-            0
-        );
-        let mut tx = db.begin().await.unwrap();
-        append_audit(&mut tx, &owner, action()).await.unwrap();
-        tx.commit().await.unwrap();
-        let audit = list(&db, "audit", "synthetic", 1, "")
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(audit["total"], 1);
-        let entry = audit["rows"][0]["id"].as_str().unwrap();
-        assert_eq!(
-            detail(&db, "audit", entry).await.unwrap().unwrap()["record"]["to_state"],
-            "owner"
-        );
-        assert!(
-            sqlx::query("UPDATE control_audit SET reason='rewritten'")
-                .execute(&db)
-                .await
-                .is_err()
-        );
-        assert!(
-            sqlx::query("DELETE FROM control_audit")
-                .execute(&db)
-                .await
-                .is_err()
-        );
-        assert!(
-            sqlx::query("INSERT OR REPLACE INTO control_audit SELECT * FROM control_audit")
-                .execute(&db)
-                .await
-                .is_err()
-        );
-        assert_eq!(
-            list(&db, "admins", "test_staff", 1, "username")
-                .await
-                .unwrap()
-                .unwrap()["rows"][0]["active_console_sessions"],
-            1
-        );
-        sqlx::query("UPDATE control_memberships SET role='auditor' WHERE user_id=?")
-            .bind(&user_id)
-            .execute(&db)
-            .await
-            .unwrap();
-        assert!(matches!(
-            actor(&app, &h).await,
-            Err(ApiError(StatusCode::FORBIDDEN, "control_step_up_required"))
-        ));
-        sqlx::query("DELETE FROM mfa_factors WHERE user_id=?")
-            .bind(&user_id)
-            .execute(&db)
-            .await
-            .unwrap();
-        assert!(matches!(
-            actor(&app, &h).await,
-            Err(ApiError(StatusCode::FORBIDDEN, "forbidden"))
-        ));
-        drop(app);
-        db.close().await;
-        std::fs::remove_dir_all(dir).unwrap();
     }
 }

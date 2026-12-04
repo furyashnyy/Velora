@@ -70,16 +70,44 @@ pub async fn consume_control_password_and_totp(
     if proof.user_id != user_id || actor(tx, token_hash).await? != user_id {
         return Err(Error::Unauthorized);
     }
+    consume_control_totp(tx,user_id,key,proof,code).await
+}
+
+/// Consume a fresh TOTP for an existing, verified Telegram-linked control account.
+/// The caller must supply a Telegram ID verified from a signed, fresh Mini App launch;
+/// this helper rechecks account identity, password, and linkage in the writer.
+pub async fn consume_control_mini_totp(
+    tx: &mut Transaction<'_, Sqlite>,
+    telegram_id: i64,
+    user_id: &str,
+    key: Option<&[u8; 32]>,
+    proof: ControlPasswordProof,
+    code: &str,
+) -> Result<String> {
+    if proof.user_id != user_id || telegram_id <= 0 {
+        return Err(Error::Unauthorized);
+    }
+    let linked: i64=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM telegram_links l
+        JOIN users u ON u.id=l.user_id JOIN mini_consents c ON c.user_id=u.id
+        WHERE l.telegram_id=? AND u.id=? AND u.email IS NOT NULL AND u.email_verified=1
+        AND u.telegram_only=0 AND u.deleted_at IS NULL AND u.deletion_due_at IS NULL
+        AND NOT EXISTS(SELECT 1 FROM admin_suspensions a WHERE a.user_id=u.id))")
+        .bind(telegram_id).bind(user_id).fetch_one(&mut **tx).await?;
+    if linked != 1 { return Err(Error::Unauthorized); }
+    consume_control_totp(tx,user_id,key,proof,code).await
+}
+
+async fn consume_control_totp(
+    tx:&mut Transaction<'_, Sqlite>, user_id:&str, key:Option<&[u8;32]>,
+    proof: ControlPasswordProof, code:&str,
+) -> Result<String> {
     password_still(tx, user_id, &proof.password_hash).await?;
-    if code.len() != 6 || !code.bytes().all(|b| b.is_ascii_digit()) {
-        return Err(Error::MfaInvalid);
-    }
-    if !consume(tx, user_id, key, Some(code)).await? {
-        return Err(Error::MfaRequired);
-    }
+    if code.len()!=6 || !code.bytes().all(|b|b.is_ascii_digit()) { return Err(Error::MfaInvalid); }
+    if !consume(tx, user_id, key, Some(code)).await? { return Err(Error::MfaRequired); }
     Ok(sqlx::query_scalar("SELECT id FROM mfa_factors WHERE user_id=?")
         .bind(user_id).fetch_one(&mut **tx).await?)
 }
+
 async fn new_recovery(tx:&mut Tx<'_>,fid:&str)->Result<Vec<String>>{let mut codes=Vec::new();while codes.len()<8{let s=hex(&random::<16>());if codes.contains(&s){continue;}sqlx::query("INSERT INTO mfa_recovery VALUES(?,?)").bind(fid).bind(recovery_digest(&s).ok_or(Error::Invalid)?).execute(&mut **tx).await?;codes.push(s);}Ok(codes)}
 /// High-level registration: hash passwords and generate token inside trusted Rust.
 /// Bounded, absolute session lifetime; the SQLite migration enforces the same upper limit.
