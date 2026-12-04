@@ -56,7 +56,7 @@ def check(env):
     if token and not re.fullmatch(r'[0-9]+:[A-Za-z0-9_-]{20,100}',token):fail('TELEGRAM_BOT_TOKEN','invalid token format')
     owner=env.get('TELEGRAM_OWNER_ID','')
     if owner and (not re.fullmatch(r'[1-9][0-9]{0,18}',owner) or int(owner)>2**63-1):
-        fail('TELEGRAM_OWNER_ID','expected one positive numeric Telegram ID; get it from the bot with /id')
+        fail('TELEGRAM_OWNER_ID','expected one positive numeric Telegram ID; find it in the web bank under Profile → Telegram')
     if owner and not token:
         fail('TELEGRAM_OWNER_ID','requires TELEGRAM_BOT_TOKEN')
     for retired in ('TELEGRAM_OWNER_IDS','TELEGRAM_ADMIN_IDS','VELORA_CONTROL_BOOTSTRAP_USER_ID','VELORA_OWNER_RECOVERY'):

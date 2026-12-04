@@ -204,7 +204,7 @@
  async function enterHome(state){
   if(!await ensureEmail(state))return;
   if((!requestedView||fastPayMode)&&await openBank())return;
-  showApp();await load('home');
+  showApp();await load(requestedView==='notifications'?'notifications':'home');
   const link=$('full-bank');if(link)link.hidden=!fullBank;
   if(fastPayMode)$('message').textContent='Для сканера Velora Fast Pay откройте полный банк. Проверьте доступ к хранилищу Telegram.';
  }

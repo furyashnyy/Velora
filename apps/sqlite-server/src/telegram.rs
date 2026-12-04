@@ -39,59 +39,187 @@ async fn pay_command_markup(app:&App,text:&str)->Option<Value>{
     };
     Some(json!({"inline_keyboard":[[{"text":label,"web_app":{"url":url}}]]}))
 }
-async fn reply(app:&App,id:i64,text:&str) -> Api<String> {
-    let mut words=text.split_whitespace(); let cmd=words.next().unwrap_or("");
-    if cmd=="/id"{return Ok(format!("Ваш Telegram ID: {id}"));}
-    if cmd=="/start" || cmd=="/help" {
-        return Ok("Velora — симуляция банка.\n\nОстатки, уведомления и Mini App — кнопками ниже.\nТолько вымышленные деньги, никаких реальных счетов.\n\nКоманда /id покажет ваш Telegram ID.\nНикогда не отправляйте пароли и настоящие реквизиты.".into());
-    }
-    if cmd=="/pay" {
-        if words.next().is_some(){
-            return Ok(if pay_command_markup(app,text).await.is_some(){"Откройте счёт и проверьте продавца и сумму перед подтверждением."}else{"Не удалось открыть счёт. Проверьте команду или отправьте /pay для сканирования QR."}.into());
-        }
-        return Ok(if mini::fast_pay_url(app).await.is_some(){
-            "Откройте сканер, наведите камеру на QR Velora Fast Pay и проверьте сумму и продавца перед подтверждением. Только виртуальные VLR.".into()
-        }else{"Сканер Velora Fast Pay пока недоступен.".into()});
-    }
-    if cmd=="/app" {
-        return Ok(if mini::launch_url(app).is_some(){"Откройте Mini App кнопкой ниже. Войдите в свой аккаунт. Переводы и платежи доступны после подтверждения доступа к банку.".into()}else{"Mini App не настроен сервером.".into()});
-    }
-    if cmd=="/link" {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Panel { Home, Balance, Activity, Help }
 
-        let t=words.next().filter(|s|s.len()==64&&s.bytes().all(|b|b.is_ascii_hexdigit()));
-        if let Some(t)=t.filter(|_|words.next().is_none()) {
-            let ok=core::telegram::claim(&app.db,id,t).await?;
-            if ok {return Ok(format!("Подтвердите привязку в веб-банке. Ваш Telegram ID: {id}. Код больше никому не отправляйте."));}
+impl Panel {
+    fn callback(data: &str) -> Self {
+        match data {
+            "v:balance" => Self::Balance,
+            "v:notifications" => Self::Activity, // already-sent menus remain usable
+            "v:help" => Self::Help,
+            _ => Self::Home,
         }
-        return Ok("Код недействителен, уже использован или истёк. Создайте новый в веб-банке.".into());
     }
-    if cmd=="/balance" || cmd=="/notifications" {
 
-        let v=core::telegram::summary(&app.db,id).await?;
-        let Some(v)=v else {return Ok("Сначала привяжите Telegram в профиле веб-банка.".into());};
-        if cmd=="/notifications" {return Ok(format!("Непрочитанные уведомления: {}. Подробности в веб-банке.",v["unread"].as_i64().unwrap_or(0)));}
-        let mut lines=vec!["SIMULATION · НЕ НАСТОЯЩИЕ ДЕНЬГИ".to_owned(),"Доступные остатки по валютам:".into()];
-        if let Some(a)=v["accounts"].as_array(){for x in a {if let (Some(c),Some(n))=(x["currency"].as_str(),x["amount_minor"].as_str().and_then(|s|s.parse::<i128>().ok())){lines.push(format!("{}: {}{}.{:02}",c.trim_start_matches("SIM:"),if n<0{"−"}else{""},n.unsigned_abs()/100,n.unsigned_abs()%100));}}}
-        return Ok(lines.join("\n"));
+    fn title(self) -> &'static str {
+        match self {
+            Self::Home => "Velora",
+            Self::Balance => "Баланс",
+            Self::Activity => "Уведомления",
+            Self::Help => "Как пользоваться Velora",
+        }
     }
-    Ok("Velora — симуляция банка.\n\nОстатки, уведомления и Mini App доступны кнопками.\n\nНикогда не отправляйте пароли и настоящие реквизиты.".into())
 }
-async fn menu_markup(app:&App,id:i64)->Value {
-    let mut rows=vec![
-        json!([{"text":"Баланс","callback_data":"v:balance"},{"text":"Уведомления","callback_data":"v:notifications"}]),
-        json!([{"text":"Помощь","callback_data":"v:help"}]),
-    ];
-    if let Some(url)=mini::launch_url(app){rows.push(json!([{"text":"Открыть Velora","web_app":{"url":url}}]));}
-    if let Some(url)=mini::fast_pay_url(app).await{rows.push(json!([{"text":"Velora Fast Pay · Сканировать QR","web_app":{"url":url}}]));}
-    if control_center::mini_launch_url(app).is_some() && control_mini_access::eligible_telegram(app,id).await {
-        if let Some(url)=mini::launch_url(app) {
-            rows.push(json!([{"text":"Консоль управления","web_app":{"url":format!("{url}?view=control")}}]));
+
+fn action(text: &str, data: &str) -> Value {
+    json!({"text":text,"callback_data":data})
+}
+
+fn open_app(text: &str, url: &str, primary: bool) -> Value {
+    let mut button = json!({"text":text,"web_app":{"url":url}});
+    if primary { button["style"] = json!("primary"); }
+    button
+}
+
+fn panel_keyboard(panel: Panel, bank: Option<&str>, qr: Option<&str>, admin: Option<&str>) -> Value {
+    let mut rows = Vec::new();
+    if let Some(url) = bank { rows.push(vec![open_app("Открыть банк", url, true)]); }
+    match panel {
+        Panel::Home => {
+            if let Some(url) = qr { rows.push(vec![open_app("Сканировать QR · Fast Pay", url, false)]); }
+            rows.push(vec![action("Баланс", "v:balance"), action("Уведомления", "v:notifications")]);
+            rows.push(vec![action("Как это работает", "v:help")]);
+            if let Some(url) = admin { rows.push(vec![open_app("Админ-панель", url, false)]); }
         }
+        Panel::Balance => rows.push(vec![action("‹ В меню", "v:menu"), action("Обновить", "v:balance")]),
+        Panel::Activity => rows.push(vec![action("‹ В меню", "v:menu"), action("Обновить", "v:notifications")]),
+        Panel::Help => rows.push(vec![action("‹ В меню", "v:menu")]),
     }
     json!({"inline_keyboard":rows})
 }
-fn app_markup(app:&App)->Value {
-    match mini::launch_url(app){Some(url)=>json!({"inline_keyboard":[[{"text":"Открыть Velora","web_app":{"url":url}}]]}),None=>json!({"inline_keyboard":[]})}
+
+async fn bank_panel(app: &App, id: i64, panel: Panel) -> (String, Value) {
+    let bank = mini::launch_url(app);
+    let qr = if panel == Panel::Home { mini::fast_pay_url(app).await } else { None };
+    let admin = if panel == Panel::Home && control_center::mini_launch_url(app).is_some()
+        && control_mini_access::eligible_telegram(app, id).await {
+        bank.as_ref().map(|url| format!("{url}?view=control"))
+    } else { None };
+    let destination = if panel == Panel::Activity {
+        bank.as_ref().map(|url| format!("{url}?view=notifications"))
+    } else { bank };
+    let mut keyboard = panel_keyboard(panel, destination.as_deref(), qr.as_deref(), admin.as_deref());
+    if panel == Panel::Activity && destination.is_some() {
+        keyboard["inline_keyboard"][0][0]["text"] = json!("Открыть уведомления");
+    }
+    let body = match panel {
+        Panel::Home if destination.is_none() =>
+            "Банк в Telegram пока недоступен. Остатки и уведомления привязанного аккаунта можно посмотреть ниже.\n\nТолько виртуальные средства.".to_owned(),
+        Panel::Home =>
+            "Счета, карты и переводы в Telegram. Для оплаты открой QR-сканер Fast Pay.\n\nТолько виртуальные средства.".to_owned(),
+        Panel::Help =>
+            "Вход: открой банк и подтверди почту. Уже есть аккаунт? Привяжи Telegram в веб-банке: Профиль → Telegram.\n\nОплата: открой сканер Fast Pay, наведи камеру на QR и проверь продавца и сумму.\n\nНе отправляй в чат пароли и банковские реквизиты.".to_owned(),
+        Panel::Activity | Panel::Balance => match core::telegram::summary(&app.db, id).await {
+            Ok(Some(summary)) if panel == Panel::Activity => {
+                let unread = summary["unread"].as_u64().unwrap_or(0);
+                if unread == 0 { "Новых уведомлений нет.".to_owned() }
+                else { format!("Непрочитанных: {unread}.\n\nПодробности доступны в банке.") }
+            }
+            Ok(Some(summary)) => balance_text(&summary),
+            Ok(None) => "Для просмотра привяжи Telegram в веб-банке: Профиль → Telegram.".to_owned(),
+            Err(core::Error::RateLimited) => "Слишком много обновлений. Попробуй немного позже.".to_owned(),
+            Err(_) => "Не удалось загрузить данные. Попробуй ещё раз.".to_owned(),
+        },
+    };
+    (format!("{}\n\n{body}", panel.title()), keyboard)
+}
+
+fn balance_text(summary: &Value) -> String {
+    let mut entries = summary["accounts"].as_array().into_iter().flatten().filter_map(|row| {
+        let code = row["currency"].as_str()?.trim_start_matches("SIM:");
+        if code.is_empty() || code.len() > 12 || !code.bytes().all(|c| c.is_ascii_uppercase()) {
+            return None;
+        }
+        let amount = row["amount_minor"].as_str()?.parse::<i128>().ok()?;
+        let magnitude = amount.unsigned_abs();
+        let whole = (magnitude / 100).to_string();
+        let grouped: Vec<&str> = whole.as_bytes().rchunks(3)
+            .map(|s| std::str::from_utf8(s).expect("decimal digits")).collect();
+        let whole = grouped.iter().rev().copied().collect::<Vec<_>>().join("\u{00a0}");
+        Some(format!("{code}   {}{whole},{:02}", if amount < 0 {"−"} else {""}, magnitude % 100))
+    });
+    let rows: Vec<_> = entries.by_ref().take(8).collect();
+    if rows.is_empty() { return "На счетах пока нет остатков.".to_owned(); }
+    let tail = if entries.next().is_some() { "\n\nОстальные валюты смотри в банке." } else { "" };
+    format!("{}\n\nВиртуальные средства.{tail}", rows.join("\n"))
+}
+
+fn commands() -> Value {
+    json!([
+        {"command":"menu","description":"Главное меню Velora"},
+        {"command":"app","description":"Открыть банк"},
+        {"command":"pay","description":"Сканировать QR Fast Pay"},
+        {"command":"balance","description":"Посмотреть баланс"},
+        {"command":"notifications","description":"Непрочитанные уведомления"},
+        {"command":"help","description":"Помощь с входом и оплатой"}
+    ])
+}
+
+fn panel_payload(id: i64, answer: &str, markup: Option<Value>) -> Value {
+    let title_len = answer.lines().next().unwrap_or("").encode_utf16().count();
+    let mut payload = json!({"chat_id":id,"text":answer,
+        "entities": [{"type":"bold","offset":0,"length":title_len}],
+        "link_preview_options":{"is_disabled":true}});
+    if let Some(markup) = markup { payload["reply_markup"] = markup; }
+    payload
+}
+
+fn protect_messages(payload: &mut Value) {
+    payload["protect_content"] = json!(std::env::var("TELEGRAM_PROTECT_CONTENT")
+        .is_ok_and(|v| v.eq_ignore_ascii_case("true") || v == "1"));
+}
+
+async fn reply(app: &App, id: i64, text: &str) -> Api<(String, Option<Value>)> {
+    let mut words = text.split_whitespace();
+    let command = words.next().unwrap_or("");
+    let panel = match command {
+        "/start" | "/menu" => Some(Panel::Home),
+        "/help" => Some(Panel::Help),
+        "/balance" | "/accounts" => Some(Panel::Balance),
+        "/notifications" => Some(Panel::Activity),
+        _ => None,
+    };
+    if let Some(panel) = panel {
+        let (body, markup) = bank_panel(app, id, panel).await;
+        return Ok((body, Some(markup)));
+    }
+    let back = json!({"inline_keyboard":[[action("‹ В меню","v:menu")]]});
+    match command {
+        "/app" => {
+            let Some(url) = mini::launch_url(app) else {
+                return Ok(("Velora\n\nMini App пока недоступен.".into(), Some(back)));
+            };
+            Ok(("Velora\n\nСчета, карты и переводы в Mini App.".into(),
+                Some(json!({"inline_keyboard":[[open_app("Открыть банк",&url,true)],[action("‹ В меню","v:menu")]]}))))
+        }
+        "/pay" => {
+            let invoice = words.next().is_some();
+            let Some(mut markup) = pay_command_markup(app,text).await else {
+                return Ok(("Velora Fast Pay\n\nНе удалось открыть сканер или счёт. Проверь ссылку либо вернись в меню.".into(), Some(back)));
+            };
+            if let Some(rows) = markup["inline_keyboard"].as_array_mut() {
+                rows.push(json!([action("‹ В меню","v:menu")]));
+            }
+            let copy = if invoice { "Проверь продавца и сумму перед подтверждением." }
+                else { "Наведи камеру на QR и проверь продавца и сумму. Только виртуальные средства." };
+            Ok((format!("Velora Fast Pay\n\n{copy}"), Some(markup)))
+        }
+        "/link" => {
+            let token = words.next().filter(|s| s.len()==64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+                .filter(|_|words.next().is_none());
+            if let Some(token) = token {
+                if core::telegram::claim(&app.db,id,token).await? {
+                    return Ok(("Подтверди привязку Telegram\n\nВернись в веб-банк и подтверди привязку в профиле.".into(), Some(back)));
+                }
+            }
+            Ok(("Привязка Telegram\n\nКод недействителен или истёк. Создай новый в веб-банке: Профиль → Telegram.".into(), Some(back)))
+        }
+        _ => {
+            let (body, markup) = bank_panel(app, id, Panel::Home).await;
+            Ok((body, Some(markup)))
+        }
+    }
 }
 fn callback_update(update:&Value)->Option<(i64,String,String,i64)> {
     let cb=update.get("callback_query")?;
@@ -119,9 +247,11 @@ fn callback_update(update:&Value)->Option<(i64,String,String,i64)> {
 }
 // Only finite known error classes reach logs. Never include a reqwest URL or Telegram body.
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]
-enum BotFailure { Transport, InvalidResponse, Unauthorized, Conflict, RateLimit(u64), Other }
+enum BotFailure { Transport, InvalidResponse, Unauthorized, Conflict, RateLimit(u64), NotModified, EditUnavailable, Other }
 fn api_failure(status:u16,body:&Value)->BotFailure {
     match body["error_code"].as_u64().unwrap_or(status as u64) {
+        400 if body["description"].as_str().is_some_and(|s| s.starts_with("Bad Request: message is not modified"))=>BotFailure::NotModified,
+        400 if matches!(body["description"].as_str(),Some("Bad Request: message to edit not found"|"Bad Request: message can't be edited"))=>BotFailure::EditUnavailable,
         401|403=>BotFailure::Unauthorized,
         409=>BotFailure::Conflict,
         429=>BotFailure::RateLimit(body["parameters"]["retry_after"].as_u64().unwrap_or(30).clamp(1,3600)),
@@ -210,6 +340,20 @@ pub(crate) fn spawn(app:App) {
             Ok(_)=>{tracing::error!("Telegram webhook configured; polling disabled (webhook unchanged)");return;},
             Err(e)=>{tracing::warn!(?e,"Telegram webhook preflight unavailable; polling will report conflicts");}
         }
+        // Publish the command list and the single native shortcut on deployment.
+        // Old BotFather defaults no longer advertise removed commands.
+        for (scope, language) in [("default", ""), ("all_private_chats", ""), ("all_private_chats", "ru")] {
+            let result = bot_call(&client,&base,"setMyCommands",json!({
+                "scope":{"type":scope},"language_code":language,"commands":commands()
+            })).await;
+            if let Err(error) = result { tracing::warn!(?error,"Telegram command list could not be updated"); }
+        }
+        if let Some(url) = mini::launch_url(&app) {
+            let result = bot_call(&client,&base,"setChatMenuButton",json!({
+                "menu_button":{"type":"web_app","text":"Открыть Velora","web_app":{"url":url}}
+            })).await;
+            if let Err(error) = result { tracing::warn!(?error,"Telegram menu shortcut could not be updated"); }
+        }
         tracing::info!("Telegram polling started");
         let mut offset=0i64;backoff=2;
         loop {
@@ -226,41 +370,37 @@ pub(crate) fn spawn(app:App) {
                 offset=uid.saturating_add(1);
                 if let Some((id,data,cid,mid))=callback_update(update) {
                     let _=bot_call(&client,&base,"answerCallbackQuery",json!({"callback_query_id":cid})).await;
-                    let (answer,markup)=match data.as_str() {
-                        "v:menu"=>("Velora — симуляция банка.\n\nВыберите действие кнопками ниже.".to_owned(),menu_markup(&app,id).await),
-                        "v:balance"=>(reply(&app,id,"/balance").await.unwrap_or_else(|_|"Команда временно недоступна.".into()),menu_markup(&app,id).await),
-                        "v:notifications"=>(reply(&app,id,"/notifications").await.unwrap_or_else(|_|"Команда временно недоступна.".into()),menu_markup(&app,id).await),
-                        "v:help"=>(reply(&app,id,"/help").await.unwrap_or_else(|_|"Команда временно недоступна.".into()),menu_markup(&app,id).await),
-                        _=>("Кнопка устарела. Откройте меню заново.".into(),menu_markup(&app,id).await),
-                    };
-                    let answer:String=answer.chars().take(4000).collect();
-                    let edit=json!({"chat_id":id,"message_id":mid,"text":answer,"reply_markup":markup,"protect_content":std::env::var("TELEGRAM_PROTECT_CONTENT").is_ok_and(|v|v.eq_ignore_ascii_case("true")||v=="1")});
-                    if bot_call(&client,&base,"editMessageText",edit).await.is_ok(){tracing::info!("Telegram panel updated");}
-                    else {
-                        let payload=json!({"chat_id":id,"text":answer,"protect_content":std::env::var("TELEGRAM_PROTECT_CONTENT").is_ok_and(|v|v.eq_ignore_ascii_case("true")||v=="1"),"reply_markup":markup});
-                        match bot_call(&client,&base,"sendMessage",payload).await {
-                            Ok(_)=>tracing::info!("Telegram reply delivered"),
-                            Err(e)=>tracing::warn!(?e,"Telegram reply not confirmed (no ambiguous resend)"),
+                    let (answer, markup) = bank_panel(&app, id, Panel::callback(&data)).await;
+                    let mut edit = panel_payload(id, &answer, Some(markup.clone()));
+                    edit["message_id"] = json!(mid);
+                    match bot_call(&client, &base, "editMessageText", edit).await {
+                        Ok(_) | Err(BotFailure::NotModified) => {}
+                        Err(BotFailure::EditUnavailable) => {
+                            let mut payload = panel_payload(id, &answer, Some(markup));
+                            protect_messages(&mut payload);
+                            if let Err(error) = bot_call(&client, &base, "sendMessage", payload).await {
+                                tracing::warn!(?error, "Telegram replacement panel not confirmed");
+                            }
                         }
+                        Err(error) => tracing::warn!(?error, "Telegram panel update not confirmed"),
                     }
                     tokio::time::sleep(Duration::from_millis(1100)).await;
                     continue;
                 }
                 let Some((id,text))=private_message(update) else {continue;};
                 // Do not log user messages or command arguments (link codes, credentials).
-                let command=match text.split_whitespace().next().unwrap_or(""){"/start"=>"start","/help"=>"help","/pay"=>"fast_pay","/balance"=>"balance","/accounts"=>"accounts","/notifications"=>"notifications","/link"=>"link","/unlink"=>"unlink",_=>"other"};
-                tracing::info!(event="telegram_command",telegram_user_id=id,command,"Telegram private command");
+                let command=match text.split_whitespace().next().unwrap_or(""){"/start"=>"start","/menu"=>"menu","/help"=>"help","/pay"=>"fast_pay","/balance"=>"balance","/accounts"=>"accounts","/notifications"=>"notifications","/link"=>"link","/unlink"=>"unlink",_=>"other"};
+                tracing::info!(event="telegram_command",command,"Telegram private command");
                 let Some(text)=normalized_command(text,&username) else {continue;};
-                let answer=match reply(&app,id,&text).await {
-                    Ok(answer)=>answer,
-                    Err(e)=>{tracing::warn!(telegram_user_id=id,command,status=e.0.as_u16(),error=e.1,"Telegram command failed");"Команда временно недоступна. Попробуйте позже.".into()}
+                let (answer, markup) = match reply(&app, id, &text).await {
+                    Ok(answer) => answer,
+                    Err(e) => {
+                        tracing::warn!(command,status=e.0.as_u16(),error=e.1,"Telegram command failed");
+                        ("Velora\n\nДействие временно недоступно. Попробуй позже.".into(),None)
+                    }
                 };
-                // Bound messages by characters; no incoming text or user IDs are logged here.
-                let answer:String=answer.chars().take(4000).collect();
-                let mut payload=json!({"chat_id":id,"text":answer,"protect_content":std::env::var("TELEGRAM_PROTECT_CONTENT").is_ok_and(|v|v.eq_ignore_ascii_case("true")||v=="1")});
-                let key=text.split_whitespace().next().unwrap_or("");
-                let markup=if matches!(key,"/start"|"/help"|"/id"){Some(menu_markup(&app,id).await)}else if key=="/app"{Some(app_markup(&app))}else if key=="/pay"{pay_command_markup(&app,&text).await}else{None};
-                if let Some(markup)=markup{payload["reply_markup"]=markup;}
+                let mut payload = panel_payload(id, &answer, markup);
+                protect_messages(&mut payload);
                 match bot_call(&client,&base,"sendMessage",payload).await {
                     Ok(_)=>tracing::info!("Telegram reply delivered"),
                     Err(e)=>{tracing::warn!(?e,"Telegram reply not confirmed (no ambiguous resend)");if let BotFailure::RateLimit(n)=e{tokio::time::sleep(Duration::from_secs(n)).await;}}
@@ -277,6 +417,70 @@ mod tests {use super::*;#[test] fn rejects_groups_and_forged_sender(){let now=st
 #[cfg(test)]
 mod transport_tests {
     use super::*;
+    #[test]
+    fn native_menu_prioritizes_bank_and_keeps_admin_out_of_public_menu() {
+        let bank = "https://bank.example.test/mini";
+        let pay = "https://bank.example.test/mini?view=fast-pay";
+        let admin = "https://bank.example.test/mini?view=control";
+        let home = panel_keyboard(Panel::Home, Some(bank), Some(pay), None);
+        let rows = home["inline_keyboard"].as_array().unwrap();
+        assert_eq!(rows.len(), 4);
+        assert_eq!(rows[0][0]["style"], "primary");
+        assert_eq!(rows[0][0]["web_app"]["url"], bank);
+        assert_eq!(rows[1][0]["web_app"]["url"], pay);
+        assert!(!home.to_string().contains("view=control"));
+        let staff = panel_keyboard(Panel::Home, Some(bank), Some(pay), Some(admin));
+        assert_eq!(staff["inline_keyboard"][4][0]["web_app"]["url"], admin);
+        let balance = panel_keyboard(Panel::Balance, Some(bank), Some(pay), Some(admin));
+        assert_eq!(balance["inline_keyboard"][1][0]["callback_data"], "v:menu");
+        assert_eq!(balance["inline_keyboard"][1][1]["callback_data"], "v:balance");
+        assert!(!balance.to_string().contains("view=control"));
+        assert!(!commands().as_array().unwrap().iter().any(|entry| entry["command"] == "id"));
+        assert!(Panel::callback("v:notifications") == Panel::Activity);
+    }
+
+    #[tokio::test]
+    async fn retired_id_command_only_opens_the_public_menu() {
+        let path = std::env::temp_dir().join(format!("velora-bot-menu-{}", Uuid::new_v4()));
+        std::fs::create_dir(&path).unwrap();
+        let db = core::open(&path.join("menu.sqlite3")).await.unwrap();
+        let app = App {
+            db: db.clone(),
+            hosts: std::sync::Arc::new(vec!["bank.example.test".to_owned()]),
+            bank_host: Some("bank.example.test".to_owned()),
+            landing_host: None,
+            services: Default::default(),
+            mfa_key: None,
+            password_slots: std::sync::Arc::new(tokio::sync::Semaphore::new(1)),
+        };
+        let (old_text, old_buttons) = reply(&app, 314159265, "/id").await.unwrap();
+        let (menu_text, menu_buttons) = reply(&app, 314159265, "/menu").await.unwrap();
+        assert_eq!((old_text, old_buttons), (menu_text, menu_buttons));
+        let (activity, _) = reply(&app, 314159265, "/notifications").await.unwrap();
+        assert!(activity.starts_with("Уведомления
+
+Для просмотра привяжи Telegram"));
+        drop(app);
+        db.close().await;
+        std::fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn balances_and_heads_are_literal_and_bounded() {
+        let accounts = vec![json!({"currency":"SIM:VLR","amount_minor":"-123456789"}); 10];
+        let copy = balance_text(&json!({"accounts":accounts}));
+        assert_eq!(copy.matches("VLR").count(), 8);
+        assert!(copy.contains("−1 234 567,89") && copy.contains("Остальные валюты"));
+        let payload = panel_payload(123, "🙂 <b>
+
+буквально", None);
+        assert_eq!(payload["entities"][0]["length"], 6);
+        assert!(payload.get("parse_mode").is_none());
+        assert_eq!(api_failure(400, &json!({"description":"Bad Request: message is not modified: same text"})), BotFailure::NotModified);
+        assert_eq!(api_failure(400, &json!({"description":"Bad Request: message to edit not found"})), BotFailure::EditUnavailable);
+        assert_eq!(api_failure(400, &Value::Null), BotFailure::Other);
+    }
+
     #[test] fn bot_api_failure_classes(){
         assert_eq!(api_failure(401,&Value::Null),BotFailure::Unauthorized);
         assert_eq!(api_failure(409,&Value::Null),BotFailure::Conflict);
