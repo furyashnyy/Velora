@@ -102,12 +102,13 @@ const REGISTRIES: &[Registry] = &[
     },
     Registry {
         id:"fast-pay", label:"Velora Fast Pay", group:"Платежи",
-        columns:&[("name","Продавец"),("terminal","Терминал"),("amount_minor","Авторизация, мин. ед."),("status","Статус"),("created_at","Создан")],
-        rows:"SELECT p.id,p.merchant AS name,p.status,p.created_at AS order_value,p.terminal AS extra,
+        columns:&[("name","Продавец"),("terminal","Терминал"),("amount_minor","Авторизация, мин. ед."),("returned_minor","Возвращено, мин. ед."),("status","Статус"),("created_at","Создан")],
+        rows:"SELECT p.id,p.merchant AS name,CASE WHEN r.fully_refunded THEN 'refunded' ELSE p.status END AS status,p.created_at AS order_value,p.terminal AS extra,
             json_object('id',p.id,'name',p.merchant,'terminal',p.terminal,'currency','SIM:VLR','amount_minor',CAST(p.amount AS TEXT),
-            'captured_minor',CAST(x.captured_amount AS TEXT),'status',p.status,
+             'captured_minor',CAST(x.captured_amount AS TEXT),'returned_minor',CAST(r.returned_minor AS TEXT),
+               'status',CASE WHEN r.fully_refunded THEN 'refunded' ELSE p.status END,
             'created_at',datetime(p.created_at,'unixepoch')) AS record FROM payment_context p
-            JOIN payment_actuals x ON x.id=p.id WHERE x.payment_method='fast_pay'",
+            JOIN payment_actuals x ON x.id=p.id JOIN control_payment_return_display r ON r.id=p.id WHERE x.payment_method='fast_pay'",
     },
 ];
 
@@ -125,6 +126,12 @@ pub(crate) fn sections() -> Vec<Value> {
                 field("bank_name","Название центрального банка"),
                 field("proposer","Логин инициатора операций ЦБ"),field("reviewer","Логин проверяющего ЦБ"),
                 field("daily_issue_cap_minor","Суточный предел эмиссии, мин. ед.")])]);
+        }
+        if r.id=="cards" {
+            v["actions"]=json!([action("issue","Выпустить виртуальную карту",vec![
+                field("deposit_id","UUID действующего счёта пользователя"),
+                field("design","Дизайн: azure, midnight или lilac"),
+                field("multicurrency","Мультивалютная: 0 — нет, 1 — да")])]);
         }
         v
     }).collect()
@@ -302,17 +309,20 @@ const FX_DETAIL: &str = "SELECT json_object(
 
 const CARD_DETAIL: &str = "SELECT json_object('design',c.design,'version',c.version,
  'created_at',datetime(c.created_at,'unixepoch'),'owner_status',c.status,'admin_locked',l.card_id IS NOT NULL,
- 'locked_at',datetime(l.created_at,'unixepoch'),
+  'locked_at',datetime(l.created_at,'unixepoch'),
+ 'replacement_id',(SELECT n.card_id FROM control_card_issuances n WHERE n.replaces_card_id=c.id),
+ 'replaces_card_id',(SELECT n.replaces_card_id FROM control_card_issuances n WHERE n.card_id=c.id),
  'events',json((SELECT COALESCE(json_group_array(json_object('type',action,'version',version,
    'created_at',datetime(created_at,'unixepoch'))),'[]') FROM
    (SELECT action,version,created_at FROM card_events WHERE card_id=c.id ORDER BY version DESC LIMIT 25))))
  FROM virtual_cards c LEFT JOIN admin_card_locks l ON l.card_id=c.id WHERE c.id=?1";
 
 const FAST_PAY_DETAIL: &str = "SELECT json_object('hold_expires_at',datetime(p.hold_expires_at,'unixepoch'),
- 'expires_at',datetime(p.expires_at,'unixepoch'),'fee_minor',CAST(x.fee_minor AS TEXT),
+  'expires_at',datetime(p.expires_at,'unixepoch'),'fee_minor',CAST(x.fee_minor AS TEXT),
+ 'returned_minor',CAST(r.returned_minor AS TEXT),
  'events',json((SELECT COALESCE(json_group_array(json_object('event',action,'created_at',datetime(created_at,'unixepoch'))),'[]')
     FROM (SELECT action,created_at FROM payment_actions WHERE payment_id=p.id ORDER BY created_at,id LIMIT 25)))
- ) FROM payment_intents p JOIN payment_actuals x ON x.id=p.id WHERE p.id=?1 AND x.payment_method='fast_pay'";
+ ) FROM payment_intents p JOIN payment_actuals x ON x.id=p.id JOIN control_payment_return_display r ON r.id=p.id WHERE p.id=?1 AND x.payment_method='fast_pay'";
 
 fn field(key: &str, label: &str) -> Value {
     // Decimal strings keep minor amounts and optimistic versions exact in JavaScript.
@@ -411,6 +421,16 @@ fn actions(section: &str, r: &Value) -> Vec<Value> {
                 list.push(simple("unblock", "Снять административную блокировку"));
             } else if matches!(stat, "active" | "frozen") {
                 list.push(simple("block", "Заблокировать операции по карте"));
+            }
+            if r["admin_locked"] != 1
+                && r["owner_status"] != "frozen"
+                && r["replacement_id"].is_null()
+            {
+                list.push(action(
+                    "reissue",
+                    "Перевыпустить на том же счёте",
+                    vec![field("version", "Текущая версия карты (в карточке)")],
+                ));
             }
             if r["owner_status"] != "closed" {
                 list.push(action(
@@ -596,6 +616,37 @@ async fn card_change(
     action: &str,
     body: &Value,
 ) -> Api<Option<Mutation>> {
+    if id == "new" && action == "issue" {
+        let deposit = Uuid::parse_str(cleaned(body, "deposit_id", 36, 36)?)
+            .map_err(|_| bad("invalid_deposit"))?;
+        let design = cleaned(body, "design", 4, 12)?;
+        let multi = number(body, "multicurrency", 0, 1)? == 1;
+        let result = velora_sqlite_core::business::issue_card_via_control(
+            tx,
+            &actor.user_id,
+            deposit,
+            design,
+            multi,
+        )
+        .await?;
+        return Ok(change("not_issued", "active", result));
+    }
+    if action == "reissue" {
+        let previous = Uuid::parse_str(id).map_err(|_| not_found())?;
+        let stat: String = sqlx::query_scalar("SELECT status FROM virtual_cards WHERE id=?")
+            .bind(id)
+            .fetch_optional(&mut **tx)
+            .await?
+            .ok_or_else(not_found)?;
+        let r = velora_sqlite_core::business::reissue_card_via_control(
+            tx,
+            &actor.user_id,
+            previous,
+            number(body, "version", 1, i64::MAX)?,
+        )
+        .await?;
+        return Ok(change(&stat, "replaced", r));
+    }
     if action == "close" {
         let card = Uuid::parse_str(id).map_err(|_| not_found())?;
         let (old,): (String,) = sqlx::query_as("SELECT status FROM virtual_cards WHERE id=?")
@@ -1179,6 +1230,8 @@ mod tests {
             .execute(pool)
             .await
             .unwrap();
+        // A legacy restriction must deny even a session inserted before the restriction.
+        assert!(core::business::cards(pool, &[2; 32]).await.is_err());
         let susp = detail(pool, "users", &customer.user_id)
             .await
             .unwrap()
@@ -1451,6 +1504,50 @@ mod tests {
             .unwrap();
         assert_eq!(result["record"]["status"], "authorized");
         assert_eq!(result["record"]["events"].as_array().unwrap().len(), 2);
+        assert_eq!(result["record"]["returned_minor"], "0");
+        core::network::step(pool, &owner, payment, "capture", None, None)
+            .await
+            .unwrap();
+        let operator = test_user(pool, "control_return_operator", &[24; 32])
+            .await
+            .user_id;
+        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+        core::control_finance::refund_in_tx(
+            &mut tx,
+            &operator,
+            payment,
+            100,
+            Uuid::new_v4(),
+            "Test partial return",
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        let partial = detail(pool, "fast-pay", &payment.to_string())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(partial["record"]["returned_minor"], "100");
+        assert_eq!(partial["record"]["status"], "captured");
+        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+        core::control_finance::refund_in_tx(
+            &mut tx,
+            &operator,
+            payment,
+            137,
+            Uuid::new_v4(),
+            "Test exact remainder return",
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        let refunded = list(pool, "fast-pay", "refunded", 1, "-returned_minor")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(refunded["total"], 1);
+        assert_eq!(refunded["rows"][0]["returned_minor"], "237");
+        assert_eq!(refunded["rows"][0]["status"], "refunded");
     }
 
     #[tokio::test]
@@ -1659,5 +1756,113 @@ mod tests {
                 .await
                 .unwrap();
         assert_eq!(reserves, 1);
+    }
+
+    #[tokio::test]
+    async fn supervised_card_issue_and_reissue_preserve_owner_and_roll_back_old_card() {
+        let db = TestDb::new().await;
+        let pool = &db.1;
+        let operator = crate::control_access::test_actor(
+            test_user(pool, "control_issuer", &[51; 32]).await.user_id,
+        );
+        let owner = test_user(pool, "card_reissue_owner", &[52; 32]).await;
+        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+        let body = json!({"deposit_id":owner.account_id,"design":"azure","multicurrency":"1","reason":"Supervised test issue"});
+        let result = mutate(&mut tx, &operator, "cards", "new", "issue", &body)
+            .await
+            .unwrap()
+            .unwrap()
+            .response;
+        let old = result["id"].as_str().unwrap();
+        assert!(!result.to_string().contains("number"));
+        assert!(!result.to_string().contains("cvv"));
+        tx.commit().await.unwrap();
+
+        for _ in 0..4 {
+            issue(pool, &[52; 32]).await;
+        }
+        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+        let stale = json!({"version":"2","reason":"Replacement request"});
+        let replace = json!({"version":"1","reason":"Replacement request"});
+        assert!(mutate(&mut tx, &operator, "cards", "new", "issue", &body)
+            .await
+            .is_err());
+        assert!(mutate(&mut tx, &operator, "cards", old, "reissue", &stale)
+            .await
+            .is_err());
+        sqlx::query("UPDATE institution_licenses SET status='suspended' WHERE institution_id='velora' AND kind='card_issuance'")
+            .execute(&mut *tx).await.unwrap();
+        assert!(
+            mutate(&mut tx, &operator, "cards", old, "reissue", &replace)
+                .await
+                .is_err()
+        );
+        tx.commit().await.unwrap();
+        let record = detail(pool, "cards", old).await.unwrap().unwrap();
+        assert_eq!(record["record"]["owner_status"], "active");
+        assert!(record["record"]["replacement_id"].is_null());
+
+        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+        sqlx::query("UPDATE institution_licenses SET status='active' WHERE institution_id='velora' AND kind='card_issuance'")
+            .execute(&mut *tx).await.unwrap();
+        let block = json!({"reason":"Testing blocked replacement"});
+        mutate(&mut tx, &operator, "cards", old, "block", &block)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(
+            mutate(&mut tx, &operator, "cards", old, "reissue", &replace)
+                .await
+                .is_err()
+        );
+        mutate(&mut tx, &operator, "cards", old, "unblock", &block)
+            .await
+            .unwrap()
+            .unwrap();
+        let replacement = mutate(&mut tx, &operator, "cards", old, "reissue", &replace)
+            .await
+            .unwrap()
+            .unwrap()
+            .response;
+        let new_id = replacement["id"].as_str().unwrap();
+        assert_ne!(new_id, old);
+        assert!(mutate(&mut tx, &operator, "cards", old, "reissue", &stale)
+            .await
+            .is_err());
+        tx.commit().await.unwrap();
+
+        let active: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM virtual_cards WHERE owner_id=? AND status='active'",
+        )
+        .bind(&owner.user_id)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert_eq!(active, 5);
+        let row: (String, String, String, String, bool) = sqlx::query_as(
+            "SELECT c.owner_id,c.account_id,e.actor,v.number,
+             EXISTS(SELECT 1 FROM virtual_multicurrency_cards WHERE card_id=c.id)
+             FROM virtual_cards c JOIN card_events e ON e.card_id=c.id AND e.action='issued'
+             JOIN virtual_card_numbers v ON v.card_id=c.id WHERE c.id=?",
+        )
+        .bind(new_id)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert_eq!(row.0, owner.user_id);
+        assert_eq!(row.1, owner.account_id);
+        assert_eq!(row.2, operator.user_id);
+        assert!(row.4);
+        let old_number: String =
+            sqlx::query_scalar("SELECT number FROM virtual_card_numbers WHERE card_id=?")
+                .bind(old)
+                .fetch_one(pool)
+                .await
+                .unwrap();
+        assert_ne!(old_number, row.3);
+        assert!(!replacement.to_string().contains(&row.3));
+        let old_record = detail(pool, "cards", old).await.unwrap().unwrap();
+        assert_eq!(old_record["record"]["owner_status"], "closed");
+        assert_eq!(old_record["record"]["replacement_id"], new_id);
     }
 }

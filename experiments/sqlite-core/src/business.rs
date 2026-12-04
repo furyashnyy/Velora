@@ -60,13 +60,125 @@ pub async fn card_detail(pool:&SqlitePool,t:&[u8],card:Uuid)->Result<Value>{
 pub async fn issue_card(pool:&SqlitePool,t:&[u8],key:Uuid,design:&str,network:&str,currency:&str)->Result<Value>{
  issue_card_in_bank(pool,t,key,design,network,currency,"velora",false).await
 }
-pub async fn issue_card_in_bank(pool:&SqlitePool,t:&[u8],key:Uuid,design:&str,network:&str,currency:&str,bank:&str,multicurrency:bool)->Result<Value>{
- if !matches!(design,"azure"|"midnight"|"lilac")||!card_network_currency(network,currency)||(multicurrency&&(bank!="velora"||network!="velora"||currency!="SIM:VLR")){return Err(Error::Invalid);}let mut tx=writer(pool).await?;let u=actor(&mut tx,t).await?;let key=key.to_string();
- let prior:Option<(String,String,String,String,String,bool)>=sqlx::query_as("SELECT c.id,c.design,c.network,c.currency,a.book,EXISTS(SELECT 1 FROM virtual_multicurrency_cards m WHERE m.card_id=c.id) FROM virtual_cards c JOIN accounts a ON a.id=c.account_id WHERE c.owner_id=? AND c.issue_key=?").bind(&u).bind(&key).fetch_optional(&mut *tx).await?;if let Some((c,d,n,cur,b,m))=prior{if d!=design||n!=network||cur!=currency||b!=bank||m!=multicurrency{return Err(Error::IdempotencyConflict);}tx.commit().await?;return Ok(json!({"id":c,"replayed":true}));}
- let a:String=sqlx::query_scalar("SELECT a.id FROM accounts a JOIN institutions i ON i.id=a.book JOIN institution_licenses l ON l.institution_id=i.id AND l.kind='deposit' AND l.status='active' WHERE a.owner_id=? AND a.kind='deposit' AND a.book=? AND a.currency=? AND (a.book='velora' OR (a.currency='SIM:VLR' AND i.kind='commercial_bank' AND EXISTS(SELECT 1 FROM bank_reserve_accounts r WHERE r.bank_id=a.book)))").bind(&u).bind(bank).bind(currency).fetch_optional(&mut *tx).await?.ok_or(Error::AccountNotFound)?;
- if !card_license(&mut tx).await?{return Err(Error::LicenseUnavailable);}let count:i64=sqlx::query_scalar("SELECT count(*) FROM virtual_cards WHERE owner_id=? AND status<>'closed'").bind(&u).fetch_one(&mut *tx).await?;if count>=5{return Err(Error::Limit);}
- let c=id();sqlx::query("INSERT INTO virtual_cards(id,owner_id,account_id,issue_key,design,network,currency) VALUES(?,?,?,?,?,?,?)").bind(&c).bind(&u).bind(a).bind(key).bind(design).bind(network).bind(currency).execute(&mut *tx).await?;if multicurrency {sqlx::query("INSERT INTO virtual_multicurrency_cards(card_id) VALUES(?)").bind(&c).execute(&mut *tx).await?;}card_event(&mut tx,&u,&c,"issued",1).await?;tx.commit().await?;Ok(json!({"id":c,"replayed":false}))
+#[derive(Clone,Copy)]
+struct CardIssue<'a> {
+    design:&'a str, network:&'a str, currency:&'a str, bank:&'a str, multicurrency:bool,
 }
+impl CardIssue<'_> {
+    fn valid(self)->bool {
+        matches!(self.design,"azure"|"midnight"|"lilac") && card_network_currency(self.network,self.currency)
+        && (!self.multicurrency || (self.bank=="velora" && self.network=="velora" && self.currency=="SIM:VLR"))
+    }
+}
+pub async fn issue_card_in_bank(pool:&SqlitePool,t:&[u8],key:Uuid,design:&str,network:&str,currency:&str,bank:&str,multicurrency:bool)->Result<Value>{
+    let issue=CardIssue{design,network,currency,bank,multicurrency};
+    if !issue.valid(){return Err(Error::Invalid);}
+    let mut tx=writer(pool).await?;
+    let owner=actor(&mut tx,t).await?;
+    let result=issue_card_in_tx(&mut tx,&owner,key,issue,None).await?;
+    tx.commit().await?;
+    Ok(result)
+}
+async fn issue_card_in_tx(tx:&mut Transaction<'_,Sqlite>,owner:&str,key:Uuid,issue:CardIssue<'_>,
+    control:Option<(&str,Option<&str>)>)->Result<Value>{
+    let CardIssue{design,network,currency,bank,multicurrency}=issue;
+    if !issue.valid(){return Err(Error::Invalid);}
+    let key=key.to_string();
+    let prior:Option<(String,String,String,String,String,bool)>=sqlx::query_as(
+        "SELECT c.id,c.design,c.network,c.currency,a.book,EXISTS(SELECT 1 FROM virtual_multicurrency_cards m WHERE m.card_id=c.id)
+         FROM virtual_cards c JOIN accounts a ON a.id=c.account_id WHERE c.owner_id=? AND c.issue_key=?")
+        .bind(owner).bind(&key).fetch_optional(&mut **tx).await?;
+    if let Some((c,d,n,cur,b,m))=prior {
+        if d!=design||n!=network||cur!=currency||b!=bank||m!=multicurrency||control.is_some(){return Err(Error::IdempotencyConflict);}
+        return Ok(json!({"id":c,"replayed":true}));
+    }
+    let a:String=sqlx::query_scalar(
+        "SELECT a.id FROM accounts a JOIN institutions i ON i.id=a.book JOIN institution_licenses l
+         ON l.institution_id=i.id AND l.kind='deposit' AND l.status='active'
+         WHERE a.owner_id=? AND a.kind='deposit' AND a.book=? AND a.currency=? AND
+         (a.book='velora' OR (a.currency='SIM:VLR' AND i.kind='commercial_bank'
+         AND EXISTS(SELECT 1 FROM bank_reserve_accounts r WHERE r.bank_id=a.book)))")
+        .bind(owner).bind(bank).bind(currency).fetch_optional(&mut **tx).await?.ok_or(Error::AccountNotFound)?;
+    if !card_license(tx).await?{return Err(Error::LicenseUnavailable);}
+    let count:i64=sqlx::query_scalar("SELECT count(*) FROM virtual_cards WHERE owner_id=? AND status<>'closed'")
+        .bind(owner).fetch_one(&mut **tx).await?;
+    if count>=5{return Err(Error::Limit);}
+    let c=id();
+    sqlx::query("INSERT INTO virtual_cards(id,owner_id,account_id,issue_key,design,network,currency) VALUES(?,?,?,?,?,?,?)")
+        .bind(&c).bind(owner).bind(a).bind(key).bind(design).bind(network).bind(currency).execute(&mut **tx).await?;
+    if multicurrency {
+        sqlx::query("INSERT INTO virtual_multicurrency_cards(card_id) VALUES(?)").bind(&c).execute(&mut **tx).await?;
+    }
+    let event_actor=if let Some((operator,previous))=control {
+        sqlx::query("INSERT INTO control_card_issuances(card_id,actor_id,replaces_card_id) VALUES(?,?,?)")
+            .bind(&c).bind(operator).bind(previous).execute(&mut **tx).await?;
+        operator
+    } else {owner};
+    card_event(tx,event_actor,&c,"issued",1).await?;
+    Ok(json!({"id":c,"replayed":false}))
+}
+fn control_card_network(currency:&str)->Result<&'static str>{
+    ["velora","nova","elion"].into_iter().find(|n|card_network_currency(n,currency)).ok_or(Error::Invalid)
+}
+async fn ensure_control_card_owner(tx:&mut Transaction<'_,Sqlite>,operator:&str,owner:&str)->Result<()> {
+    if operator==owner{return Err(Error::ScopeDenied);}
+    let active:bool=sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM users u WHERE u.id=? AND u.deleted_at IS NULL AND u.deletion_due_at IS NULL
+          AND u.deletion_requested_at IS NULL AND NOT EXISTS(SELECT 1 FROM admin_suspensions s WHERE s.user_id=u.id)
+          AND NOT EXISTS(SELECT 1 FROM admin_principals p WHERE p.user_id=u.id))")
+        .bind(owner).fetch_one(&mut **tx).await?;
+    if !active{return Err(Error::NotFound);}
+    Ok(())
+}
+/// Like ordinary issuance, only an already existing deposit with an eligible
+/// issuer/network can back this card. The authenticated operator is recorded,
+/// never impersonates the holder, and receives no card credentials.
+pub async fn issue_card_via_control(tx:&mut Transaction<'_,Sqlite>,operator:&str,deposit_id:Uuid,design:&str,
+    multicurrency:bool)->Result<Value>{
+    let (owner,bank,currency):(String,String,String)=sqlx::query_as(
+        "SELECT owner_id,book,currency FROM accounts WHERE id=? AND kind='deposit'")
+        .bind(deposit_id.to_string()).fetch_optional(&mut **tx).await?.ok_or(Error::AccountNotFound)?;
+    ensure_control_card_owner(tx,operator,&owner).await?;
+    let issue=CardIssue{design,network:control_card_network(&currency)?,currency:&currency,bank:&bank,multicurrency};
+    issue_card_in_tx(tx,&owner,Uuid::new_v4(),issue,Some((operator,None))).await
+}
+/// Issue the replacement on the same deposit and close the old card together.
+/// The savepoint ensures even a caller that catches an issue error cannot commit
+/// an unintended closure; ordinary payments continue to own their prior holds.
+pub async fn reissue_card_via_control(tx:&mut Transaction<'_,Sqlite>,operator:&str,previous:Uuid,version:i64)->Result<Value>{
+    use sqlx::Acquire;
+    let previous_id=previous.to_string();
+    let mut swap=tx.begin().await?;
+    let p:(String,String,String,String,String,bool,String,i64,bool,bool)=sqlx::query_as(
+        "SELECT c.owner_id,a.book,c.currency,c.network,c.design,
+          EXISTS(SELECT 1 FROM virtual_multicurrency_cards WHERE card_id=c.id),c.status,c.version,
+          EXISTS(SELECT 1 FROM admin_card_locks WHERE card_id=c.id),
+          EXISTS(SELECT 1 FROM control_card_issuances WHERE replaces_card_id=c.id)
+         FROM virtual_cards c JOIN accounts a ON a.id=c.account_id WHERE c.id=?")
+        .bind(&previous_id).fetch_optional(&mut *swap).await?.ok_or(Error::NotFound)?;
+    let (owner,bank,currency,network,design,multicurrency,status,current,locked,replaced)=p;
+    if current!=version{return Err(Error::CardVersionChanged);}
+    if locked||replaced||status=="frozen"{return Err(Error::CardUnavailable);}
+    ensure_control_card_owner(&mut swap,operator,&owner).await?;
+    let result=async {
+        if status!="closed"{close_card_via_control(&mut swap,operator,previous,version).await?;}
+        let issue=CardIssue{design:&design,network:&network,currency:&currency,bank:&bank,multicurrency};
+        issue_card_in_tx(&mut swap,&owner,Uuid::new_v4(),issue,Some((operator,Some(&previous_id)))).await
+    }.await;
+    match result {
+        Ok(mut value)=>{
+            swap.commit().await?;
+            value["replaces_card_id"]=json!(previous_id);
+            value["status"]=json!("active");
+            Ok(value)
+        }
+        Err(error)=>{
+            swap.rollback().await?;
+            Err(error)
+        }
+    }
+}
+
 pub async fn change_card(pool:&SqlitePool,t:&[u8],card:Uuid,v:i64,status:&str)->Result<Value>{if !matches!(status,"active"|"frozen"|"closed"){return Err(Error::Invalid);}let mut tx=writer(pool).await?;let u=actor(&mut tx,t).await?;let c=card.to_string();let (old,version,expired):(String,i64,i64)=sqlx::query_as("SELECT status,version,expires_at<=unixepoch() FROM virtual_cards WHERE id=? AND owner_id=?").bind(&c).bind(&u).fetch_optional(&mut *tx).await?.ok_or(Error::NotFound)?;if version!=v{return Err(Error::CardVersionChanged);}if old==status{tx.commit().await?;return Ok(json!({"id":c,"status":status,"version":v}));}if old=="closed"||(status=="active"&&(expired!=0||!card_license(&mut tx).await?)){return Err(Error::CardUnavailable);}if status=="active"&&sqlx::query_scalar::<_,i64>("SELECT EXISTS(SELECT 1 FROM admin_card_locks WHERE card_id=?)").bind(&c).fetch_one(&mut *tx).await?!=0{return Err(Error::CardUnavailable);}let next=v.checked_add(1).ok_or(Error::Invalid)?;sqlx::query("UPDATE virtual_cards SET status=?,version=? WHERE id=? AND owner_id=? AND version=?").bind(status).bind(next).bind(&c).bind(&u).bind(v).execute(&mut *tx).await?;card_event(&mut tx,&u,&c,status,next).await?;tx.commit().await?;Ok(json!({"id":c,"status":status,"version":next}))}
 
 /// Records the ordinary immutable card and outbox events within the caller's
