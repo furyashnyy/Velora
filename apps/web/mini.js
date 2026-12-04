@@ -8,6 +8,7 @@
  const namespace=encodeURIComponent(telegramId);
  const STORE='velora.mini.session.'+namespace, SIGNED_OUT='velora.mini.signed-out.'+namespace;
  const requestedView=new URLSearchParams(location.search).get('view');
+ if(requestedView==='control')return; // The control launch has a separate, signed entry flow.
  const fastPayMode=requestedView==='fast-pay';
  const fullBank=document.body.dataset.fullBank==='true';
  let liteCursor=null,litePaged=false;

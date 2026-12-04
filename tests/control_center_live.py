@@ -147,9 +147,30 @@ def test_control(binary, env):
     visitor_id = attach_test_telegram(db_path,visitor['username'],TEST_TELEGRAM+1)
     with run(binary, {**env, 'TELEGRAM_OWNER_ID': str(TEST_TELEGRAM)}) as port:
         assert api(port, '/control')[0] == 404
-        assert api(port, '/mini/control')[0] == 200
-        html=api(port, '/mini/control')[1]
-        assert b'/assets/control-mini-entry.js' in html and b'https://telegram.org/js/telegram-web-app.js' in html
+        missing, not_found = api(port, '/mini/control')
+        assert missing == 404 and 'Страница не найдена'.encode() in not_found and b'control-mini-entry.js' not in not_found
+        assert api(port, '/mini/control', headers=bank_cookie(ordinary_token))[0] == 404
+        assert request(port, BANK, 'HEAD', '/mini/control') == (404,None,b'')
+        assert api(port, '/some-ordinary-404', headers={'Accept':'text/html'})[1] == not_found.replace(b'href="/mini"',b'href="/"')
+        assert api(port, '/api/v1/some-ordinary-404', headers={'Accept':'text/html'})[1] == b''
+        def enter(tid, origin=None):
+            conn = http.client.HTTPConnection('127.0.0.1', port, timeout=10)
+            try:
+                conn.request('POST', PREFIX+'/enter', json.dumps({'init_data':signed_telegram(tid)}), {
+                    'Host':BANK, 'Origin':origin or 'https://'+BANK, 'Content-Type':'application/json'})
+                r = conn.getresponse()
+                return r.status, r.getheader('Set-Cookie')
+            finally:
+                conn.close()
+        assert enter(TEST_TELEGRAM+1) == (404,None)
+        assert enter(TEST_TELEGRAM, 'https://other.invalid') == (404,None)
+        code, entry = enter(TEST_TELEGRAM)
+        assert code == 204 and all(flag in entry for flag in ('HttpOnly','Secure','Partitioned'))
+        ticket = entry.split(';',1)[0]
+        assert api(port, PREFIX+'/bootstrap', headers={'Cookie':ticket})[0] == 403
+        assert api(port, '/mini/control', headers={'Cookie':ticket+'a'})[0] == 404
+        code, html = api(port, '/mini/control', headers={'Cookie':ticket})
+        assert code == 200 and b'/assets/control-mini-entry.js' in html and b'https://telegram.org/js/telegram-web-app.js' in html
         assert api(port, '/assets/control-center.js')[0] == 200
         assert api(port, '/assets/control-center.css')[0] == 200
         assert api(port, '/bank')[0] == api(port, '/mini')[0] == 200
@@ -163,6 +184,7 @@ def test_control(binary, env):
         with sqlite3.connect(db_path) as db:
             db.execute("DELETE FROM mini_consents WHERE user_id=?", (owner_id,))
         assert ok(menu()) == {'visible':True,'setup':'enable_mini'}
+        assert api(port, '/mini/control', headers={'Cookie':ticket})[0] == 404
         with sqlite3.connect(db_path) as db:
             db.execute("INSERT INTO mini_consents(user_id) VALUES(?)", (owner_id,))
         assert menu(age=301)[0] == 403

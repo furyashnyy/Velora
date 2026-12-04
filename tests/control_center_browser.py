@@ -53,8 +53,8 @@ def main():
                 sdk='https://telegram.org/js/telegram-web-app.js'
                 assert page.request.get(base+'/control').status==404
                 page.route(sdk,lambda route:route.fulfill(body="window.Telegram={WebApp:{initData:''}}",content_type="application/javascript"))
-                page.goto(base+'/mini/control')
-                expect(page.get_by_text('Откройте консоль по кнопке в личном чате с ботом Velora.')).to_be_visible()
+                assert page.goto(base+'/mini/control').status == 404
+                expect(page.get_by_role('heading',name='Страница не найдена')).to_be_visible()
                 expect(page.locator('#access')).not_to_be_attached()
                 page.unroute(sdk)
                 init=signed_telegram()
@@ -70,7 +70,7 @@ def main():
                 if frame_mode:
                     host_page='https://web.telegram.org/velora-local-fixture'
                     root_page.route(host_page,lambda route:route.fulfill(
-                        content_type='text/html',body='<iframe style="width:100%;height:100vh;border:0" id="velora-frame" src="'+base+'/mini/control"></iframe>'))
+                        content_type='text/html',body='<iframe style="width:100%;height:100vh;border:0" id="velora-frame" src="'+base+'/mini?view=control"></iframe>'))
                     root_page.goto(host_page)
                     expect(root_page.frame_locator('#velora-frame').locator('#access')).to_be_visible(timeout=7000)
                     page=root_page.frame(url=base+'/mini/control')

@@ -88,7 +88,7 @@ def check():
                 console.add_cookies([{"name": SESSION, "value": admin, "domain": BANK, "path": "/",
                                       "secure": True, "httpOnly": True, "sameSite": "None"}])
                 ctrl = console.new_page()
-                ctrl.goto("https://" + BANK + "/mini/control")
+                ctrl.goto("https://" + BANK + "/mini?view=control")
                 ctrl.get_by_role("button", name="Экономика", exact=True).click()
                 ctrl.get_by_role("button", name="Подписки на тарифы", exact=True).click()
                 ctrl.get_by_text("Test 101", exact=True).click()

@@ -83,9 +83,9 @@ async fn menu_markup(app:&App,id:i64)->Value {
     ];
     if let Some(url)=mini::launch_url(app){rows.push(json!([{"text":"Открыть Velora","web_app":{"url":url}}]));}
     if let Some(url)=mini::fast_pay_url(app).await{rows.push(json!([{"text":"Velora Fast Pay · Сканировать QR","web_app":{"url":url}}]));}
-    if let Some(url)=control_center::mini_launch_url(app) {
-        if control_mini_access::eligible_telegram(app,id).await {
-            rows.push(json!([{"text":"Консоль управления","web_app":{"url":url}}]));
+    if control_center::mini_launch_url(app).is_some() && control_mini_access::eligible_telegram(app,id).await {
+        if let Some(url)=mini::launch_url(app) {
+            rows.push(json!([{"text":"Консоль управления","web_app":{"url":format!("{url}?view=control")}}]));
         }
     }
     json!({"inline_keyboard":rows})

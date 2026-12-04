@@ -51,8 +51,8 @@ pub(crate) fn mini_launch_url(app:&App) -> Option<String> {
     Some(url.join("/mini/control").ok()?.to_string())
 }
 
-pub(crate) async fn page(State(app):State<App>) -> Api<Html<String>> {
-    mini_launch_url(&app).ok_or_else(not_found)?;
+pub(crate) async fn page(State(app):State<App>, h:HeaderMap) -> Api<Html<String>> {
+    if !crate::control_mini_access::page_allowed(&app, &h).await { return Err(not_found()); }
     Ok(Html(include_str!("../../web/control-center.html").replace(
         r#"<script src="/assets/control-center.js" defer></script>"#,
         concat!(r#"<script src="https://telegram.org/js/telegram-web-app.js" defer></script>"#,

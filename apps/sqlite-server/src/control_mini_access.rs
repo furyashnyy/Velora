@@ -8,7 +8,7 @@ use axum::{
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
-use ring::rand::{SecureRandom, SystemRandom};
+use ring::{hmac, rand::{SecureRandom, SystemRandom}};
 use serde::Deserialize;
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -17,6 +17,8 @@ use std::collections::BTreeSet;
 
 const TTL: i64 = 300;
 const COOKIE: &str = "__Host-velora_control";
+const ENTRY_COOKIE: &str = "__Host-velora_control_entry";
+const ENTRY_TTL: u64 = 300;
 const ELIGIBLE: &str = "
  SELECT u.id,u.username,m.role,f.id FROM telegram_links l
  JOIN users u ON u.id=l.user_id
@@ -160,6 +162,59 @@ pub(crate) async fn menu(
         _ => return Ok(Json(json!({"visible":false}))),
     };
     Ok(Json(json!({"visible":true,"setup":setup})))
+}
+
+fn entry_key(key: &[u8; 32]) -> hmac::Key {
+    let root = hmac::Key::new(hmac::HMAC_SHA256, key);
+    let derived = hmac::sign(&root, b"velora:control-mini-entry:v1");
+    hmac::Key::new(hmac::HMAC_SHA256, derived.as_ref())
+}
+
+fn unix_time() -> Option<u64> {
+    Some(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_secs())
+}
+
+fn entry_id(key: &[u8; 32], value: &str, now: u64) -> Option<i64> {
+    let (claims, signature) = value.split_once('~')?;
+    if claims.len() > 42 || signature.len() != 64 || !signature.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let raw = (0..64).step_by(2)
+        .map(|offset| u8::from_str_radix(&signature[offset..offset+2], 16))
+        .collect::<Result<Vec<_>, _>>().ok()?;
+    hmac::verify(&entry_key(key), claims.as_bytes(), &raw).ok()?;
+    let (id, issued) = claims.split_once('.')?;
+    let (id, issued) = (id.parse::<i64>().ok()?, issued.parse::<u64>().ok()?);
+    (id > 0 && now.checked_sub(issued)? < ENTRY_TTL).then_some(id)
+}
+
+pub(crate) async fn page_allowed(app: &App, h: &HeaderMap) -> bool {
+    let Some(key) = &app.mfa_key else { return false };
+    let Some(value) = browser::cookie(h, ENTRY_COOKIE) else { return false };
+    let Some(id) = unix_time().and_then(|now| entry_id(key, value, now)) else { return false };
+    eligible_telegram(app, id).await
+}
+
+pub(crate) async fn enter(
+    State(app): State<App>,
+    h: HeaderMap,
+    Json(input): Json<MenuLaunch>,
+) -> Api<Response> {
+    let hidden = || ApiError(StatusCode::NOT_FOUND, "not_found");
+    same_origin(&app, &h).map_err(|_| hidden())?;
+    let bot = crate::telegram::bot_token().ok_or_else(hidden)?;
+    let (id, _) = core::telegram::verify_init(&input.init_data, &bot).map_err(|_| hidden())?;
+    if !eligible_telegram(&app, id).await { return Err(hidden()); }
+    let key = app.mfa_key.as_ref().ok_or_else(hidden)?;
+    let claims = format!("{id}.{}", unix_time().ok_or_else(hidden)?);
+    let signature: String = hmac::sign(&entry_key(key), claims.as_bytes()).as_ref()
+        .iter().map(|b| format!("{b:02x}")).collect();
+    // This cookie opens only the HTML login shell, not any control API.
+    let mut response = StatusCode::NO_CONTENT.into_response();
+    response.headers_mut().insert(header::SET_COOKIE, HeaderValue::from_str(&format!(
+        "{ENTRY_COOKIE}={claims}~{signature}; Secure; HttpOnly; SameSite=None; Partitioned; Path=/; Max-Age={ENTRY_TTL}"
+    )).expect("generated cookie value"));
+    Ok(response)
 }
 
 async fn load(tx: &mut Transaction<'_, Sqlite>, token: &str) -> Api<ControlActor> {
@@ -546,6 +601,19 @@ mod tests {
                 .unwrap();
         }
         (uid, secret)
+    }
+    #[test]
+    fn entry_ticket_rejects_modified_and_expired_claims() {
+        let key = [11; 32];
+        let claims = "54321.1000";
+        let signature: String = hmac::sign(&entry_key(&key), claims.as_bytes()).as_ref()
+            .iter().map(|b| format!("{b:02x}")).collect();
+        let ticket = format!("{claims}~{signature}");
+        assert_eq!(entry_id(&key, &ticket, 1299), Some(54321));
+        assert_eq!(entry_id(&key, &ticket, 1300), None);
+        assert_eq!(entry_id(&key, &ticket, 999), None);
+        assert_eq!(entry_id(&key, &ticket.replace("54321", "54322"), 1000), None);
+        assert_eq!(entry_id(&[12; 32], &ticket, 1000), None);
     }
     #[tokio::test]
     async fn signed_mini_launch_is_scope_bound_and_only_used_once() {

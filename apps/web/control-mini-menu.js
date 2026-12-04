@@ -5,7 +5,35 @@
   const button = document.getElementById("mini-control-open");
   const note = document.getElementById("mini-control-note");
   const initData = window.Telegram?.WebApp?.initData;
-  if (!menu || !button || !note || typeof initData !== "string" || !initData || initData.length > 8192) return;
+  const direct = location.pathname === "/mini" && new URLSearchParams(location.search).get("view") === "control";
+  const signed = typeof initData === "string" && initData.length > 0 && initData.length <= 8192;
+
+  async function enter() {
+    if (!signed) return false;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 6000);
+    try {
+      const response = await fetch("/api/v1/control/enter", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({init_data: initData}),
+        credentials: "same-origin",
+        cache: "no-store",
+        redirect: "error",
+        signal: controller.signal
+      });
+      return response.status === 204;
+    } catch { return false; }
+    finally { clearTimeout(timeout); }
+  }
+
+  if (direct) {
+    // The bot opens a Telegram launch page so the fresh signed launch can
+    // be sent as POST data without ever exposing it in a query or link.
+    void enter().then(() => location.replace("/mini/control"));
+    return;
+  }
+  if (!menu || !button || !note || !signed) return;
 
   const instructions = {
     link_telegram: "Привяжите этот Telegram к своему аккаунту Velora и откройте Mini App заново.",
@@ -60,7 +88,14 @@
       return;
     }
     if (setup === null) {
-      location.assign("/mini/control");
+      button.disabled = true;
+      const allowed = await enter();
+      button.disabled = false;
+      if (allowed) location.assign("/mini/control");
+      else {
+        note.textContent = "Не удалось открыть панель. Закройте Mini App и откройте его заново из Telegram.";
+        note.hidden = false;
+      }
       return;
     }
     note.textContent = instructions[setup] || "Не удалось проверить доступ к панели.";

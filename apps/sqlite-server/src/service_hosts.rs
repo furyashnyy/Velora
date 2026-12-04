@@ -166,7 +166,7 @@ fn merchant_api(method: &Method, path: &str) -> bool {
 
 fn allowed(surface: Surface, method: &Method, path: &str) -> bool {
     if path == "/healthz" || path == "/api/v1/service-links" || path == "/assets/style.css"
-        || path == "/assets/history-sheet.js" || path == "/assets/interaction.css" || path == "/assets/velora-mark.svg" || path == "/assets/i18n.js" {
+        || path == "/assets/error.css" || path == "/assets/history-sheet.js" || path == "/assets/interaction.css" || path == "/assets/velora-mark.svg" || path == "/assets/i18n.js" {
         return true;
     }
     if document_surface(path) == Some(surface) { return true; }
