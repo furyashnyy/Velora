@@ -22,9 +22,9 @@ pub(crate) async fn css() -> impl IntoResponse {
 pub(crate) async fn detail(State(app): State<App>, RoutePath(id): RoutePath<Uuid>) -> Api<Json<Value>> {
     throttle(&app, "public_checkout", 600).await?;
     let raw: String = sqlx::query_scalar(
-        "SELECT json_object('id',id,'card_authorization',json(CASE card_authorization WHEN 1 THEN 'true' ELSE 'false' END),'captured_amount_minor',CAST((SELECT a.captured_amount FROM payment_actuals a WHERE a.id=payment_context.id) AS TEXT),'authorization_hold_seconds',authorization_hold_seconds,'verification_only',json(CASE verification_only WHEN 1 THEN 'true' ELSE 'false' END),'hold_expires_at',CASE WHEN buyer IS NOT NULL THEN COALESCE(hold_expires_at,expires_at) END,'amount_minor',CAST(amount AS TEXT),'merchant',merchant,\
+        "SELECT json_object('id',id,'card_authorization',json(CASE card_authorization WHEN 1 THEN 'true' ELSE 'false' END),'returned_amount_minor',CAST((SELECT returned_minor FROM control_payment_return_display WHERE id=payment_context.id) AS TEXT),'captured_amount_minor',CAST((SELECT a.captured_amount FROM payment_actuals a WHERE a.id=payment_context.id) AS TEXT),'authorization_hold_seconds',authorization_hold_seconds,'verification_only',json(CASE verification_only WHEN 1 THEN 'true' ELSE 'false' END),'hold_expires_at',CASE WHEN buyer IS NOT NULL THEN COALESCE(hold_expires_at,expires_at) END,'amount_minor',CAST(amount AS TEXT),'merchant',merchant,\
         'terminal',terminal,'description',description,'currency','SIM:VLR',\
-        'status',CASE WHEN (status='pending' OR (status='authorized' AND authorization_hold_seconds IS NULL AND card_authorization=0)) AND expires_at<=unixepoch() THEN 'expired' ELSE status END,\
+        'status',CASE WHEN (status='pending' OR (status='authorized' AND authorization_hold_seconds IS NULL AND card_authorization=0)) AND expires_at<=unixepoch() THEN 'expired' WHEN (SELECT fully_refunded FROM control_payment_return_display WHERE id=payment_context.id) THEN 'refunded' ELSE status END,\
         'expires_at',strftime('%Y-%m-%dT%H:%M:%SZ',expires_at,'unixepoch')) FROM payment_context WHERE id=?")
         .bind(id.to_string()).fetch_optional(&app.db).await?
         .ok_or(ApiError(StatusCode::NOT_FOUND, "payment_not_found"))?;

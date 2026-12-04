@@ -107,8 +107,11 @@ async fn step_with_method(tx:&mut Transaction<'_,Sqlite>,u:Option<&str>,pid:&str
     capture_amount=Some(amount);
   }
   if action=="refund" {
-    let fee:i64=sqlx::query_scalar("SELECT fee_minor FROM payment_actuals WHERE id=?").bind(pid).fetch_one(&mut **tx).await?;
-    if balance(tx,&p.merchant_account).await?<captured.ok_or(Error::Invalid)?-fee{return Err(Error::InsufficientFunds);}
+    let u=u.ok_or(Error::Unauthorized)?;
+    if let Some(result)=control_finance::finish_network_refund_in_tx(tx,u,pid).await? { return Ok(result); }
+    let (fee,rolling):(i64,i64)=sqlx::query_as("SELECT captured_fee,reserve_available FROM control_payment_return_context WHERE id=?")
+        .bind(pid).fetch_one(&mut **tx).await?;
+    if balance(tx,&p.merchant_account).await?<captured.ok_or(Error::Invalid)?-fee-rolling{return Err(Error::InsufficientFunds);}
   }
 
  }
