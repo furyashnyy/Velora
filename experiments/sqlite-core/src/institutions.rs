@@ -7,7 +7,18 @@ fn valid_text(s:&str,min:usize,max:usize)->bool{(min..=max).contains(&s.chars().
 pub async fn bank_quote(pool:&SqlitePool,t:&[u8])->Result<Value>{let mut tx=pool.begin().await?;actor(&mut tx,t).await?;let (fee,capital,collateral,version)=terms(&mut tx).await?;tx.commit().await?;Ok(json!({"currency":"SIM:VLR","fee_minor":fee.to_string(),"capital_minor":capital.to_string(),"collateral_minor":collateral.to_string(),"version":version,"total_minor":(fee+capital+collateral).to_string()}))}
 async fn terms(tx:&mut Transaction<'_,Sqlite>)->Result<(i64,i64,i64,i64)>{Ok(sqlx::query_as("SELECT (SELECT value FROM settings WHERE key='bank_fee_minor'),(SELECT value FROM settings WHERE key='bank_capital_minor'),(SELECT value FROM settings WHERE key='bank_collateral_minor'),(SELECT value FROM settings WHERE key='bank_tariff_version')").fetch_one(&mut **tx).await?)}
 pub async fn submit_bank(pool:&SqlitePool,t:&[u8],key:Uuid,name:&str,version:i64)->Result<Value>{if !valid_text(name,3,64){return Err(Error::Invalid);}let mut tx=writer(pool).await?;let u=actor(&mut tx,t).await?;let k=key.to_string();let prior:Option<(String,String,i64,String)>=sqlx::query_as("SELECT id,name,tariff_version,status FROM bank_applications WHERE founder=? AND idem=?").bind(&u).bind(&k).fetch_optional(&mut *tx).await?;if let Some((i,n,v,s))=prior{if n!=name||v!=version{return Err(Error::IdempotencyConflict);}tx.commit().await?;return Ok(json!({"id":i,"status":s,"replayed":true}));}let(fee,cap,col,v)=terms(&mut tx).await?;if v!=version{return Err(Error::TariffChanged);}let (source,balance)=deposit(&mut tx,&u).await?;if balance<fee+cap+col{return Err(Error::InsufficientFunds);}let i=id();let a=id();let b=id();for h in [&a,&b]{sqlx::query("INSERT INTO accounts(id,book,currency,kind) VALUES(?,'velora','SIM:VLR','fund')").bind(h).execute(&mut *tx).await?;}sqlx::query("INSERT INTO bank_applications(id,founder,name,name_key,idem,tariff_version,fee,capital,collateral,source,capital_account,collateral_account) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").bind(&i).bind(&u).bind(name).bind(name.to_lowercase()).bind(k).bind(v).bind(fee).bind(cap).bind(col).bind(source).bind(a).bind(b).execute(&mut *tx).await?;emit(&mut tx,&i,"bank_application_submitted",json!({"application_id":i})).await?;tx.commit().await?;Ok(json!({"id":i,"status":"under_review","replayed":false}))}
-pub async fn bank_decide(pool:&SqlitePool,t:&[u8],application:Uuid,decision:&str,reason:&str)->Result<Value>{if !matches!(decision,"approve"|"reject"|"cancel")||!valid_text(reason.trim(),5,500){return Err(Error::Invalid);}let mut tx=writer(pool).await?;let u=actor(&mut tx,t).await?;let a=application.to_string();let founder:String=sqlx::query_scalar("SELECT founder FROM bank_applications WHERE id=?").bind(&a).fetch_optional(&mut *tx).await?.ok_or(Error::NotFound)?;if decision=="cancel"{if u!=founder{return Err(Error::ScopeDenied);}}else{let allowed:i64=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM regulator_members WHERE user_id=?)").bind(&u).fetch_one(&mut *tx).await?;if allowed==0||u==founder{return Err(Error::ScopeDenied);}}let prior:Option<(String,String,String)>=sqlx::query_as("SELECT reviewer,decision,reason FROM bank_decisions WHERE application_id=?").bind(&a).fetch_optional(&mut *tx).await?;let replayed=prior.is_some();if let Some((r,d,w))=prior{if r!=u||d!=decision||w!=reason.trim(){return Err(Error::Final);}}else{sqlx::query("INSERT INTO bank_decisions(application_id,reviewer,decision,reason) VALUES(?,?,?,?)").bind(&a).bind(u).bind(decision).bind(reason.trim()).execute(&mut *tx).await?;}let (status,bank):(String,Option<String>)=sqlx::query_as("SELECT status,institution_id FROM bank_applications WHERE id=?").bind(&a).fetch_one(&mut *tx).await?;tx.commit().await?;Ok(json!({"id":a,"status":status,"institution_id":bank,"replayed":replayed}))}
+pub async fn bank_decide(pool:&SqlitePool,t:&[u8],application:Uuid,decision:&str,reason:&str)->Result<Value>{
+    let mut tx=writer(pool).await?;
+    let user=actor(&mut tx,t).await?;
+    let result=bank_decide_in_tx(&mut tx,&user,application,decision,reason).await?;
+    tx.commit().await?;
+    Ok(result)
+}
+/// Run a bank decision in a caller's authenticated writer transaction, retaining
+/// the canonical regulator/founder check and atomic settlement triggers.
+pub async fn bank_decide_in_tx(tx:&mut Transaction<'_,Sqlite>,u:&str,application:Uuid,decision:&str,reason:&str)->Result<Value>{
+    if !matches!(decision,"approve"|"reject"|"cancel")||!valid_text(reason.trim(),5,500) { return Err(Error::Invalid); }
+    let a=application.to_string();let founder:String=sqlx::query_scalar("SELECT founder FROM bank_applications WHERE id=?").bind(&a).fetch_optional(&mut **tx).await?.ok_or(Error::NotFound)?;if decision=="cancel"{if u!=founder{return Err(Error::ScopeDenied);}}else{let allowed:i64=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM regulator_members WHERE user_id=?)").bind(&u).fetch_one(&mut **tx).await?;if allowed==0||u==founder{return Err(Error::ScopeDenied);}}let prior:Option<(String,String,String)>=sqlx::query_as("SELECT reviewer,decision,reason FROM bank_decisions WHERE application_id=?").bind(&a).fetch_optional(&mut **tx).await?;let replayed=prior.is_some();if let Some((r,d,w))=prior{if r!=u||d!=decision||w!=reason.trim(){return Err(Error::Final);}}else{sqlx::query("INSERT INTO bank_decisions(application_id,reviewer,decision,reason) VALUES(?,?,?,?)").bind(&a).bind(u).bind(decision).bind(reason.trim()).execute(&mut **tx).await?;}let (status,bank):(String,Option<String>)=sqlx::query_as("SELECT status,institution_id FROM bank_applications WHERE id=?").bind(&a).fetch_one(&mut **tx).await?;Ok(json!({"id":a,"status":status,"institution_id":bank,"replayed":replayed}))}
 pub async fn bank_cancel(pool:&SqlitePool,t:&[u8],application:Uuid)->Result<Value>{bank_decide(pool,t,application,"cancel","Founder cancellation").await}
 pub async fn bank_applications(pool:&SqlitePool,t:&[u8],regulator:bool)->Result<Value>{let mut tx=pool.begin().await?;let u=actor(&mut tx,t).await?;if regulator{let yes:i64=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM regulator_members WHERE user_id=?)").bind(&u).fetch_one(&mut *tx).await?;if yes==0{return Err(Error::ScopeDenied);}}let raw:String=sqlx::query_scalar("SELECT json_object('items',json(COALESCE(json_group_array(json_object('id',id,'name',name,'status',status,'institution_id',institution_id,'fee_minor',CAST(fee AS TEXT),'capital_minor',CAST(capital AS TEXT),'collateral_minor',CAST(collateral AS TEXT),'created_at',created_at)), '[]'))) FROM (SELECT * FROM bank_applications WHERE founder=? OR ?=1 ORDER BY created_at DESC LIMIT 100)").bind(u).bind(i64::from(regulator)).fetch_one(&mut *tx).await?;tx.commit().await?;parse(&raw)}
 async fn role(tx:&mut Transaction<'_,Sqlite>,bank:&str,u:&str)->Result<Option<String>>{Ok(sqlx::query_scalar("SELECT role FROM bank_management_roles WHERE bank=? AND user_id=? ORDER BY role='owner' DESC LIMIT 1").bind(bank).bind(u).fetch_optional(&mut **tx).await?)}
@@ -40,6 +51,16 @@ pub struct Charter<'a> {
 }
 
 pub async fn cb_charter(pool: &SqlitePool, token: &[u8], key: Uuid, input: Charter<'_>) -> Result<Value> {
+    let mut tx=writer(pool).await?;
+    let regulator=actor(&mut tx,token).await?;
+    let result=cb_charter_in_tx(&mut tx,&regulator,key,input).await?;
+    tx.commit().await?;
+    Ok(result)
+}
+
+/// Register a zero-supply synthetic currency within a verified regulator's writer
+/// transaction, so the control-plane decision, charter, and audit commit together.
+pub async fn cb_charter_in_tx(tx: &mut Transaction<'_,Sqlite>, regulator:&str, key: Uuid, input: Charter<'_>) -> Result<Value> {
     let code = input.code.trim().to_ascii_uppercase();
     let name = input.currency_name.trim();
     let bank_name = input.bank_name.trim();
@@ -53,57 +74,53 @@ pub async fn cb_charter(pool: &SqlitePool, token: &[u8], key: Uuid, input: Chart
     }
     let currency = format!("SIM:{code}");
     let cb = format!("cb-{}", code.to_ascii_lowercase());
-    let mut tx = writer(pool).await?;
-    let regulator = actor(&mut tx,token).await?;
     let allowed: i64 = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM regulator_members WHERE user_id=?)")
-        .bind(&regulator).fetch_one(&mut *tx).await?;
+        .bind(&regulator).fetch_one(&mut **tx).await?;
     if allowed!=1 { return Err(Error::ScopeDenied); }
     let request = json!([currency,name,bank_name,proposer,reviewer,input.daily_issue_cap]).to_string();
     let key=key.to_string();
     let prior: Option<String> = sqlx::query_scalar("SELECT request FROM currency_charters WHERE regulator=? AND idem=?")
-        .bind(&regulator).bind(&key).fetch_optional(&mut *tx).await?;
+        .bind(&regulator).bind(&key).fetch_optional(&mut **tx).await?;
     if let Some(prior)=prior {
         if prior!=request { return Err(Error::IdempotencyConflict); }
-        tx.commit().await?;
         return Ok(json!({"cb":cb,"currency":currency,"replayed":true}));
     }
     let duplicate: i64 = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM currencies WHERE code=?) OR EXISTS(SELECT 1 FROM institutions WHERE id=?)")
-        .bind(&currency).bind(&cb).fetch_one(&mut *tx).await?;
+        .bind(&currency).bind(&cb).fetch_one(&mut **tx).await?;
     if duplicate==1 { return Err(Error::Duplicate); }
     let mut roles=Vec::new();
     for (role,user) in [("proposer",proposer),("reviewer",reviewer)] {
         let user_id: String = sqlx::query_scalar("SELECT u.id FROM users u WHERE u.username=? AND u.deleted_at IS NULL AND u.deletion_due_at IS NULL AND NOT EXISTS(SELECT 1 FROM admin_suspensions s WHERE s.user_id=u.id) AND NOT EXISTS(SELECT 1 FROM admin_principals p WHERE p.user_id=u.id)")
-            .bind(user).fetch_optional(&mut *tx).await?.ok_or(Error::NotFound)?;
+            .bind(user).fetch_optional(&mut **tx).await?.ok_or(Error::NotFound)?;
         roles.push((role,user_id));
     }
-    sqlx::query("INSERT INTO currencies(code,name) VALUES(?,?)").bind(&currency).bind(name).execute(&mut *tx).await?;
+    sqlx::query("INSERT INTO currencies(code,name) VALUES(?,?)").bind(&currency).bind(name).execute(&mut **tx).await?;
     sqlx::query("INSERT INTO institutions(id,name,kind,currency) VALUES(?,?,'central_bank',?)")
-        .bind(&cb).bind(bank_name).bind(&currency).execute(&mut *tx).await?;
+        .bind(&cb).bind(bank_name).bind(&currency).execute(&mut **tx).await?;
     sqlx::query("INSERT INTO cb_policy(cb,key_bps,deposit_bps,lending_bps,reserve_bps,daily_issue_cap) VALUES(?,500,300,700,1000,?)")
-        .bind(&cb).bind(input.daily_issue_cap).execute(&mut *tx).await?;
+        .bind(&cb).bind(input.daily_issue_cap).execute(&mut **tx).await?;
     sqlx::query("INSERT INTO cb_policy_history SELECT cb,version,key_bps,deposit_bps,lending_bps,reserve_bps,updated_at,NULL FROM cb_policy WHERE cb=?")
-        .bind(&cb).execute(&mut *tx).await?;
+        .bind(&cb).execute(&mut **tx).await?;
     for (role,user_id) in roles {
-        sqlx::query("INSERT INTO cb_members(cb,user_id,role) VALUES(?,?,?)").bind(&cb).bind(user_id).bind(role).execute(&mut *tx).await?;
+        sqlx::query("INSERT INTO cb_members(cb,user_id,role) VALUES(?,?,?)").bind(&cb).bind(user_id).bind(role).execute(&mut **tx).await?;
     }
     let (equity,asset,liability,fund)=(id(),id(),id(),id());
     for (id,book,kind) in [(&equity,cb.as_str(),"equity"),(&asset,"velora","reserve_asset"),
                             (&liability,cb.as_str(),"reserve_liability"),(&fund,"velora","fund")] {
         sqlx::query("INSERT INTO accounts(id,book,currency,kind) VALUES(?,?,?,?)")
-            .bind(id).bind(book).bind(&currency).bind(kind).execute(&mut *tx).await?;
+            .bind(id).bind(book).bind(&currency).bind(kind).execute(&mut **tx).await?;
     }
     sqlx::query("INSERT INTO fx_reserves(currency,asset,liability) VALUES(?,?,?)")
-        .bind(&currency).bind(&asset).bind(&liability).execute(&mut *tx).await?;
+        .bind(&currency).bind(&asset).bind(&liability).execute(&mut **tx).await?;
     // Register the existing simulation's quote currency without providing fake
     // liquidity: no seed accounts, orders, clock-driven prices, or genesis funds.
     let market=format!("{code}-VLR");
     sqlx::query("INSERT INTO fx_markets(id,base,quote,active,lot_minor,seed_bid,seed_ask) VALUES(?,?,'SIM:VLR',1,100,1,2)")
-        .bind(&market).bind(&currency).execute(&mut *tx).await?;
+        .bind(&market).bind(&currency).execute(&mut **tx).await?;
     sqlx::query("INSERT INTO cb_facilities(cb,equity,asset,liability,fund) VALUES(?,?,?,?,?)")
-        .bind(&cb).bind(&equity).bind(&asset).bind(&liability).bind(&fund).execute(&mut *tx).await?;
+        .bind(&cb).bind(&equity).bind(&asset).bind(&liability).bind(&fund).execute(&mut **tx).await?;
     sqlx::query("INSERT INTO currency_charters(cb,currency,regulator,idem,request) VALUES(?,?,?,?,?)")
-        .bind(&cb).bind(&currency).bind(&regulator).bind(&key).bind(request).execute(&mut *tx).await?;
-    emit(&mut tx,&id(),"currency_chartered",json!({"cb":cb,"currency":currency})).await?;
-    tx.commit().await?;
+        .bind(&cb).bind(&currency).bind(&regulator).bind(&key).bind(request).execute(&mut **tx).await?;
+    emit(tx,&id(),"currency_chartered",json!({"cb":cb,"currency":currency})).await?;
     Ok(json!({"cb":cb,"currency":currency,"replayed":false}))
 }

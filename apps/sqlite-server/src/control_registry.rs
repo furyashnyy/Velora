@@ -37,6 +37,22 @@ const REGISTRIES: &[Registry] = &[
             WHERE i.kind='commercial_bank'",
     },
     Registry {
+        id:"bank-applications",label:"Лицензирование банков",group:"Участники",
+        columns:&[("name","Заявитель / банк"),("founder","Учредитель"),("capital_minor","Капитал, мин. ед."),("status","Статус"),("created_at","Подача")],
+        rows:"SELECT a.id,a.name,a.status,a.created_at AS order_value,u.username AS extra,
+         json_object('id',a.id,'name',a.name,'founder',u.username,'status',a.status,
+         'capital_minor',CAST(a.capital AS TEXT),'created_at',datetime(a.created_at,'unixepoch')) AS record
+         FROM bank_applications a JOIN users u ON u.id=a.founder",
+    },
+    Registry {
+        id:"currency-charter-requests",label:"Регистрация валют",group:"Экономика",
+        columns:&[("name","Название валюты"),("code","Код"),("bank_name","Эмитент"),("status","Статус"),("created_at","Подача")],
+        rows:"SELECT r.id,r.currency_name AS name,COALESCE(d.decision,'pending') AS status,r.created_at AS order_value,
+          r.code||' '||r.bank_name AS extra,json_object('id',r.id,'name',r.currency_name,'code',r.code,'bank_name',r.bank_name,
+          'status',COALESCE(d.decision,'pending'),'created_at',datetime(r.created_at,'unixepoch')) AS record
+          FROM control_currency_requests r LEFT JOIN control_currency_decisions d ON d.request_id=r.id",
+    },
+    Registry {
         id:"central-banks", label:"Центральные банки", group:"Участники",
         columns:&[("name","Наименование"),("currency","Валюта"),("key_bps","Ключевая ставка, б.п."),("monetary_base_minor","Монетарная база, мин. ед.")],
         rows:"SELECT i.id,i.name,'active' AS status,p.updated_at AS order_value,i.currency AS extra,
@@ -100,11 +116,18 @@ fn registry(id: &str) -> Option<&'static Registry> {
 }
 
 pub(crate) fn sections() -> Vec<Value> {
-    REGISTRIES
-        .iter()
-        .map(|r| json!({"id":r.id,"label":r.label,"group":r.group,"columns":
-             r.columns.iter().map(|(key,label)|json!({"key":key,"label":label})).collect::<Vec<_>>()}))
-        .collect()
+    REGISTRIES.iter().map(|r| {
+        let mut v=json!({"id":r.id,"label":r.label,"group":r.group,"columns":
+             r.columns.iter().map(|(key,label)|json!({"key":key,"label":label})).collect::<Vec<_>>()});
+        if r.id=="currencies" {
+            v["actions"]=json!([action("request-charter","Запросить регистрацию валюты",vec![
+                field("code","Три латинские буквы"),field("name","Название валюты"),
+                field("bank_name","Название центрального банка"),
+                field("proposer","Логин инициатора операций ЦБ"),field("reviewer","Логин проверяющего ЦБ"),
+                field("daily_issue_cap_minor","Суточный предел эмиссии, мин. ед.")])]);
+        }
+        v
+    }).collect()
 }
 
 fn folded(column: &str) -> String {
@@ -232,6 +255,19 @@ const BANK_DETAIL: &str = "SELECT json_object(
      FROM cb_bank_monitor WHERE bank=i.id))
 ) FROM institutions i WHERE i.id=?1";
 
+const APPLICATION_DETAIL: &str = "SELECT json_object(
+ 'fee_minor',CAST(a.fee AS TEXT),'collateral_minor',CAST(a.collateral AS TEXT),
+ 'tariff_version',a.tariff_version,'institution_id',a.institution_id,
+ 'decision',d.decision,'decision_reason',d.reason,'decided_at',datetime(d.decided_at,'unixepoch'))
+ FROM bank_applications a LEFT JOIN bank_decisions d ON d.application_id=a.id WHERE a.id=?1";
+
+const CHARTER_REQUEST_DETAIL: &str = "SELECT json_object('requester',o.username,'central_bank_proposer',p.username,
+ 'central_bank_reviewer',r.username,'daily_issue_cap_minor',CAST(q.daily_issue_cap AS TEXT),
+ 'decision_by',(SELECT username FROM users WHERE id=d.actor_id),'reason',d.reason,'result_currency',d.charter_currency,
+ 'decided_at',datetime(d.decided_at,'unixepoch'))
+ FROM control_currency_requests q JOIN users o ON o.id=q.requester_id JOIN users p ON p.id=q.proposer_id
+ JOIN users r ON r.id=q.reviewer_id LEFT JOIN control_currency_decisions d ON d.request_id=q.id WHERE q.id=?1";
+
 const CB_DETAIL: &str = "SELECT json_object('deposit_bps',p.deposit_bps,'lending_bps',p.lending_bps,
   'reserve_bps',p.reserve_bps,'daily_issue_cap_minor',CAST(p.daily_issue_cap AS TEXT),
   'updated_at',datetime(p.updated_at,'unixepoch'),
@@ -309,7 +345,27 @@ fn actions(section: &str, r: &Value) -> Vec<Value> {
             list
         }
         "users" if stat == "suspended" => vec![simple("unsuspend", "Разблокировать доступ")],
-        "banks" | "currencies" => vec![rename()],
+        "currencies" => vec![rename()],
+        "banks" => {
+            let mut list = vec![rename()];
+            if r["id"] != "velora" && stat == "active" {
+                list.push(simple(
+                    "suspend-license",
+                    "Приостановить лицензию на вклады",
+                ));
+            } else if r["id"] != "velora" && stat == "suspended" {
+                list.push(simple("resume-license", "Возобновить лицензию на вклады"));
+            }
+            list
+        }
+        "bank-applications" if stat == "under_review" => vec![
+            simple("approve", "Выдать лицензию и открыть банк"),
+            simple("reject", "Отклонить заявку и освободить резерв"),
+        ],
+        "currency-charter-requests" if stat == "pending" => vec![
+            simple("approve", "Зарегистрировать валюту"),
+            simple("reject", "Отклонить регистрацию"),
+        ],
         "central-banks" => {
             let version = || field("version", "Текущая версия политики (в карточке)");
             let mut list = vec![action(
@@ -349,11 +405,21 @@ fn actions(section: &str, r: &Value) -> Vec<Value> {
         ],
         "fx" if stat == "active" => vec![simple("pause", "Закрыть приём новых заявок")],
         "fx" if stat == "paused" => vec![simple("resume", "Открыть приём заявок")],
-        "cards" if r["admin_locked"] == 1 => {
-            vec![simple("unblock", "Снять административную блокировку")]
-        }
-        "cards" if matches!(stat, "active" | "frozen") => {
-            vec![simple("block", "Заблокировать операции по карте")]
+        "cards" => {
+            let mut list = vec![];
+            if r["admin_locked"] == 1 {
+                list.push(simple("unblock", "Снять административную блокировку"));
+            } else if matches!(stat, "active" | "frozen") {
+                list.push(simple("block", "Заблокировать операции по карте"));
+            }
+            if r["owner_status"] != "closed" {
+                list.push(action(
+                    "close",
+                    "Закрыть карту без возможности восстановления",
+                    vec![field("version", "Текущая версия карты (в карточке)")],
+                ));
+            }
+            list
         }
         _ => vec![],
     }
@@ -382,6 +448,8 @@ pub(crate) async fn detail(
     let extra = match section {
         "users" => USER_DETAIL,
         "banks" => BANK_DETAIL,
+        "bank-applications" => APPLICATION_DETAIL,
+        "currency-charter-requests" => CHARTER_REQUEST_DETAIL,
         "central-banks" => CB_DETAIL,
         "central-bank-proposals" => PROPOSAL_DETAIL,
         "currencies" => CURRENCY_DETAIL,
@@ -528,6 +596,22 @@ async fn card_change(
     action: &str,
     body: &Value,
 ) -> Api<Option<Mutation>> {
+    if action == "close" {
+        let card = Uuid::parse_str(id).map_err(|_| not_found())?;
+        let (old,): (String,) = sqlx::query_as("SELECT status FROM virtual_cards WHERE id=?")
+            .bind(id)
+            .fetch_optional(&mut **tx)
+            .await?
+            .ok_or_else(not_found)?;
+        let response = velora_sqlite_core::business::close_card_via_control(
+            tx,
+            &actor.user_id,
+            card,
+            number(body, "version", 1, i64::MAX)?,
+        )
+        .await?;
+        return Ok(change(&old, "closed", response));
+    }
     if !matches!(action, "block" | "unblock") {
         return Ok(None);
     }
@@ -672,6 +756,181 @@ fn registry_error(e: sqlx::Error) -> ApiError {
     }
 }
 
+async fn bank_application(
+    tx: &mut Transaction<'_, Sqlite>,
+    actor: &ControlActor,
+    id: &str,
+    action: &str,
+    body: &Value,
+) -> Api<Option<Mutation>> {
+    if !matches!(action, "approve" | "reject") {
+        return Ok(None);
+    }
+    let application = Uuid::parse_str(id).map_err(|_| not_found())?;
+    let response = velora_sqlite_core::institutions::bank_decide_in_tx(
+        tx,
+        &actor.user_id,
+        application,
+        action,
+        cleaned(body, "reason", 5, 500)?,
+    )
+    .await?;
+    if response["replayed"] == true {
+        return Err(conflict("state_changed"));
+    }
+    let to = if action == "approve" {
+        "active"
+    } else {
+        "rejected"
+    };
+    Ok(change("under_review", to, response))
+}
+
+async fn bank_license(
+    tx: &mut Transaction<'_, Sqlite>,
+    actor: &ControlActor,
+    id: &str,
+    action: &str,
+) -> Api<Option<Mutation>> {
+    if !matches!(action, "suspend-license" | "resume-license") {
+        return Ok(None);
+    }
+    if id == "velora" {
+        return Err(denied());
+    }
+    let regulator: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM regulator_members WHERE user_id=?)")
+            .bind(&actor.user_id)
+            .fetch_one(&mut **tx)
+            .await?;
+    if !regulator {
+        return Err(denied());
+    }
+    let (state, pending): (String,bool)=sqlx::query_as("SELECT l.status,
+         EXISTS(SELECT 1 FROM payment_intents p JOIN virtual_cards c ON c.id=p.card_id
+           JOIN accounts a ON a.id=c.account_id WHERE p.status='authorized' AND a.book=i.id)
+         FROM institutions i JOIN institution_licenses l ON l.institution_id=i.id AND l.kind='deposit'
+         WHERE i.id=? AND i.kind='commercial_bank'").bind(id).fetch_optional(&mut **tx).await?.ok_or_else(not_found)?;
+    let (expected, to) = if action == "suspend-license" {
+        ("active", "suspended")
+    } else {
+        ("suspended", "active")
+    };
+    if state != expected {
+        return Err(conflict("state_changed"));
+    }
+    if pending && action == "suspend-license" {
+        return Err(conflict("bank_has_open_authorizations"));
+    }
+    sqlx::query(
+        "UPDATE institution_licenses SET status=?2 WHERE institution_id=?1 AND kind='deposit'",
+    )
+    .bind(id)
+    .bind(to)
+    .execute(&mut **tx)
+    .await?;
+    Ok(change(
+        expected,
+        to,
+        json!({"id":id,"kind":"deposit","status":to}),
+    ))
+}
+
+async fn request_charter(
+    tx: &mut Transaction<'_, Sqlite>,
+    actor: &ControlActor,
+    body: &Value,
+) -> Api<Option<Mutation>> {
+    let code = cleaned(body, "code", 3, 3)?.to_ascii_uppercase();
+    if code.len() != 3 || !code.bytes().all(|c| c.is_ascii_uppercase()) {
+        return Err(bad("invalid_currency_code"));
+    }
+    let name = cleaned(body, "name", 2, 64)?;
+    let bank_name = cleaned(body, "bank_name", 3, 80)?;
+    let proposer = cleaned(body, "proposer", 3, 32)?;
+    let reviewer = cleaned(body, "reviewer", 3, 32)?;
+    let cap = number(body, "daily_issue_cap_minor", 1, 1_000_000_000)?;
+    if proposer == reviewer {
+        return Err(bad("independent_review_required"));
+    }
+    let duplicates:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM currencies WHERE code='SIM:'||?1
+        UNION SELECT 1 FROM control_currency_requests r LEFT JOIN control_currency_decisions d ON d.request_id=r.id
+        WHERE r.code=?1 AND d.request_id IS NULL)").bind(&code).fetch_one(&mut **tx).await?;
+    if duplicates {
+        return Err(conflict("currency_code_unavailable"));
+    }
+    async fn get_user(tx: &mut Transaction<'_, Sqlite>, username: &str) -> Api<String> {
+        sqlx::query_scalar("SELECT u.id FROM users u WHERE u.username=? AND u.deleted_at IS NULL
+          AND u.deletion_due_at IS NULL AND NOT EXISTS(SELECT 1 FROM admin_suspensions s WHERE s.user_id=u.id)")
+          .bind(username).fetch_optional(&mut **tx).await?.ok_or_else(||bad("invalid_central_bank_member"))
+    }
+    let p = get_user(tx, proposer).await?;
+    let r = get_user(tx, reviewer).await?;
+    let id = Uuid::new_v4().to_string();
+    sqlx::query("INSERT INTO control_currency_requests(id,code,currency_name,bank_name,proposer_id,reviewer_id,daily_issue_cap,requester_id)
+         VALUES(?,?,?,?,?,?,?,?)").bind(&id).bind(&code).bind(name).bind(bank_name).bind(p).bind(r).bind(cap).bind(&actor.user_id)
+         .execute(&mut **tx).await?;
+    Ok(change(
+        "no_request",
+        "pending",
+        json!({"id":id,"code":code,"status":"pending"}),
+    ))
+}
+
+async fn decide_charter(
+    tx: &mut Transaction<'_, Sqlite>,
+    actor: &ControlActor,
+    id: &str,
+    action: &str,
+    body: &Value,
+) -> Api<Option<Mutation>> {
+    if !matches!(action, "approve" | "reject") {
+        return Ok(None);
+    }
+    let (code,name,bank,proposer,reviewer,cap,requester,finalized,regulator):
+        (String,String,String,String,String,i64,String,bool,bool)=sqlx::query_as(
+        "SELECT r.code,r.currency_name,r.bank_name,p.username,q.username,r.daily_issue_cap,r.requester_id,
+         EXISTS(SELECT 1 FROM control_currency_decisions d WHERE d.request_id=r.id),
+         EXISTS(SELECT 1 FROM regulator_members WHERE user_id=?1) FROM control_currency_requests r
+         JOIN users p ON p.id=r.proposer_id JOIN users q ON q.id=r.reviewer_id WHERE r.id=?2")
+        .bind(&actor.user_id).bind(id).fetch_optional(&mut **tx).await?.ok_or_else(not_found)?;
+    if requester == actor.user_id || !regulator {
+        return Err(denied());
+    }
+    if finalized {
+        return Err(conflict("state_changed"));
+    }
+    let reason = cleaned(body, "reason", 5, 500)?;
+    let currency = if action == "approve" {
+        let key = Uuid::parse_str(id).map_err(|_| not_found())?;
+        let input = velora_sqlite_core::institutions::Charter {
+            code: &code,
+            currency_name: &name,
+            bank_name: &bank,
+            proposer: &proposer,
+            reviewer: &reviewer,
+            daily_issue_cap: cap,
+        };
+        let r = velora_sqlite_core::institutions::cb_charter_in_tx(tx, &actor.user_id, key, input)
+            .await?;
+        Some(
+            r["currency"]
+                .as_str()
+                .ok_or_else(|| conflict("invalid_charter_state"))?
+                .to_owned(),
+        )
+    } else {
+        None
+    };
+    sqlx::query("INSERT INTO control_currency_decisions(request_id,actor_id,decision,reason,charter_currency) VALUES(?,?,?,?,?)")
+        .bind(id).bind(&actor.user_id).bind(action).bind(reason).bind(&currency).execute(&mut **tx).await?;
+    Ok(change(
+        "pending",
+        action,
+        json!({"id":id,"status":action,"currency":currency}),
+    ))
+}
+
 pub(crate) async fn mutate(
     tx: &mut Transaction<'_, Sqlite>,
     actor: &ControlActor,
@@ -685,6 +944,14 @@ pub(crate) async fn mutate(
         "cards" => return card_change(tx, actor, id, action, body).await,
         "central-banks" => return propose(tx, actor, id, action, body).await,
         "central-bank-proposals" => return decide(tx, actor, id, action, body).await,
+        "bank-applications" => return bank_application(tx, actor, id, action, body).await,
+        "currency-charter-requests" => return decide_charter(tx, actor, id, action, body).await,
+        "banks" if matches!(action, "suspend-license" | "resume-license") => {
+            return bank_license(tx, actor, id, action).await
+        }
+        "currencies" if id == "new" && action == "request-charter" => {
+            return request_charter(tx, actor, body).await
+        }
         _ => {}
     }
     let out = match (section, action) {
@@ -1184,5 +1451,213 @@ mod tests {
             .unwrap();
         assert_eq!(result["record"]["status"], "authorized");
         assert_eq!(result["record"]["events"].as_array().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn charter_requires_independent_regulator_and_starts_at_zero() {
+        let db = TestDb::new().await;
+        let pool = &db.1;
+        let a = crate::control_access::test_actor(
+            test_user(pool, "charter_proposer", &[31; 32]).await.user_id,
+        );
+        let b = crate::control_access::test_actor(
+            test_user(pool, "charter_reviewer", &[32; 32]).await.user_id,
+        );
+        sqlx::query("INSERT INTO regulator_members(user_id) VALUES(?),(?)")
+            .bind(&a.user_id)
+            .bind(&b.user_id)
+            .execute(pool)
+            .await
+            .unwrap();
+        let body = json!({"code":"zqa","name":"Регламент","bank_name":"ЦБ Регламента",
+          "proposer":"charter_proposer","reviewer":"charter_reviewer",
+          "daily_issue_cap_minor":"10000","reason":"Проверка новой валюты"});
+        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+        let result = mutate(&mut tx, &a, "currencies", "new", "request-charter", &body)
+            .await
+            .unwrap()
+            .unwrap();
+        let id = result.response["id"].as_str().unwrap();
+        let reason = json!({"reason":"Проверка независимым регулятором"});
+        assert!(mutate(
+            &mut tx,
+            &a,
+            "currency-charter-requests",
+            id,
+            "approve",
+            &reason
+        )
+        .await
+        .is_err());
+        assert!(
+            mutate(&mut tx, &a, "currencies", "new", "request-charter", &body)
+                .await
+                .is_err()
+        );
+        let approved = mutate(
+            &mut tx,
+            &b,
+            "currency-charter-requests",
+            id,
+            "approve",
+            &reason,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert_eq!(approved.response["currency"], "SIM:ZQA");
+        assert!(mutate(
+            &mut tx,
+            &b,
+            "currency-charter-requests",
+            id,
+            "approve",
+            &reason
+        )
+        .await
+        .is_err());
+        tx.commit().await.unwrap();
+        let created = detail(pool, "currencies", "SIM:ZQA")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(created["record"]["monetary_base_minor"], "0");
+        assert_eq!(created["record"]["issuers"][0]["id"], "cb-zqa");
+        let p = detail(pool, "currency-charter-requests", id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(p["record"]["status"], "approve");
+    }
+
+    #[tokio::test]
+    async fn funded_bank_case_and_card_closure_reuse_canonical_state() {
+        let db = TestDb::new().await;
+        let pool = &db.1;
+        sqlx::query("UPDATE settings SET value=100000000 WHERE key='starter_grant_minor'")
+            .execute(pool)
+            .await
+            .unwrap();
+        let founder = crate::control_access::test_actor(
+            test_user(pool, "control_founder", &[41; 32]).await.user_id,
+        );
+        let regulator = crate::control_access::test_actor(
+            test_user(pool, "control_regulator", &[42; 32])
+                .await
+                .user_id,
+        );
+        sqlx::query("INSERT INTO regulator_members(user_id) VALUES(?),(?)")
+            .bind(&founder.user_id)
+            .bind(&regulator.user_id)
+            .execute(pool)
+            .await
+            .unwrap();
+        let quote = core::institutions::bank_quote(pool, &[41; 32])
+            .await
+            .unwrap();
+        let request = core::institutions::submit_bank(
+            pool,
+            &[41; 32],
+            Uuid::new_v4(),
+            "Registry Bank",
+            quote["version"].as_i64().unwrap(),
+        )
+        .await
+        .unwrap();
+        let id = request["id"].as_str().unwrap();
+        let app = detail(pool, "bank-applications", id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(app["record"]["status"], "under_review");
+        let card = issue(pool, &[41; 32]).await;
+        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+        let reason = json!({"reason":"Explicit test approval"});
+        assert!(mutate(
+            &mut tx,
+            &founder,
+            "bank-applications",
+            id,
+            "approve",
+            &reason
+        )
+        .await
+        .is_err());
+        let approved = mutate(
+            &mut tx,
+            &regulator,
+            "bank-applications",
+            id,
+            "approve",
+            &reason,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        let bank = approved.response["institution_id"].as_str().unwrap();
+        let susp = mutate(
+            &mut tx,
+            &regulator,
+            "banks",
+            bank,
+            "suspend-license",
+            &reason,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert_eq!(susp.response["status"], "suspended");
+        let resumed = mutate(
+            &mut tx,
+            &regulator,
+            "banks",
+            bank,
+            "resume-license",
+            &reason,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert_eq!(resumed.response["status"], "active");
+        assert!(mutate(
+            &mut tx,
+            &regulator,
+            "cards",
+            &card,
+            "close",
+            &json!({"version":"2","reason":"Test stale version"})
+        )
+        .await
+        .is_err());
+        let closed = mutate(
+            &mut tx,
+            &regulator,
+            "cards",
+            &card,
+            "close",
+            &json!({"version":"1","reason":"Test card closure"}),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert_eq!(closed.response["version"], 2);
+        tx.commit().await.unwrap();
+        let record = detail(pool, "cards", &card).await.unwrap().unwrap();
+        assert_eq!(record["record"]["status"], "closed");
+        assert_eq!(record["record"]["events"][0]["type"], "closed");
+        let actual: String =
+            sqlx::query_scalar("SELECT actor FROM card_events WHERE card_id=? AND action='closed'")
+                .bind(&card)
+                .fetch_one(pool)
+                .await
+                .unwrap();
+        assert_eq!(actual, regulator.user_id);
+        let reserves: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM bank_reserve_accounts WHERE bank_id=?")
+                .bind(bank)
+                .fetch_one(pool)
+                .await
+                .unwrap();
+        assert_eq!(reserves, 1);
     }
 }
