@@ -2,7 +2,7 @@ use super::*;
 use axum::extract::Path;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct Issue { label: String, scope: String, code:Option<String> }
+pub(crate) struct Issue { label: String, scope: String, code:Option<String>, approval_id: Option<Uuid> }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct PasswordChange { current_password:String, new_password:String, code:Option<String> }
@@ -33,7 +33,13 @@ pub(crate) async fn revoke_others(State(app): State<App>, h: HeaderMap) -> Api<J
 limit(&app,&h,"session_revoke",20).await?;let n=core::security::revoke_others(&app.db,&session_hash(&h)?).await?;Ok(Json(json!({"ok":true,"revoked":n})))
 }
 pub(crate) async fn issue(State(app): State<App>, h: HeaderMap, Json(b): Json<Issue>) -> Api<Json<Value>> {
-Ok(Json(core::auth::developer_issue(&app.db,&session_hash(&h)?,app.mfa_key.as_ref(),&b.label,&b.scope,b.code.as_deref()).await?))
+let owner_session=session_hash(&h)?;
+    let issued=if let Some(approval)=b.approval_id {
+        core::auth::developer_issue_approved(&app.db,&owner_session,app.mfa_key.as_ref(),&b.label,&b.scope,b.code.as_deref(),approval).await?
+    } else {
+        core::auth::developer_issue(&app.db,&owner_session,app.mfa_key.as_ref(),&b.label,&b.scope,b.code.as_deref()).await?
+    };
+    Ok(Json(issued))
 }
 pub(crate) async fn revoke_key(State(app): State<App>, Path(id): Path<Uuid>, h: HeaderMap) -> Api<Json<Value>> {
 limit(&app,&h,"developer_revoke",20).await?;core::auth::developer_revoke(&app.db,&session_hash(&h)?,id).await?;ok()
