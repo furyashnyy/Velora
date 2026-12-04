@@ -226,12 +226,21 @@ async fn cross_issuer_authorization_crosses_reserves_and_honors_snapshot() {
  assert_eq!(reserve(&p,"velora").await,(v,v));
  let mut tx=p.begin().await.unwrap();
  core::control_finance::reserve_policy_in_tx(&mut tx,&a.user_id,merchant,4000,60,"Cross issuer reserve").await.unwrap();
+ assert_eq!(core::control_finance::configure_allocation_in_tx(&mut tx,&a.user_id,merchant,5000,1250,0,"Cross-bank allocation").await.unwrap()["version"],1);
  tx.commit().await.unwrap();
  let routed=id(&network::create(&p,&owner,Uuid::new_v4(),terminal,4000,"Cross-bank refund",Default::default()).await.unwrap());
  network::step(&p,&buyer,routed,"authorize",Some(card),Some(4000)).await.unwrap();
+ let mut tx=p.begin().await.unwrap();
+ assert!(matches!(core::control_finance::configure_allocation_in_tx(&mut tx,&a.user_id,merchant,1,1,0,"Stale policy").await,Err(Error::IdempotencyConflict)));
+ core::control_finance::configure_allocation_in_tx(&mut tx,&a.user_id,merchant,0,0,1,"Disable for future authorizations").await.unwrap();
+ tx.commit().await.unwrap();
  network::step(&p,&owner,routed,"capture",None,None).await.unwrap();
  assert_eq!(reserve(&p,"test-bank").await,(11000,11000));
  assert_eq!(reserve(&p,"velora").await,(v+4000,v+4000));
+ let alloc=|id:Uuid| sqlx::query_as::<_,(String,String,String,String,i64,String)>(
+    "SELECT issuer_reserved_minor,operations_reserved_minor,platform_net_minor,returned_fee_minor,policy_version,issuer_bank
+       FROM control_commission_allocation_overview WHERE id=?").bind(id.to_string());
+ assert_eq!(alloc(routed).fetch_one(&p).await.unwrap(),("40".into(),"10".into(),"30".into(),"0".into(),1,"test-bank".into()));
  let mut tx=p.begin().await.unwrap();
  core::control_finance::refund_in_tx(&mut tx,&a.user_id,routed,1250,Uuid::new_v4(),"Cross issuer refund").await.unwrap();
  let dispute=id(&core::control_finance::open_dispute_in_tx(&mut tx,&a.user_id,routed,750,"Payer dispute").await.unwrap());
@@ -239,11 +248,14 @@ async fn cross_issuer_authorization_crosses_reserves_and_honors_snapshot() {
  tx.commit().await.unwrap();
  assert_eq!(reserve(&p,"test-bank").await,(13000,13000));
  assert_eq!(reserve(&p,"velora").await,(v+2000,v+2000));
+ assert_eq!(alloc(routed).fetch_one(&p).await.unwrap(),("20".into(),"5".into(),"15".into(),"40".into(),1,"test-bank".into()));
  assert_eq!(network::detail(&p,&buyer,routed).await.unwrap()["returned_amount_minor"],"2000");
  assert_eq!(sqlx::query_scalar::<_,i64>("SELECT count(*) FROM control_reconciliation").fetch_one(&p).await.unwrap(),0);
  assert_eq!(network::step(&p,&owner,routed,"refund",None,None).await.unwrap()["status"],"refunded");
  assert_eq!(reserve(&p,"test-bank").await,(15000,15000));
  assert_eq!(reserve(&p,"velora").await,(v,v));
+ assert_eq!(alloc(routed).fetch_one(&p).await.unwrap(),("0".into(),"0".into(),"0".into(),"80".into(),1,"test-bank".into()));
+ assert_eq!(sqlx::query_scalar::<_,i64>("SELECT count(*) FROM control_commission_reconciliation").fetch_one(&p).await.unwrap(),0);
  p.close().await;
  std::fs::remove_dir_all(path).unwrap();
 }

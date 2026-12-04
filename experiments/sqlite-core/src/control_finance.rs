@@ -5,6 +5,8 @@ use serde_json::{Value,json};
 use sqlx::{Sqlite, Transaction};
 use uuid::Uuid;
 mod returns;
+mod commission;
+pub use commission::configure_allocation_in_tx;
 mod schedule;
 pub use schedule::{auto_capture_policy_in_tx,payout_schedule_in_tx,PayoutSchedule};
 pub(crate) use schedule::{capture_on_authorize_in_tx,payouts_due_in_tx};

@@ -34,6 +34,8 @@ def verify(db):
         if db.execute("SELECT r.id FROM money_requests r WHERE (r.status='paid')<>EXISTS(SELECT 1 FROM settlement_batches s WHERE s.id=r.id AND s.event_type='money_request') LIMIT 1").fetchone():raise ValueError('money request settlement mismatch')
         if db.execute("SELECT s.id FROM settlement_batches s LEFT JOIN money_requests r ON r.id=s.id WHERE s.event_type='money_request' AND r.id IS NULL LIMIT 1").fetchone():raise ValueError('orphan request settlement')
 
+    if db.execute("SELECT 1 FROM sqlite_schema WHERE type='view' AND name='control_commission_reconciliation'").fetchone():
+        if db.execute("SELECT id FROM control_commission_reconciliation LIMIT 1").fetchone():raise ValueError('commission allocation reconciliation failed')
     if db.execute("SELECT 1 FROM sqlite_schema WHERE type='view' AND name='control_reconciliation'").fetchone():
         if db.execute("SELECT id FROM control_reconciliation LIMIT 1").fetchone():raise ValueError('control finance reconciliation failed')
 
