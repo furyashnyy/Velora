@@ -47,7 +47,8 @@ ROWS = [
      "created_at": STAMP - i*187}
     for i, name in enumerate((NAMES * 3)[:19])
 ]
-ROWS[0]["amount_minor"] = EXACT
+ROWS[-1]["amount_minor"] = EXACT
+ROWS[0]["amount_minor"] = "150"
 
 
 class Fixture:
@@ -75,8 +76,9 @@ class Fixture:
             sections.append(item)
         return {
             "actor": {"label": "Оператор теста"}, "csrf": "fixture-csrf", "sections": sections,
+            "currency_units": {"SIM:VLR": 2},
             "overview": [
-                {"label": "Оборот", "value": EXACT, "unit": "minor", "currency": "SIM:VLR", "hint": "За 24 часа"},
+                {"label": "Оборот", "value": "248735610", "unit": "minor", "currency": "SIM:VLR", "hint": "За 24 часа"},
                 {"label": "Комиссии", "value": "192700", "unit": "minor", "currency": "SIM:RUB", "hint": "За 24 часа"},
                 {"label": "Открытые инциденты", "value": 3},
             ],
@@ -197,12 +199,14 @@ def main(out):
             assert page.locator("#access-password").input_value() == page.locator("#access-code").input_value() == ""
         goto()
         expect(page.locator("h1")).to_have_text("Обзор")
-        expect(page.locator(".metric-unit").first).to_contain_text("SIM:VLR · мин. ед. · За 24 часа")
-        expect(page.locator(".metric").first).to_contain_text(EXACT)
+        expect(page.locator(".metric-unit").first).to_contain_text("За 24 часа")
+        expect(page.locator(".metric").first).to_contain_text("2 487 356,10 SIM:VLR")
+        expect(page.locator(".metric").nth(1)).to_contain_text("192700 мин. ед. SIM:RUB")
         expect(page.get_by_text("Недоступная запись")).to_have_count(0)
         shot("velora-control-overview.png")
         page.locator(".queue-row").first.click()
         expect(b(ACTION["label"])).to_be_visible()
+        expect(page.locator("#detail .money")).to_have_text("1,50 SIM:VLR")
         b("Закрыть карточку").click()
         expect(page.locator("tbody tr")).to_have_count(10)
         expect(page.locator("time").first).to_contain_text("2026")
@@ -210,6 +214,8 @@ def main(out):
         shot("velora-control-desktop.png")
         b("Следующая страница").click()
         expect(page.locator(".pager")).to_contain_text("11–19 из 19")
+        expect(page.locator("tbody .money").last).to_have_text("900 719 925 474 099 312,34 SIM:VLR")
+        expect(page.locator("tbody .money").last).to_have_attribute("title",EXACT + " мин. ед. SIM:VLR")
         b("Предыдущая страница").click()
         page.locator("th").filter(has_text="Мерчант").get_by_role("button").click()
         expect(page.locator("th[aria-sort=ascending]")).to_contain_text("Мерчант")
@@ -324,6 +330,7 @@ def main(out):
         for selector in ["#open-nav", "#refresh", ".pager button", "#global-open"]:
             size = page.locator(selector).first.bounding_box()
             assert min(size["width"], size["height"]) >= 44, (selector,size)
+        expect(page.locator("#section-query")).to_have_attribute("placeholder","Поиск")
         shot("velora-control-phone.png")
         page.get_by_label("Сортировка записей").select_option("-created_at")
         expect(page.locator("tbody tr")).to_have_count(10)

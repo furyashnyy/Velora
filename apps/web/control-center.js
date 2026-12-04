@@ -84,7 +84,7 @@ function allowed(s) {
 }
 const selected = new Set();
 let actionTarget = null;
-const state = {sections: [], overview: null, attention: null, status: "", csrf: "", current: null, q: "", sort: "", page: 1, recordId: null};
+const state = {sections: [], overview: null, units: {}, attention: null, status: "", csrf: "", current: null, q: "", sort: "", page: 1, recordId: null};
 const requests = new Map();
 const expanded = new Set();
 let listTimer, searchTimer, selectAfterAccess, detailData, sending = false;
@@ -189,6 +189,7 @@ function clearConsole() {
   $("access-form").reset();
   Object.assign(state, {sections: [], overview: null, current: null, csrf: "", q: "", sort: "", page: 1});
   state.attention = null;
+  state.units = {};
   selected.clear();
   expanded.clear();
   $("nav").replaceChildren();
@@ -249,6 +250,7 @@ function bootstrap(preferred = null) {
   return read("bootstrap","/bootstrap", data => {
     if (!Array.isArray(data?.sections) || !isObject(data.actor)) throw Error("Некорректное описание консоли.");
     state.sections = data.sections.filter(allowed);
+    state.units = isObject(data.currency_units) ? data.currency_units : {};
     state.attention = Array.isArray(data.attention) ? data.attention : null;
     state.overview = Array.isArray(data.overview) ? data.overview : null;
     state.csrf = typeof data.csrf === "string" ? data.csrf : "";
@@ -296,12 +298,11 @@ function overview() {
       if (!isObject(item) || !item.label || !Object.hasOwn(item,"value")) continue;
       const metric = node("div","metric");
       const label = node("dt","",item.label);
-      const shown = item.unit === "minor" && item.value != null ? String(item.value) : value(item.value);
-      const amount = node("dd","",shown);
+      const amount = node("dd");
+      amount.append(item.unit === "minor" ? moneyValue(item.value,item.currency) : value(item.value));
       metric.append(label, amount);
-      if (item.unit === "minor" || item.currency || item.hint) {
-        metric.append(node("dd","metric-unit",[item.currency,item.unit === "minor" ? "мин. ед." : "",item.hint].filter(Boolean).join(" · ")));
-      }
+      const hint = [item.unit === "minor" ? "" : item.currency,item.hint].filter(Boolean).join(" · ");
+      if (hint) metric.append(node("dd","metric-unit",hint));
       metrics.append(metric);
     }
     content.append(metrics);
@@ -369,7 +370,8 @@ function listView() {
   search.append(icon("search"), node("span","sr-only","Поиск по разделу"));
   const input = node("input");
   input.type = "search";
-  input.placeholder = "Поиск по разделу";
+  input.id = "section-query";
+  input.placeholder = matchMedia("(max-width: 600px)").matches ? "Поиск" : "Поиск по разделу";
   input.value = state.q;
   function applyQuery() {
     clearTimeout(listTimer);
@@ -485,7 +487,33 @@ const statuses = new Map(Object.entries({
   closed:["Закрыто",""], retry:["Повтор","wait"], critical:["Критический","bad"]
 }));
 const dateTime = new Intl.DateTimeFormat("ru-RU",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});
-function cellValue(key, data) {
+function moneyValue(data, currency) {
+  if (data == null || data === "") return node("span","","—");
+  if (typeof data === "number" && !Number.isSafeInteger(data)) return node("span","","Требуется точная сумма");
+  const raw = String(data);
+  const code = typeof currency === "string" ? currency : "";
+  const decimals = Object.hasOwn(state.units,code) ? state.units[code] : null;
+  const exact = raw + " мин. ед." + (code ? " " + code : "");
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 30 || !/^-?\d+$/.test(raw)) {
+    const amount = node("span","money",raw);
+    amount.append(node("span","denomination"," мин. ед." + (code ? " " + code : "")));
+    return amount;
+  }
+  const negative = raw.startsWith("-");
+  const digits = raw.replace(/^-/,"").padStart(decimals + 1,"0");
+  const whole = (decimals ? digits.slice(0,-decimals) : digits).replace(/^0+(?=\d)/,"");
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g,"\u202f");
+  const fraction = decimals ? "," + digits.slice(-decimals) : "";
+  const amount = node("span","money",(negative ? "−" : "") + grouped + fraction);
+  amount.append(node("span","denomination"," " + code));
+  amount.title = exact;
+  return amount;
+}
+function columnLabel(c) {
+  return /_minor$/.test(c.key) ? String(c.label).replace(/,\s*мин\.\s*ед\.?$/i,"") : c.label;
+}
+function cellValue(key, data, currency) {
+  if (/_minor$/.test(key)) return moneyValue(data,currency);
   if (["created_at","updated_at","expires_at"].includes(key) && /^-?\d{1,11}$/.test(String(data))) {
     const date = new Date(Number(data) * 1000);
     if (Number.isFinite(date.valueOf())) {
@@ -513,12 +541,12 @@ function makeTable(section, cols, rows, sortable, onOpen) {
     if (sortable) {
       const direction = state.sort === c.key ? "ascending" : state.sort === "-" + c.key ? "descending" : "none";
       th.setAttribute("aria-sort",direction);
-      const control = button(c.label,"",() => setSort(direction === "ascending" ? "-" + c.key : c.key));
+      const control = button(columnLabel(c),"",() => setSort(direction === "ascending" ? "-" + c.key : c.key));
       const arrows = node("span","sort-symbol",direction === "ascending" ? "↑" : direction === "descending" ? "↓" : "↕");
       arrows.setAttribute("aria-hidden","true");
       control.append(arrows);
       th.append(control);
-    } else th.textContent = c.label;
+    } else th.textContent = columnLabel(c);
     head.append(th);
   }
   const bulk = sortable && actionsOf(section.bulk_actions).length > 0;
@@ -544,9 +572,9 @@ function makeTable(section, cols, rows, sortable, onOpen) {
     const tr = body.insertRow();
     for (const [i,c] of cols.entries()) {
       const td = tr.insertCell();
-      const label = node("span","cell-label",c.label);
+      const label = node("span","cell-label",columnLabel(c));
       label.setAttribute("aria-hidden","true");
-      const content = cellValue(c.key,row[c.key]);
+      const content = cellValue(c.key,row[c.key],row.currency);
       td.append(label);
       if (i === 0) {
         const open = button("","row-open",() => onOpen(row.id));
@@ -554,7 +582,7 @@ function makeTable(section, cols, rows, sortable, onOpen) {
         open.append(content);
         td.append(open);
       } else td.append(content);
-      if (typeof row[c.key] === "number" && c.key !== "id") td.classList.add("numeric");
+      if (/_minor$/.test(c.key)) td.classList.add("numeric");
     }
     if (bulk) {
       const cell = tr.insertCell();
@@ -664,10 +692,10 @@ function namedValues(entries) {
 function showDetail() {
   const section = state.current;
   const {record} = detailData;
-  const cols = new Map(columns(section).map(c => [c.key,c.label]));
+  const cols = new Map(columns(section).map(c => [c.key,columnLabel(c)]));
   const keys = [...new Set([...cols.keys(), ...Object.keys(record)])].filter(k => Object.hasOwn(record,k));
   const box = $("detail");
-  box.replaceChildren(namedValues(keys.map(k => [cols.get(k) || k,cellValue(k,record[k])])));
+  box.replaceChildren(namedValues(keys.map(k => [cols.get(k) || k,cellValue(k,record[k],record.currency)])));
   const available = actionsOf(detailData.actions);
   if (!available.length) return;
   box.append(node("h3","","Доступные действия"));
@@ -781,7 +809,10 @@ function reviewAction(action,payload,preview) {
       : endpoint(state.current.id,target.kind === "create" ? "new" : target.id,"actions",action.id);
     const body = JSON.stringify(payload);
     const signature = JSON.stringify([$("actor-name").textContent,url,body]);
-    if (!pendingActions.has(signature)) pendingActions.set(signature,crypto.randomUUID());
+    if (!pendingActions.has(signature)) {
+      const bytes = crypto.getRandomValues(new Uint8Array(16));
+      pendingActions.set(signature,Array.from(bytes,n => n.toString(16).padStart(2,"0")).join(""));
+    }
     sending = confirm.disabled = back.disabled = $("close-detail").disabled = true;
     confirm.textContent = "Отправка…";
     errorBox.textContent = "";
@@ -888,6 +919,9 @@ $("refresh").onclick = () => bootstrap(state.current?.id);
 $("open-nav").onclick = () => { $("nav-dialog").append($("rail")); $("nav-dialog").showModal(); };
 $("close-nav").onclick = closeNav;
 $("nav-dialog").addEventListener("cancel",e => { e.preventDefault(); closeNav(); });
+matchMedia("(max-width: 600px)").addEventListener("change", e => {
+  if ($("section-query")) $("section-query").placeholder = e.matches ? "Поиск" : "Поиск по разделу";
+});
 matchMedia("(max-width: 760px)").addEventListener("change",e => { if (!e.matches) closeNav(); });
 $("close-detail").onclick = closeDetail;
 $("drawer").addEventListener("cancel",e => { e.preventDefault(); if (!sending) closeDetail(); });
