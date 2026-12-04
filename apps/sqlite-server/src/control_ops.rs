@@ -131,6 +131,20 @@ const SPECS: &[Spec] = &[
         query: "SELECT n.id,n.title,n.body,u.username AS recipient,CASE WHEN r.read_at IS NOT NULL THEN 'read' ELSE 'in_inbox' END AS status,n.created_at,r.read_at,n.template_id,n.template_version FROM control_inbox_notices n JOIN users u ON u.id=n.recipient LEFT JOIN inbox_read r ON r.recipient=n.recipient AND r.event_id=('control:'||n.id)",
     },
     Spec {
+        id: "notice-deliveries",
+        label: "Доставка уведомлений",
+        group: "operations",
+        order: "created_at",
+        columns: &[
+            ("channel", "Канал"),
+            ("recipient", "Пользователь"),
+            ("state", "Состояние"),
+            ("attempts", "Попытки"),
+            ("created_at", "Поставлено в очередь"),
+        ],
+        query: "SELECT d.id,d.channel,u.username AS recipient,d.state,d.attempts,d.created_at,d.updated_at,d.result_class,d.next_attempt_at,d.notice_id FROM control_notice_deliveries d JOIN control_inbox_notices n ON n.id=d.notice_id JOIN users u ON u.id=n.recipient",
+    },
+    Spec {
         id: "mobile-banking",
         label: "Мобильный банкинг",
         group: "operations",
@@ -478,22 +492,60 @@ pub(crate) async fn detail(
                 Vec::new()
             }
         }
-        "notice-templates" if record["status"] == "active" => vec![
-            operation(
-                "revise",
-                "Изменить шаблон",
-                vec![
-                    field("title", "Новый заголовок"),
-                    field("body", "Новый текст"),
-                ],
-            ),
-            operation(
-                "send",
-                "Отправить в банк",
-                vec![field("recipient", "Логин получателя")],
-            ),
-            operation("archive", "Архивировать", vec![]),
-        ],
+        "notice-templates" if record["status"] == "active" => {
+            use crate::control_notice_delivery::Channel;
+            let mut actions = vec![
+                operation(
+                    "revise",
+                    "Изменить шаблон",
+                    vec![
+                        field("title", "Новый заголовок"),
+                        field("body", "Новый текст"),
+                    ],
+                ),
+                operation(
+                    "send",
+                    "Отправить в банк",
+                    vec![field("recipient", "Логин получателя")],
+                ),
+                operation("archive", "Архивировать", vec![]),
+            ];
+            for (channel, id, label) in [
+                (
+                    Channel::Email,
+                    "send-email",
+                    "Отправить на подтверждённую почту",
+                ),
+                (
+                    Channel::Telegram,
+                    "send-telegram",
+                    "Отправить в привязанный Telegram",
+                ),
+            ] {
+                if channel.enabled() {
+                    actions.push(operation(
+                        id,
+                        label,
+                        vec![
+                            field("recipient", "Логин одного получателя"),
+                            field("confirmation", "Для отправки вне банка введите ОТПРАВИТЬ"),
+                        ],
+                    ));
+                }
+            }
+            actions
+        }
+        "notice-deliveries" => {
+            let attempts=sqlx::query("SELECT attempt,started_at,finished_at,result_class FROM control_notice_attempts WHERE delivery_id=? ORDER BY attempt")
+                .bind(id).fetch_all(&mut *tx).await?;
+            record["attempt_history"] = json!(
+                attempts
+                    .iter()
+                    .map(projection)
+                    .collect::<Result<Vec<_>, _>>()?
+            );
+            Vec::new()
+        }
         "webhooks" if record["status"] == "retry" => {
             vec![operation("retry", "Повторить доставку", vec![])]
         }
@@ -784,7 +836,11 @@ pub(crate) async fn mutate(
                 &description,
             ))
         }
-        ("notice-templates", "send") => {
+        ("notice-templates", "send" | "send-email" | "send-telegram") => {
+            let channel = crate::control_notice_delivery::Channel::from_action(action);
+            if channel.is_some() && text(body, "confirmation", 1, 16)? != "ОТПРАВИТЬ" {
+                return Err(bad("external_notice_confirmation_required"));
+            }
             let recipient = text(body, "recipient", 3, 32)?.to_ascii_lowercase();
             let uid:Option<String>=sqlx::query_scalar("SELECT id FROM users WHERE username=? AND deleted_at IS NULL AND deletion_requested_at IS NULL AND NOT EXISTS(SELECT 1 FROM admin_principals p WHERE p.user_id=users.id)")
                 .bind(&recipient).fetch_optional(&mut **tx).await?;
@@ -796,12 +852,22 @@ pub(crate) async fn mutate(
             }
             let nid = Uuid::new_v4().to_string();
             changed(sqlx::query("INSERT INTO control_inbox_notices(id,recipient,template_id,template_version,title,body,authored_by) SELECT ?,?,id,version,title,body,? FROM control_notice_templates WHERE id=? AND active=1")
-                .bind(&nid).bind(uid).bind(&actor.user_id).bind(id).execute(&mut **tx).await?.rows_affected())?;
-            Ok(done(
-                json!({"id":id,"notice_id":nid,"status":"in_inbox"}),
-                Some("active".into()),
-                "published",
-            ))
+                .bind(&nid).bind(&uid).bind(&actor.user_id).bind(id).execute(&mut **tx).await?.rows_affected())?;
+            if let Some(channel) = channel {
+                let delivery =
+                    crate::control_notice_delivery::enqueue(tx, &nid, &uid, channel).await?;
+                Ok(done(
+                    json!({"id":id,"notice_id":nid,"delivery_id":delivery,"status":"queued"}),
+                    Some("active".into()),
+                    "queued",
+                ))
+            } else {
+                Ok(done(
+                    json!({"id":id,"notice_id":nid,"status":"in_inbox"}),
+                    Some("active".into()),
+                    "published",
+                ))
+            }
         }
         ("incidents", "register") if id == "new" => {
             let title = text(body, "title", 3, 100)?;
