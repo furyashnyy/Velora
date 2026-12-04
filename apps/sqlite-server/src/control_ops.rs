@@ -118,6 +118,20 @@ const SPECS: &[Spec] = &[
         query: "SELECT id,title,body,CASE active WHEN 1 THEN 'active' ELSE 'archived' END AS status,version,updated_at FROM control_notice_templates",
     },
     Spec {
+        id: "notice-campaigns",
+        label: "Рассылки внутри банка",
+        group: "operations",
+        order: "created_at",
+        columns: &[
+            ("title", "Сообщение"),
+            ("state", "Состояние"),
+            ("expected_count", "Выбрано"),
+            ("received", "Внутри банка"),
+            ("created_at", "Подготовлено"),
+        ],
+        query: "SELECT c.id,c.title,c.body,CASE WHEN c.state='planned' AND c.expires_at<=unixepoch() THEN 'expired' ELSE c.state END AS state,c.expected_count,(SELECT count(*) FROM control_notice_campaign_recipients r WHERE r.campaign_id=c.id AND r.status='in_inbox') AS received,c.created_at,c.expires_at,c.resolved_at,c.template_id,c.template_version,u.username AS operator FROM control_notice_campaigns c JOIN users u ON u.id=c.requested_by",
+    },
+    Spec {
         id: "sent-notices",
         label: "Отправленные уведомления",
         group: "operations",
@@ -325,6 +339,9 @@ pub(crate) fn sections() -> Vec<Value> {
         }
         if spec.id == "scenarios" && crate::control_scenarios::enabled() {
             v["actions"]=json!([crate::control_scenarios::can_plan()]);
+        }
+        if spec.id == "notice-campaigns" {
+            v["actions"]=json!([crate::control_notice_campaign::plan_action()]);
         }
         if spec.id == "reports" {
             v["export_url"]=json!("/api/v1/control/resources/reports/export");
@@ -597,6 +614,10 @@ pub(crate) async fn detail(
             );
             Vec::new()
         }
+        "notice-campaigns" => {
+            crate::control_notice_campaign::describe(&mut tx, &mut record, id).await?;
+            crate::control_notice_campaign::actions(&record)
+        }
         "scenarios" => {
             crate::control_scenarios::describe(&mut record);
             crate::control_scenarios::action_list(&record)
@@ -674,6 +695,10 @@ pub(crate) async fn mutate(
     body: &Value,
 ) -> Api<Option<Mutation>> {
     match (section, action) {
+        ("notice-campaigns", _) => {
+            crate::control_notice_campaign::mutate(tx, actor, id, action, body).await
+        }
+
         ("scenarios", _) => crate::control_scenarios::mutate(tx, actor, id, action, body).await,
 
         ("backups", "create") if id == "new" => {
