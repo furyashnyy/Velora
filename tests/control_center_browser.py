@@ -1,16 +1,16 @@
 """Browser interactions against the real Rust router and a disposable SQLite DB."""
+import json
 import os
 from pathlib import Path
 import secrets
 import socket
-import sqlite3
 import subprocess
 import tempfile
 import time
 
 from playwright.sync_api import expect, sync_playwright
 
-from control_center_live import ROOT, SESSION, api, ok, run
+from control_center_live import ROOT, SESSION, TEST_BOT, api, attach_test_telegram, ok, run, signed_telegram
 from mfa_smoke import totp
 
 
@@ -26,7 +26,8 @@ def main():
         db_path = str(Path(tmp)/'control.sqlite3')
         env = dict(PATH=os.environ['PATH'],APP_ENV='development',APP_BIND=f'127.0.0.1:{port}',
                    SQLITE_PATH=db_path,ALLOWED_HOSTS=host,VELORA_LOG_HTTP='false',
-                   VELORA_MFA_KEY=secrets.token_hex(32))
+                   VELORA_MFA_KEY=secrets.token_hex(32),TELEGRAM_BOT_TOKEN=TEST_BOT,
+                   TELEGRAM_MINI_ORIGIN='https://'+host,VELORA_TELEGRAM_POLLING='0')
         subprocess.run([binary,'--init'],env=env,check=True,timeout=30)
         owner = {'username':'owner_console_browser','password':secrets.token_hex(18)}
         visitor = {'username':'visitor_console_browser','password':secrets.token_hex(18)}
@@ -38,10 +39,8 @@ def main():
             counter = int(time.time())//30
             secret = enrollment['secret']
             first = totp(secret,counter)
-            recovery = ok(api(port,'/api/v1/security/mfa/confirm',{'code':first},headers=auth,host=host))['recovery_codes'][0]
-            token = ok(api(port,'/api/v1/auth/login',{**owner,'code':recovery},host=host))['token']
-        with sqlite3.connect(db_path) as db:
-            owner_id = db.execute('SELECT id FROM users WHERE username=?',(owner['username'],)).fetchone()[0]
+            ok(api(port,'/api/v1/security/mfa/confirm',{'code':first},headers=auth,host=host))
+        owner_id=attach_test_telegram(db_path,owner['username'])
 
         with run(binary,{**env,'VELORA_CONTROL_BOOTSTRAP_USER_ID':owner_id}), sync_playwright() as pw:
             with pw.chromium.launch(executable_path=chromium, headless=True, args=['--no-sandbox']) as browser:
@@ -49,15 +48,16 @@ def main():
                 page = context.new_page()
                 errors = []
                 page.on('pageerror', lambda error: errors.append(str(error)))
-                page.goto(base+'/bank')
-                assert page.evaluate('''async token => {
-                  const response=await fetch('/api/v1/auth/browser/session',{
-                    method:'POST',headers:{Authorization:'Bearer '+token},credentials:'same-origin'});
-                  return response.status;
-                }''', token) == 200
-                actual_cookie = next((c for c in context.cookies() if c['name']==SESSION), {})
-                assert actual_cookie.get('httpOnly') and actual_cookie.get('secure')
-                page.goto(base+'/control')
+                sdk='https://telegram.org/js/telegram-web-app.js'
+                assert page.request.get(base+'/control').status==404
+                page.route(sdk,lambda route:route.fulfill(body="window.Telegram={WebApp:{initData:''}}",content_type="application/javascript"))
+                page.goto(base+'/mini/control')
+                expect(page.get_by_text('Откройте консоль по кнопке в личном чате с ботом Velora.')).to_be_visible()
+                expect(page.locator('#access')).not_to_be_attached()
+                page.unroute(sdk)
+                init=signed_telegram()
+                page.route(sdk,lambda route:route.fulfill(body="window.Telegram={WebApp:{ready(){},initData:"+json.dumps(init)+"}}",content_type="application/javascript"))
+                page.goto(base+'/mini/control')
                 expect(page.locator('#access')).to_be_visible(timeout=5000)
                 page.locator('#access-password').fill(owner['password'])
                 fresh = totp(secret,counter+1)
@@ -67,6 +67,10 @@ def main():
                 page.locator('#access-code').fill(fresh)
                 page.locator('#authorize').click()
                 expect(page.locator('#actor-name')).to_have_text(owner['username'],timeout=6000)
+                auth_cookie=next((c for c in context.cookies() if c['name']==SESSION),{})
+                assert auth_cookie.get('httpOnly') and auth_cookie.get('secure') and auth_cookie.get('sameSite')=='None'
+                assert init not in page.url
+                assert init not in str(page.evaluate('({...localStorage,...sessionStorage})'))
                 nav=page.locator('#nav')
                 section=nav.get_by_role('button',name='Пользователи',exact=True)
                 if not section.is_visible():

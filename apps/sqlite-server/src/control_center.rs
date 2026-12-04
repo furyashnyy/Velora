@@ -32,7 +32,8 @@ pub(crate) struct SearchQuery {
 pub(crate) fn path_is_control(path: &str) -> bool {
     path == "/control"
         || path.starts_with("/control/")
-        || matches!(path, "/assets/control-center.css" | "/assets/control-center.js")
+        || path == "/mini/control" || path.starts_with("/mini/control/")
+        || matches!(path, "/assets/control-center.css" | "/assets/control-center.js" | "/assets/control-mini-entry.js")
         || path == "/api/v1/control"
         || path.starts_with("/api/v1/control/")
 }
@@ -41,8 +42,27 @@ pub(crate) fn bank_authority(app: &App) -> Option<&str> {
     app.bank_host.as_deref().or_else(|| app.hosts.first().map(String::as_str))
 }
 
-pub(crate) async fn page() -> Html<&'static str> {
-    Html(include_str!("../../web/control-center.html"))
+pub(crate) fn mini_launch_url(app:&App) -> Option<String> {
+    app.mfa_key.as_ref()?;
+    let url=url::Url::parse(&crate::mini::launch_url(app)?).ok()?;
+    let host=url.host_str()?;
+    let authority=match url.port(){Some(port)=>format!("{host}:{port}"),None=>host.to_owned()};
+    (bank_authority(app)==Some(authority.as_str())).then_some(())?;
+    Some(url.join("/mini/control").ok()?.to_string())
+}
+
+pub(crate) async fn page(State(app):State<App>) -> Api<Html<String>> {
+    mini_launch_url(&app).ok_or_else(not_found)?;
+    Ok(Html(include_str!("../../web/control-center.html").replace(
+        r#"<script src="/assets/control-center.js" defer></script>"#,
+        concat!(r#"<script src="https://telegram.org/js/telegram-web-app.js" defer></script>"#,
+                r#"<script src="/assets/control-mini-entry.js" defer></script>"#),
+    )))
+}
+
+pub(crate) async fn mini_entry_js() -> impl IntoResponse {
+    ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        include_str!("../../web/control-mini-entry.js"))
 }
 
 pub(crate) async fn css() -> impl IntoResponse {
@@ -233,7 +253,7 @@ pub(crate) async fn bootstrap(State(app): State<App>, h: HeaderMap) -> Api<Json<
     let units: Vec<(String, i64)> = sqlx::query_as("SELECT code,decimals FROM currencies ORDER BY code").fetch_all(&app.db).await?;
     let currency_units: std::collections::BTreeMap<_,_> = units.into_iter().collect();
     Ok(Json(json!({"actor":{"label":actor.label,"role":actor.role},"csrf":actor.csrf(),
-        "sections": accessible, "overview":overview, "attention":attention, "currency_units":currency_units})))
+        "sections": accessible, "overview":overview, "attention":attention, "currency_units":currency_units, "expires_at":actor.expires_at})))
 }
 
 pub(crate) async fn list(

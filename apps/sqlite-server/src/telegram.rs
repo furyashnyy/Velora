@@ -76,13 +76,18 @@ async fn reply(app:&App,id:i64,text:&str) -> Api<String> {
     }
     Ok("Velora — симуляция банка.\n\nОстатки, уведомления и Mini App доступны кнопками.\n\nНикогда не отправляйте пароли и настоящие реквизиты.".into())
 }
-async fn menu_markup(app:&App)->Value {
+async fn menu_markup(app:&App,id:i64)->Value {
     let mut rows=vec![
         json!([{"text":"Баланс","callback_data":"v:balance"},{"text":"Уведомления","callback_data":"v:notifications"}]),
         json!([{"text":"Помощь","callback_data":"v:help"}]),
     ];
     if let Some(url)=mini::launch_url(app){rows.push(json!([{"text":"Открыть Velora","web_app":{"url":url}}]));}
     if let Some(url)=mini::fast_pay_url(app).await{rows.push(json!([{"text":"Velora Fast Pay · Сканировать QR","web_app":{"url":url}}]));}
+    if let Some(url)=control_center::mini_launch_url(app) {
+        if control_mini_access::eligible_telegram(app,id).await {
+            rows.push(json!([{"text":"Консоль управления","web_app":{"url":url}}]));
+        }
+    }
     json!({"inline_keyboard":rows})
 }
 fn app_markup(app:&App)->Value {
@@ -179,6 +184,7 @@ fn normalized_command(text:&str,username:&str)->Option<String> {
     Some(match argument{Some(rest)=>format!("{command} {rest}"),None=>command.to_owned()})
 }
 pub(crate) fn spawn(app:App) {
+    if std::env::var("VELORA_TELEGRAM_POLLING").ok().as_deref()==Some("0"){return;}
     let Some(token)=bot_token() else {return;};
     tokio::spawn(async move {
         let Ok(client)=Client::builder().no_proxy().connect_timeout(Duration::from_secs(10)).timeout(Duration::from_secs(40)).redirect(reqwest::redirect::Policy::none()).build() else {tracing::error!("Telegram client initialization failed");return;};
@@ -216,11 +222,11 @@ pub(crate) fn spawn(app:App) {
                 if let Some((id,data,cid,mid))=callback_update(update) {
                     let _=bot_call(&client,&base,"answerCallbackQuery",json!({"callback_query_id":cid})).await;
                     let (answer,markup)=match data.as_str() {
-                        "v:menu"=>("Velora — симуляция банка.\n\nВыберите действие кнопками ниже.".to_owned(),menu_markup(&app).await),
-                        "v:balance"=>(reply(&app,id,"/balance").await.unwrap_or_else(|_|"Команда временно недоступна.".into()),menu_markup(&app).await),
-                        "v:notifications"=>(reply(&app,id,"/notifications").await.unwrap_or_else(|_|"Команда временно недоступна.".into()),menu_markup(&app).await),
-                        "v:help"=>(reply(&app,id,"/help").await.unwrap_or_else(|_|"Команда временно недоступна.".into()),menu_markup(&app).await),
-                        _=>("Кнопка устарела. Откройте меню заново.".into(),menu_markup(&app).await),
+                        "v:menu"=>("Velora — симуляция банка.\n\nВыберите действие кнопками ниже.".to_owned(),menu_markup(&app,id).await),
+                        "v:balance"=>(reply(&app,id,"/balance").await.unwrap_or_else(|_|"Команда временно недоступна.".into()),menu_markup(&app,id).await),
+                        "v:notifications"=>(reply(&app,id,"/notifications").await.unwrap_or_else(|_|"Команда временно недоступна.".into()),menu_markup(&app,id).await),
+                        "v:help"=>(reply(&app,id,"/help").await.unwrap_or_else(|_|"Команда временно недоступна.".into()),menu_markup(&app,id).await),
+                        _=>("Кнопка устарела. Откройте меню заново.".into(),menu_markup(&app,id).await),
                     };
                     let answer:String=answer.chars().take(4000).collect();
                     let edit=json!({"chat_id":id,"message_id":mid,"text":answer,"reply_markup":markup,"protect_content":std::env::var("TELEGRAM_PROTECT_CONTENT").is_ok_and(|v|v.eq_ignore_ascii_case("true")||v=="1")});
@@ -248,7 +254,7 @@ pub(crate) fn spawn(app:App) {
                 let answer:String=answer.chars().take(4000).collect();
                 let mut payload=json!({"chat_id":id,"text":answer,"protect_content":std::env::var("TELEGRAM_PROTECT_CONTENT").is_ok_and(|v|v.eq_ignore_ascii_case("true")||v=="1")});
                 let key=text.split_whitespace().next().unwrap_or("");
-                let markup=if matches!(key,"/start"|"/help"|"/id"){Some(menu_markup(&app).await)}else if key=="/app"{Some(app_markup(&app))}else if key=="/pay"{pay_command_markup(&app,&text).await}else{None};
+                let markup=if matches!(key,"/start"|"/help"|"/id"){Some(menu_markup(&app,id).await)}else if key=="/app"{Some(app_markup(&app))}else if key=="/pay"{pay_command_markup(&app,&text).await}else{None};
                 if let Some(markup)=markup{payload["reply_markup"]=markup;}
                 match bot_call(&client,&base,"sendMessage",payload).await {
                     Ok(_)=>tracing::info!("Telegram reply delivered"),

@@ -1,5 +1,8 @@
 """Live control tests: real HTTP with two isolated bank identities and SQLite."""
 import concurrent.futures
+import hashlib
+import hmac
+import http.client
 from contextlib import contextmanager
 import json
 import os
@@ -11,12 +14,16 @@ import subprocess
 import tempfile
 import time
 from uuid import uuid4
+from urllib.parse import urlencode
 
 from mfa_smoke import totp
 from service_hosts_live import BANK, DEV, MERCHANT, PAY, TERMINAL, request
 
 PREFIX = '/api/v1/control'
-SESSION = '__Host-velora_session'
+SESSION = '__Host-velora_control'
+BANK_SESSION = '__Host-velora_session'
+TEST_BOT = '123456789:' + 'A' * 40
+TEST_TELEGRAM = 123456789
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -33,6 +40,39 @@ def api(port, path, body=None, cookie=None, headers=None, host=BANK):
         return status, json.loads(raw)
     except ValueError:
         return status, raw
+
+
+def signed_telegram(tid=TEST_TELEGRAM, age=0):
+    fields={'auth_date':str(int(time.time())-age),'query_id':uuid4().hex,
+            'user':json.dumps({'id':tid,'first_name':'Synthetic'},separators=(',',':'))}
+    data='\n'.join(f'{key}={value}' for key,value in sorted(fields.items()))
+    key=hmac.new(b'WebAppData',TEST_BOT.encode(),hashlib.sha256).digest()
+    fields['hash']=hmac.new(key,data.encode(),hashlib.sha256).hexdigest()
+    return urlencode(fields)
+
+
+def admin_step_up(port,body,origin=None,host=BANK):
+    conn=http.client.HTTPConnection('127.0.0.1',port,timeout=10)
+    try:
+        conn.request('POST',PREFIX+'/step-up',body=json.dumps(body),headers={
+            'Host':host,'Origin':origin or 'https://'+host,'Content-Type':'application/json'})
+        response=conn.getresponse()
+        return response.status,json.loads(response.read()),response.getheader('Set-Cookie')
+    finally:
+        conn.close()
+
+
+def attach_test_telegram(db_path,username,tid=TEST_TELEGRAM):
+    with sqlite3.connect(db_path) as db:
+        identity=db.execute('SELECT id FROM users WHERE username=?',(username,)).fetchone()[0]
+        db.execute('UPDATE users SET email=?,email_verified=1 WHERE id=?',(username+'@fixture.invalid',identity))
+        db.execute('INSERT INTO telegram_links(user_id,telegram_id) VALUES(?,?)',(identity,tid))
+        db.execute('INSERT INTO mini_consents(user_id) VALUES(?)',(identity,))
+    return identity
+
+
+def bank_cookie(token):
+    return {'Cookie':BANK_SESSION+'='+token}
 
 
 def ok(result):
@@ -93,42 +133,53 @@ def test_control(binary, env):
         owner_token = ok(api(port, '/api/v1/auth/register', owner))['token']
         visitor_token = ok(api(port, '/api/v1/auth/register', visitor))['token']
         assert len(visitor_token) == 64
-        assert api(port, PREFIX + '/bootstrap', cookie=visitor_token)[0] == 403
-        assert api(port, PREFIX + '/bootstrap', headers={'Authorization': 'Bearer ' + owner_token})[0] == 401
+        assert api(port, PREFIX + '/bootstrap', headers=bank_cookie(visitor_token))[0] == 403
+        assert api(port, PREFIX + '/bootstrap', headers={'Authorization': 'Bearer ' + owner_token})[0] == 403
         auth = {'Authorization': 'Bearer ' + owner_token}
         mfa = ok(api(port, '/api/v1/security/mfa/begin', {'password': owner['password']}, headers=auth))
         secret = mfa['secret']
         counter = int(time.time()) // 30
         activate = totp(secret, counter)
         enabled = ok(api(port, '/api/v1/security/mfa/confirm', {'code': activate}, headers=auth))
-        token = ok(api(port, '/api/v1/auth/login', {**owner, 'code': enabled['recovery_codes'][0]}))['token']
+        ordinary_token = ok(api(port, '/api/v1/auth/login', {**owner, 'code': enabled['recovery_codes'][0]}))['token']
 
-    with sqlite3.connect(db_path) as db:
-        owner_id = db.execute('SELECT id FROM users WHERE username=?', (owner['username'],)).fetchone()[0]
+    owner_id = attach_test_telegram(db_path,owner['username'])
     with run(binary, {**env, 'VELORA_CONTROL_BOOTSTRAP_USER_ID': owner_id}) as port:
-        assert api(port, '/control')[0] == 200
+        assert api(port, '/control')[0] == 404
+        assert api(port, '/mini/control')[0] == 200
+        html=api(port, '/mini/control')[1]
+        assert b'/assets/control-mini-entry.js' in html and b'https://telegram.org/js/telegram-web-app.js' in html
         assert api(port, '/assets/control-center.js')[0] == 200
         assert api(port, '/assets/control-center.css')[0] == 200
         assert api(port, '/bank')[0] == api(port, '/mini')[0] == 200
         assert api(port, '/admin')[0] == api(port, '/api/v1/mini/admin')[0] == 404
         for host in ('example.test', PAY, TERMINAL, MERCHANT, DEV):
-            for path in ('/control', '/assets/control-center.js', PREFIX + '/bootstrap'):
-                assert api(port, path, cookie=token, host=host)[0] == 404, (host,path)
-        assert api(port, PREFIX + '/bootstrap')[0] == 401
-        assert api(port, PREFIX + '/bootstrap', cookie=token, headers={'Authorization':'Bearer ' + token})[0] == 401
-        assert api(port, PREFIX + '/bootstrap', cookie=token)[1]['error'] == 'control_step_up_required'
-        proof = {'password':owner['password'],'code':totp(secret, counter + 1)}
-        assert api(port, PREFIX + '/step-up', proof, token, {'Origin':'https://example.test'})[0] == 403
+            for path in ('/control', '/mini/control', '/assets/control-center.js', PREFIX + '/bootstrap'):
+                assert api(port, path, headers=bank_cookie(ordinary_token),host=host)[0] == 404,(host,path)
+        assert api(port, PREFIX + '/bootstrap')[0] == 403
+        assert api(port, PREFIX + '/bootstrap', headers={'Authorization':'Bearer '+ordinary_token})[0] == 403
+        assert api(port, PREFIX + '/bootstrap', headers=bank_cookie(ordinary_token))[1]['error']=='control_step_up_required'
+        proof={'password':owner['password'],'code':totp(secret,counter+1),'init_data':signed_telegram()}
+        assert admin_step_up(port,proof,origin='https://example.test')[0]==403
+        assert admin_step_up(port,{**proof,'init_data':signed_telegram(age=301)})[0] in (401,403,409)
+        assert admin_step_up(port,{**proof,'init_data':signed_telegram(tid=TEST_TELEGRAM+1)})[0] in (401,403,409)
         if proof['code'] == activate:
             time.sleep(31)
             proof['code'] = totp(secret, counter + 2)
-        ok(api(port, PREFIX + '/step-up', proof, token))
-        assert api(port, PREFIX + '/step-up', proof, token)[0] == 403
+        proof['init_data']=signed_telegram()
+        status,grant,cookie=admin_step_up(port,proof)
+        assert status==200 and grant['expires_at']>int(time.time()), (status,grant)
+        assert cookie and all(flag in cookie for flag in ('Secure','HttpOnly','SameSite=None','Partitioned','Path=/','Max-Age=300'))
+        token=cookie.split(';',1)[0].split('=',1)[1]
+        assert len(token)==64 and token not in json.dumps(grant)
+        assert admin_step_up(port,proof)[0] in (403,409)
+        assert api(port,PREFIX+'/bootstrap',headers={'Authorization':'Bearer '+token})[0]==403
+        assert api(port,'/api/v1/me',cookie=token)[0]==401
         bootstrap = ok(api(port, PREFIX + '/bootstrap', cookie=token))
         sections = {s['id']:s for s in bootstrap['sections']}
         assert {'users','merchants','audit','incidents'} <= sections.keys(), sorted(sections)
-        assert bootstrap['csrf'] and owner['password'] not in json.dumps(bootstrap)
-        assert api(port, PREFIX + '/bootstrap', cookie=visitor_token)[0] == 403
+        assert bootstrap['csrf'] and bootstrap['expires_at']==grant['expires_at'] and owner['password'] not in json.dumps(bootstrap)
+        assert api(port, PREFIX + '/bootstrap', headers=bank_cookie(visitor_token))[0] == 403
         users = ok(api(port, PREFIX + '/resources/users?q=qa_console&page=1', cookie=token))
         assert users['total'] == 2 and users['page'] == 1
         assert {r['id'] for r in users['rows']} >= {owner_id}
@@ -146,7 +197,7 @@ def test_control(binary, env):
         assert filtered['total'] == 0 and filtered['rows'] == []
         export = ok(api(port, PREFIX + '/resources/reports/export', cookie=token))
         assert export.startswith(b'day_utc,currency,captures,gross_minor,fees_minor\r\n')
-        assert api(port, PREFIX + '/resources/reports/export', cookie=visitor_token)[0] == 403
+        assert api(port, PREFIX + '/resources/reports/export', headers=bank_cookie(visitor_token))[0] == 403
 
         action = next(a for a in sections['incidents']['actions'] if a['id'] == 'register')
         incident = {'reason':'Проверка безопасного повтора'}
@@ -194,17 +245,17 @@ def test_control(binary, env):
         bulk_headers = {**req_headers,'Idempotency-Key':str(uuid4())}
         invalid_batch = {'ids':[ids[0],str(uuid4())], 'reason':'Сценарий полного отката'}
         assert api(port,batch_path,invalid_batch,token,bulk_headers)[0] != 200
-        assert api(port,'/api/v1/me',cookie=visitor_token)[0] == 200
-        assert api(port,'/api/v1/me',cookie=extra)[0] == 200
+        assert api(port,'/api/v1/me',headers=bank_cookie(visitor_token))[0] == 200
+        assert api(port,'/api/v1/me',headers=bank_cookie(extra))[0] == 200
         assert api(port,batch_path,{**invalid_batch,'ids':[ids[0],ids[0]]},token,bulk_headers)[0] == 400
         batch = {'ids':ids,'reason':'Одновременный отзыв сессий'}
         result = ok(api(port,batch_path,batch,token,bulk_headers))
         assert result['updated']==2 and set(result['ids'])==set(ids)
         assert ok(api(port,batch_path,{**batch,'ids':list(reversed(ids))},token,bulk_headers)) == result
         assert api(port,batch_path,{**batch,'reason':'Другой запрос'},token,bulk_headers)[0] == 409
-        assert api(port,'/api/v1/me',cookie=visitor_token)[0] == 401
-        assert api(port,'/api/v1/me',cookie=extra)[0] == 401
-        assert api(port,'/api/v1/me',cookie=token)[0] == 200
+        assert api(port,'/api/v1/me',headers=bank_cookie(visitor_token))[0] == 401
+        assert api(port,'/api/v1/me',headers=bank_cookie(extra))[0] == 401
+        assert api(port,'/api/v1/me',headers=bank_cookie(ordinary_token))[0] == 200
         with sqlite3.connect(db_path) as db:
             assert db.execute('SELECT COUNT(*) FROM control_operation_receipts WHERE actor_id=?',(owner_id,)).fetchone() == (2,)
             assert db.execute("SELECT COUNT(*) FROM control_audit WHERE action='users.revoke-sessions'").fetchone() == (2,)
@@ -233,6 +284,8 @@ def test_control(binary, env):
         assert [balance(auth) for _,auth in merchants] == [value+1250 for value in balances]
         with sqlite3.connect(db_path) as db:
             assert db.execute("SELECT COUNT(*) FROM control_audit WHERE action='scheduled-payouts.payout'").fetchone()==(2,)
+        assert api(port,PREFIX+'/logout',{},token,{'X-CSRF-Token':bootstrap['csrf']})[0]==200
+        assert api(port,PREFIX+'/bootstrap',cookie=token)[1]['error']=='control_step_up_required'
 
 
 
@@ -247,7 +300,8 @@ def main():
                    ALLOWED_HOSTS=','.join(['example.test',BANK,PAY,TERMINAL,MERCHANT,DEV]),
                    BANK_HOST=BANK,LANDING_HOST='example.test',PAY_HOST=PAY,MERCHANT_HOST=MERCHANT,
                    TERMINAL_HOST=TERMINAL,DEVELOPERS_HOST=DEV,VELORA_LOG_HTTP='false',
-                   VELORA_MFA_KEY=secrets.token_hex(32))
+                   VELORA_MFA_KEY=secrets.token_hex(32),TELEGRAM_BOT_TOKEN=TEST_BOT,
+                   TELEGRAM_MINI_ORIGIN='https://'+BANK,VELORA_TELEGRAM_POLLING='0')
         subprocess.run([binary,'--init'],env=env,check=True,timeout=30)
         test_control(binary,env)
     print('PASS: new control console routing, isolated identities, step-up, RBAC, search, CSRF, parallel replay and audit')

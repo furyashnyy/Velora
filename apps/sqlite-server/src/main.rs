@@ -37,6 +37,7 @@ mod pay_checkout;
 mod fast_pay_links;
 mod terminal_web;
 mod control_access;
+mod control_mini_access;
 mod control_center;
 mod control_ops;
 mod control_registry;
@@ -224,9 +225,9 @@ async fn frozen(State(app): State<App>, req: Request, next: Next) -> Response {
 async fn policy(State(app): State<App>, req: Request, next: Next) -> Response {
     let host=req.headers().get(header::HOST).and_then(|v|v.to_str().ok()).unwrap_or("").to_ascii_lowercase();
     if req.uri().path()!="/healthz" && !app.hosts.contains(&host) { return StatusCode::MISDIRECTED_REQUEST.into_response(); }
-    if control_center::path_is_control(req.uri().path()) && control_center::bank_authority(&app)!=Some(host.as_str()) { return StatusCode::NOT_FOUND.into_response(); }
+    if control_center::path_is_control(req.uri().path()) && (control_center::bank_authority(&app)!=Some(host.as_str()) || control_center::mini_launch_url(&app).is_none()) { return StatusCode::NOT_FOUND.into_response(); }
     if let Some(response)=service_hosts::guard(&app,&host,&req) { return response; }
-    let is_mini=matches!(req.uri().path(),"/mini"|"/mini/bank");
+    let is_mini=matches!(req.uri().path(),"/mini"|"/mini/bank"|"/mini/control");
     if req.uri().path().starts_with("/api/v1/") && !matches!(*req.method(),axum::http::Method::GET|axum::http::Method::HEAD|axum::http::Method::OPTIONS) && (browser::session_cookie(req.headers()).is_some() && !req.headers().contains_key(header::AUTHORIZATION) || (req.uri().path().starts_with("/api/v1/auth/browser/")||req.uri().path()=="/api/v1/auth/telegram/finish")) && !browser::same_origin(req.headers(),&host){return (StatusCode::FORBIDDEN,Json(json!({"error":"forbidden"}))).into_response();}
     let mut res=next.run(req).await;
     let h=res.headers_mut();
@@ -303,11 +304,13 @@ let password_slots=bounded_env("VELORA_PASSWORD_SLOTS",1,1,8)?;
  let pay_targets=pay_hooks::configure(&app.db).await?;pay_hooks::spawn(app.db.clone(),pay_targets)?;
  telegram::spawn(app.clone());control_notice_delivery::spawn(app.db.clone());control_backup::spawn(app.db.clone());maintenance::spawn(app.db.clone());account::spawn_purge(app.db.clone());
     let router=Router::new()
-    .route("/control",get(control_center::page))
+    .route("/mini/control",get(control_center::page))
+    .route("/assets/control-mini-entry.js",get(control_center::mini_entry_js))
     .route("/assets/control-center.css",get(control_center::css))
     .route("/assets/control-center.js",get(control_center::js))
     .route("/api/v1/control/bootstrap",get(control_center::bootstrap))
     .route("/api/v1/control/step-up",post(control_access::step_up))
+    .route("/api/v1/control/logout",post(control_mini_access::logout))
     .route("/api/v1/control/search",get(control_center::search))
     .route("/api/v1/control/resources/reports/export",get(control_center::export_reports))
     .route("/api/v1/control/resources/{section}",get(control_center::list))
