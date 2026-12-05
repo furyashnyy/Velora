@@ -1,10 +1,10 @@
 "use strict";
 
 // Transport only. The visual console is the same Astra-built application.
-// Telegram's signed launch material never enters a URL, storage, or DOM.
+// The console never writes Telegram's signed launch material to a URL, storage or DOM.
 (() => {
   const app = window.Telegram?.WebApp;
-  const initData = typeof app?.initData === "string" ? app.initData : "";
+  const initData = window.VeloraMiniStore.launchData();
   let deadline = 0;
   let timer = 0;
   let closed = false;
@@ -23,10 +23,10 @@
   }
 
   if (!initData || initData.length > 8192) {
-    showGate("Откройте консоль по кнопке в личном чате с ботом Velora.");
+    showGate("Закройте это окно и откройте админ-панель заново из Mini App или через /menu в боте Velora.");
     return;
   }
-  app.ready?.();
+  app?.ready?.();
 
   const fetchSameOrigin = window.fetch.bind(window);
   function checkDeadline() {

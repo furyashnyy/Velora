@@ -1,15 +1,14 @@
 "use strict";
 
 (() => {
-  const menu = document.getElementById("mini-control-menu");
-  const button = document.getElementById("mini-control-open");
-  const note = document.getElementById("mini-control-note");
-  const initData = window.Telegram?.WebApp?.initData;
+  const entries = Array.from(document.querySelectorAll("[data-control-menu]"), menu => ({
+    menu, button: menu.querySelector("[data-control-open]"), note: menu.querySelector("[data-control-note]")
+  })).filter(({button, note}) => button && note);
+  const initData = window.VeloraMiniStore.launchData();
   const direct = location.pathname === "/mini" && new URLSearchParams(location.search).get("view") === "control";
-  const signed = typeof initData === "string" && initData.length > 0 && initData.length <= 8192;
 
   async function enter() {
-    if (!signed) return false;
+    if (!initData) return false;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 6000);
     try {
@@ -33,7 +32,7 @@
     void enter().then(() => location.replace("/mini/control"));
     return;
   }
-  if (!menu || !button || !note || !signed) return;
+  if (!entries.length || !initData) return;
 
   const instructions = {
     link_telegram: "Привяжите этот Telegram к своему аккаунту Velora и откройте Mini App заново.",
@@ -44,9 +43,9 @@
   };
 
   let lastCheck = 0;
-  let checked = false;
   let setup = null;
   let busy = false;
+  let opening = false;
 
   async function refresh() {
     if (busy) return false;
@@ -63,11 +62,10 @@
         redirect: "error",
         signal: controller.signal
       });
-      if (response.status === 403 && checked) return false;
       const result = response.ok ? await response.json() : null;
       lastCheck = Date.now();
-      checked = result?.visible === true;
-      menu.hidden = !checked;
+      const checked = result?.visible === true;
+      for (const {menu} of entries) menu.hidden = !checked;
       setup = result?.setup;
       return checked;
     } catch {
@@ -78,8 +76,9 @@
     }
   }
 
-  button.addEventListener("click", async () => {
-    if (busy) return;
+  for (const {menu, button, note} of entries) button.addEventListener("click", async () => {
+    if (opening || busy) return;
+    note.hidden = true;
     if (Date.now() - lastCheck > 5000 && !await refresh()) {
       if (!menu.hidden) {
         note.textContent = "Не удалось обновить доступ. Закройте Mini App и откройте его заново из Telegram.";
@@ -88,8 +87,10 @@
       return;
     }
     if (setup === null) {
+      opening = true;
       button.disabled = true;
       const allowed = await enter();
+      opening = false;
       button.disabled = false;
       if (allowed) location.assign("/mini/control");
       else {

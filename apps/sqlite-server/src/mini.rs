@@ -53,11 +53,13 @@ pub(crate) async fn bank_page(State(app):State<App>)->Api<Html<String>>{
       .replace("<script defer src=\"/assets/i18n.js\">","<script defer src=\"https://telegram.org/js/telegram-web-app.js\"></script><script defer src=\"/assets/mini-storage.js\"></script><script defer src=\"/assets/control-mini-menu.js\"></script><script defer src=\"/assets/i18n.js\">")
       .replace("<section id=\"auth\" class=\"auth rev-auth\">","<section id=\"auth\" class=\"auth rev-auth\" hidden inert>")
       .replace("<main><div id=\"dashboard\"","<section id=\"mini-bank-gate\" class=\"mini-bank-gate\" hidden><h1>Velora</h1><p id=\"mini-bank-message\" role=\"status\"></p><form id=\"mini-bank-proof\" hidden><label>Код двухфакторной защиты<input id=\"mini-bank-code\" autocomplete=\"one-time-code\" maxlength=\"32\" required></label><button class=\"primary\">Продолжить</button></form><a class=\"soft\" href=\"/mini?view=read\">Вернуться в Velora</a></section><main><div id=\"dashboard\"");
-    Ok(Html(html.replacen(
-        PROFILE_END,
-        &format!("{}{PROFILE_END}", include_str!("../../web/control-mini-bank-menu.html")),
-        1,
-    )))
+    const HOME_FEED: &str = r#"<div class="vx-home-feed">"#;
+    let menu = include_str!("../../web/control-mini-bank-menu.html");
+    let profile = menu.replace("ENTRY_LOCATION", "profile");
+    let home = menu.replace("ENTRY_LOCATION", "home").replace("<h3>Управление Velora</h3>", "");
+    Ok(Html(html
+        .replacen(PROFILE_END, &format!("{profile}{PROFILE_END}"), 1)
+        .replacen(HOME_FEED, &format!("{HOME_FEED}{home}"), 1)))
 }
 pub(crate) async fn bank_session(State(app):State<App>,h:HeaderMap,Json(b):Json<BankSession>)->Api<Json<Value>>{
     enabled(&app)?;

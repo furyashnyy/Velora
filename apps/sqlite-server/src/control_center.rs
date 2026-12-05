@@ -56,6 +56,7 @@ pub(crate) async fn page(State(app):State<App>, h:HeaderMap) -> Api<Html<String>
     Ok(Html(include_str!("../../web/control-center.html").replace(
         r#"<script src="/assets/control-center.js" defer></script>"#,
         concat!(r#"<script src="https://telegram.org/js/telegram-web-app.js" defer></script>"#,
+                r#"<script src="/assets/mini-storage.js" defer></script>"#,
                 r#"<script src="/assets/control-mini-entry.js" defer></script>"#),
     )))
 }
