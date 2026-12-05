@@ -10,7 +10,7 @@ import tempfile
 import time
 from uuid import uuid4
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 import smoke
 from smoke import make, ok, receive_card
 
@@ -38,6 +38,100 @@ def build_fixture(db):
     sender_card=receive_card(sender)
     return sender, wallet, card, bank_card, sender_card
 
+def verify_transfer(browser, base, host, sender, card, bank_card, mobile):
+    label = 'mobile' if mobile else 'desktop'
+    context = browser.new_context(viewport={'width': 390 if mobile else 1280, 'height': 850},
+                                  device_scale_factor=1, is_mobile=mobile, has_touch=mobile, locale='ru-RU',
+                                  reduced_motion='reduce' if mobile else 'no-preference')
+    context.add_cookies([{'name':'__Host-velora_session','value':sender,'url':'https://'+host+'/',
+                          'httpOnly':True,'secure':True,'sameSite':'Lax'}])
+    page = context.new_page()
+    errors = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    page.add_init_script("localStorage.setItem('velora-lang','ru')")
+    attempts = []
+
+    def lost_response(route):
+        assert route.request.method == 'POST'
+        attempts.append((route.request.headers.get('idempotency-key'), route.request.post_data_json))
+        if not mobile and len(attempts) == 1:
+            assert route.fetch().ok
+            route.abort()
+        else:
+            route.continue_()
+
+    page.route('**/api/v1/transfers', lost_response)
+    page.goto(base+'/bank')
+    expect(page.locator('#dashboard')).to_be_visible(timeout=15_000)
+    page.locator('[data-view=payments]:visible').first.click()
+    expect(page.locator('#recipient')).to_be_visible()
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    if mobile:
+        page.set_viewport_size({'width':320,'height':750})
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        page.set_viewport_size({'width':390,'height':850})
+    else:
+        pane = page.locator('.vpay-transfer').bounding_box()
+        tools = page.locator('.vtransfer-side').bounding_box()
+        assert pane['x'] + pane['width'] < tools['x']
+        contacts = page.locator('.vtransfer-side .vpay-contacts').bounding_box()
+        services = page.locator('.vtransfer-side .vpay-services').bounding_box()
+        assert contacts['y'] + contacts['height'] < services['y']
+    page.locator('#review').click()
+    expect(page.locator('#sum')).to_be_focused()
+    expect(page.locator('#sum')).to_have_attribute('aria-invalid','true')
+    page.locator('#sum').fill('12,50')
+    assert page.locator('#sum').get_attribute('aria-invalid') is None
+    expect(page.locator('#transfer-message')).to_be_empty()
+    page.locator('#recipient').fill(card['number'])
+    page.screenshot(path=str(OUT/f'01-card-transfer-{label}.png'), animations='disabled')
+    page.locator('#review').click()
+    expect(page.locator('#confirm-box')).to_be_visible()
+    expect(page.locator('#payment-confirm-heading')).to_be_focused()
+    assert page.locator('#transfer-form').get_attribute('aria-busy') is None
+    assert page.locator('#confirm-box').evaluate('el => getComputedStyle(el).animationName') == ('none' if mobile else 'vtransfer-review-in')
+    expect(page.locator('#payment-confirm-bank option[value=""]')).to_have_count(1)
+    expect(page.locator('#payment-confirm-bank option:not([value=""])')).to_have_count(2)
+    expect(page.locator('#send')).to_be_disabled()
+    assert not attempts, 'a quote must not send money'
+    expect(page.locator('#payment-confirm-recipient')).to_have_text('•••• '+card['number'][-4:])
+    assert page.locator('#recipient').input_value() == ''
+    expect(page.locator('#payment-confirm-source')).to_contain_text('Velora Bank · VLR')
+    page.locator('#payment-confirm-bank').select_option(label=bank_card['bank_name'])
+    expect(page.locator('#send')).to_be_enabled()
+    page.locator('#payment-confirm-bank').select_option('')
+    expect(page.locator('#send')).to_be_disabled()
+    page.locator('#payment-confirm-bank').select_option(label=bank_card['bank_name'])
+    page.screenshot(path=str(OUT/f'02-confirm-recipient-bank-{label}.png'), animations='disabled')
+    page.locator('#send').click()
+    if not mobile:
+        expect(page.locator('#transfer-message')).to_contain_text('Повтор использует тот же запрос.')
+        expect(page.locator('#confirm-box')).to_be_visible()
+        expect(page.locator('#cancel')).to_be_disabled()
+        page.locator('#send').click()
+    expect(page.locator('#transfer-message')).to_have_text('Перевод проведён.')
+    assert len(attempts) == (1 if mobile else 2) and attempts[0][0]
+    if not mobile:
+        assert attempts[0] == attempts[1], 'a lost response must retry the same payload and key'
+    page.screenshot(path=str(OUT/f'03-transfer-complete-{label}.png'), animations='disabled')
+    if mobile:
+        page.evaluate("show('cards')")
+        page.locator('.card-tile').first.click()
+        expect(page.locator('#card-detail-card .card-face-toggle')).to_be_enabled()
+        expect(page.locator('#card-detail-meta')).to_contain_text('Банк-эмитент')
+        expect(page.locator('#card-detail-meta')).to_contain_text('Держатель карты')
+        page.screenshot(path=str(OUT/'04-card-details-mobile.png'), animations='disabled')
+        page.evaluate("show('card-new')")
+        page.locator('#card-multicurrency').check()
+        page.screenshot(path=str(OUT/'05-multicurrency-issue-mobile.png'), animations='disabled')
+        page.evaluate("show('settlements')")
+        page.locator('#rtgs-destination option').last.wait_for(state='attached')
+        page.locator('#rtgs-destination').select_option(index=2)
+        page.screenshot(path=str(OUT/'06-own-bank-transfer-mobile.png'), animations='disabled')
+    assert not errors, errors
+    context.close()
+
+
 def main():
     OUT.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='velora-card-ui-') as tmp:
@@ -61,43 +155,10 @@ def main():
                 sender, wallet, card, bank_card, sender_card=build_fixture(db)
                 with sync_playwright() as pw:
                     chromium=pw.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM_BIN','/usr/bin/chromium'),args=['--no-sandbox'])
-                    context=chromium.new_context(viewport={'width':390,'height':844},device_scale_factor=1,is_mobile=True,has_touch=True,locale='ru-RU')
-                    context.add_cookies([{'name':'__Host-velora_session','value':sender,'url':'https://'+host+'/','httpOnly':True,'secure':True,'sameSite':'Lax'}])
-                    page=context.new_page()
-                    page.add_init_script("localStorage.setItem('velora-lang','ru')")
-                    page.goto(base+'/bank')
-                    page.locator('#dashboard:not([hidden])').wait_for()
-                    page.locator('[data-view=payments]:visible').first.click()
-                    page.locator('#recipient').wait_for()
-                    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-                    page.screenshot(path=str(OUT/'01-card-transfer-mobile.png'),full_page=False)
-                    page.locator('#recipient').fill(card['number'])
-                    page.locator('#sum').fill('12,50')
-                    page.locator('#review').click()
-                    page.locator('#confirm-box:not([hidden])').wait_for()
-                    bank_choices=page.locator('#payment-confirm-bank option')
-                    assert bank_choices.count()==2
-                    assert page.locator('#payment-confirm-recipient').inner_text()=='•••• '+card['number'][-4:]
-                    assert page.locator('#recipient').input_value()==''
-                    page.locator('#payment-confirm-bank').select_option(label=bank_card['bank_name'])
-                    page.locator('#confirm-box').scroll_into_view_if_needed()
-                    page.screenshot(path=str(OUT/'02-confirm-recipient-bank-mobile.png'),full_page=False)
-                    page.locator('#send').click()
-                    page.locator('#transfer-message').get_by_text('Перевод проведён.').wait_for()
-                    page.screenshot(path=str(OUT/'03-transfer-complete-mobile.png'),full_page=False)
-                    page.evaluate("show('cards')")
-                    page.locator('.card-tile').first.click()
-                    page.locator('#card-detail-reveal:not([disabled])').wait_for()
-                    page.screenshot(path=str(OUT/'04-card-details-mobile.png'),full_page=False)
-                    page.evaluate("show('card-new')")
-                    page.locator('#card-multicurrency').check()
-                    page.screenshot(path=str(OUT/'05-multicurrency-issue-mobile.png'),full_page=False)
-                    page.evaluate("show('settlements')")
-                    page.locator('#rtgs-destination option').last.wait_for(state='attached')
-                    page.locator('#rtgs-destination').select_option(index=2)
-                    page.screenshot(path=str(OUT/'06-own-bank-transfer-mobile.png'),full_page=False)
+                    for mobile in (False, True):
+                        verify_transfer(chromium, base, host, sender, card, bank_card, mobile)
                     chromium.close()
-                print('PASS: real mobile Chromium + SQLite bank transfer, picker, click-to-settle, issue and account transfer screens')
+                print('PASS: desktop/mobile Chromium + SQLite transfer validation, review, picker, same-request retry, cards and RTGS')
             finally:
                 proc.terminate()
                 proc.wait(timeout=15)

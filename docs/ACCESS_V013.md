@@ -1,5 +1,7 @@
 # v0.13 — Security, developer access, Telegram owner preview
 
+> Исторический документ. Глобальная панель и команды владельца удалены; см. [ADMIN-REMOVAL.md](ADMIN-REMOVAL.md).
+
 All money is fictional. Existing financial paths and prior migrations are unchanged; new migration 0018 is additive. No external bank integrations.
 
 ## Sessions

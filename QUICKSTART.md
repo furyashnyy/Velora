@@ -31,7 +31,7 @@ python3 scripts/live-check.py --confirm-disposable --test smoke.py
 
 ## Telegram и домены
 
-`python3 scripts/init-env.py --domain arnos.dev --bank-host bank.arnos.dev --telegram` генерирует приватный файл и спрашивает новый токен. Укажите `--owner-ids` только с подтверждёнными числовыми ID. Это **не разрешение на публичный запуск**. Для живого теста отдельного бота: `python3 scripts/panel-check.py bot --confirm-disposable --seconds 120` с токеном в секретном окружении. Не запускайте две копии polling одного бота. Реальный тест ещё не выполнен.
+`python3 scripts/init-env.py --domain arnos.dev --bank-host bank.arnos.dev --telegram` генерирует приватный файл и спрашивает новый токен. Это **не разрешение на публичный запуск**. Для живого теста отдельного бота: `python3 scripts/panel-check.py bot --confirm-disposable --seconds 120` с токеном в секретном окружении. Не запускайте две копии polling одного бота. Реальный тест ещё не выполнен.
 
 ## Проверки и данные
 

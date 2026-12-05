@@ -1,5 +1,7 @@
 # Session, Home and Telegram hardening — development candidate
 
+> Исторический отчёт. Текущий статус админки описан в [ADMIN-REMOVAL.md](ADMIN-REMOVAL.md).
+
 Base: main at 264cd094. No production deployment or merge.
 
 ## Changes

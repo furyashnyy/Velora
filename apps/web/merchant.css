@@ -21,12 +21,6 @@ h2{font-size:21px;line-height:1.16}
 .gate-story{background:#151516;padding:32px;isolation:isolate;overflow:hidden}
 .gate-story .brand{left:32px;top:24px;z-index:1}
 .gate-story small{left:32px;color:#b1a99c;font-size:12px}
-.gate-art{position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 62%,#8d6a402b 0%,transparent 60%);pointer-events:none}
-.gate-card{width:min(55%,310px);aspect-ratio:1.586;border-radius:15px;transform:rotate(-13deg);position:relative;padding:16px 19px;display:grid;align-content:space-between;color:#322b20;background:linear-gradient(137deg,#9c8258,#d8c293 55%,#c9ac78);box-shadow:0 12px 30px #0008,inset 0 0 0 1px #f4e4b585;isolation:isolate}
-.gate-card::before{content:"";position:absolute;z-index:-1;inset:0;border-radius:inherit;box-shadow:-15px -15px 0 #9c835456,-30px -30px 0 #8d74464f}
-.gate-card strong{font-size:clamp(19px,3vw,27px);letter-spacing:-.055em}
-.gate-card i{position:absolute;right:13%;top:44%;width:14%;aspect-ratio:1.28;border:1px solid #665c45;border-radius:5px;background:linear-gradient(90deg,transparent 28%,#756745 29% 33%,transparent 34% 64%,#756745 65% 69%,transparent 70%),linear-gradient(0deg,#c9bd9f 38%,#756745 39% 43%,#c9bd9f 44% 69%,#756745 70% 74%,#c9bd9f 75%)}
-.gate-card small{position:static;color:#524731;font-weight:700;letter-spacing:.1em}
 .gate-form form{gap:15px}
 .gate-form h1{margin-bottom:2px}
 .gate-form .primary{margin-top:5px}
@@ -79,22 +73,128 @@ dialog::backdrop{background:#0009}
  .section-title .primary,.panel-heading .secondary{min-height:42px}
 }
 
-/* The metal, chip and shadows above are shared with the main branch. Move the
-   whole composition on its own plane so the layers retain their alignment. */
 @media (prefers-reduced-motion:no-preference) {
-  .gate-card {animation:merchant-turn .75s cubic-bezier(.2,.78,.3,1);}
-  .gate-art {transition:transform .32s ease-out;}
-  .gate:focus-within .gate-art {transform:perspective(850px) rotateY(6deg) rotateX(3deg);}
-  @media (hover:hover) {
-    .gate-story:hover .gate-art {transform:perspective(850px) rotateY(-9deg) rotateX(5deg);}
-  }
-  @keyframes merchant-turn {
-    from {transform:perspective(850px) rotateY(-58deg) rotate(-13deg);}
-    70% {transform:perspective(850px) rotateY(5deg) rotate(-13deg);}
-    to {transform:perspective(850px) rotateY(0) rotate(-13deg);}
-  }
   dialog[open] {animation:merchant-dialog .18s ease-out;}
   @keyframes merchant-dialog {from {opacity:.7;scale:.985;}}
   .sidebar nav button,.primary,.secondary,.record {transition:background-color .16s,color .16s,transform .14s;}
   .primary:active:not(:disabled),.secondary:active:not(:disabled) {transform:scale(.98);}
 }
+
+
+/* Sign-in stays a two-panel composition. The artwork owns its own interaction
+   plane; it never sits above a field nor participates in authentication. */
+.gate{grid-template-columns:minmax(0,1.08fr) minmax(0,1fr)}
+.gate-story{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(230px,1fr) auto;justify-content:stretch;align-content:stretch;min-height:100svh;padding:clamp(20px,4vw,47px);border-inline-end:1px solid #2f2922;background:radial-gradient(ellipse at 50% 49%,#31271c 0%,#211b15 40%,transparent 73%),#181614;color:var(--ink)}
+.gate-story>.brand{position:static;justify-self:start}
+.gate-story .mark{background:#302921;color:#f0d7ae}
+.gate-art{position:relative;align-self:center;isolation:isolate;width:100%;height:clamp(220px,32vw,420px)}
+.gate-card-array{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
+.gate-card{
+  --x:0%;--y:0%;--angle:0deg;--fall:20px;--delay:0ms;
+  --move-x:0px;--move-y:0px;--move-r:0deg;--select-y:0px;
+  position:absolute;display:block;width:min(46%,286px);aspect-ratio:1.586;
+  transform-origin:50% 104%;
+  transform:translate(calc(var(--x) + var(--move-x)),calc(var(--y) + var(--move-y) + var(--select-y))) rotate(calc(var(--angle) + var(--move-r)));
+}
+/* A shared low pivot makes an arc; selection never changes the overlap order. */
+.gate-card:nth-child(1){z-index:1;--x:-31%;--y:3%;--angle:-23deg;--fall:37px;--delay:0ms}
+.gate-card:nth-child(2){z-index:2;--x:-11%;--y:-12%;--angle:-8deg;--fall:30px;--delay:70ms}
+.gate-card:nth-child(3){z-index:3;--x:11%;--y:-12%;--angle:7deg;--fall:24px;--delay:133ms}
+.gate-card:nth-child(4){z-index:4;--x:31%;--y:1%;--angle:22deg;--fall:20px;--delay:196ms}
+.gate-card-face{
+  position:relative;display:block;width:100%;height:100%;
+  border-radius:clamp(7px,1.4vw,15px);overflow:hidden;
+  color:#322b20;background:linear-gradient(137deg,#9c8258,#d8c293 55%,#c9ac78);
+  box-shadow:0 12px 30px #0008,inset 0 0 0 1px #f4e4b585;
+}
+.gate-card-issuer{position:absolute;top:11%;left:9%;font-size:clamp(15px,2.4vw,27px);letter-spacing:-.055em;line-height:1;text-align:left}
+.gate-card-network{position:absolute;right:9%;bottom:10%;display:flex;align-items:center;gap:3px;color:#3e3425;white-space:nowrap;font-size:clamp(9px,1.2vw,15px);font-weight:720;letter-spacing:-.035em;line-height:1.1}
+.gate-card-network svg{width:clamp(13px,1.65vw,23px);height:auto;flex:none}
+.gate-card-face i{position:absolute;right:13%;top:44%;width:14%;aspect-ratio:1.28;border:1px solid #665c45;border-radius:clamp(2px,.5vw,5px);background:linear-gradient(90deg,transparent 28%,#756745 29% 33%,transparent 34% 64%,#756745 65% 69%,transparent 70%),linear-gradient(0deg,#c9bd9f 38%,#756745 39% 43%,#c9bd9f 44% 69%,#756745 70% 74%,#c9bd9f 75%)}
+.gate-story>p.gate-legend{display:grid;gap:4px;max-width:none;margin:0;color:#e5d7c5;font-size:clamp(15px,2vw,20px);font-weight:620;letter-spacing:-.02em}
+.gate-story .gate-legend small{position:static;color:#b1a99c;font-size:12px;font-weight:500;letter-spacing:0}
+.gate-form{background:var(--bg);padding-inline:clamp(20px,5vw,48px)}
+.gate-form form{width:min(100%,400px);gap:13px}
+.gate-signin-kicker{color:#bcaa92}
+.gate-form input{border-radius:8px;border-color:#39393d}
+.gate-form .primary{min-height:48px;border-radius:9px}
+.gate-form form>a{justify-self:start;display:flex;align-items:center;min-height:44px;font-size:14px}
+.gate-form .message:empty{display:none}
+@media (prefers-reduced-motion:no-preference){
+ .gate-card{transition:transform .28s cubic-bezier(.2,.73,.28,1)}
+ .gate-art[data-in-view] .gate-card-face{animation:merchant-card-in .54s cubic-bezier(.2,.73,.28,1) var(--delay) both}
+ @keyframes merchant-card-in{from{translate:0 var(--fall);rotate:10deg;opacity:0}}
+ .gate:has(.gate-form input:focus) .gate-card:nth-child(1){--x:-33%;--angle:-24deg}
+ .gate:has(.gate-form input:focus) .gate-card:nth-child(4){--x:33%;--angle:23deg}
+}
+@media(max-width:620px){
+ .gate{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+ .gate-story{display:grid;min-height:0;grid-template-rows:auto auto auto;gap:4px;padding:13px 15px 11px;border:0;border-bottom:1px solid #30291f}
+ .gate-story{background-position:center top;background-size:100% 100%}
+ .gate-art{display:block;height:clamp(125px,39vw,166px)}
+ .gate-card{width:min(40%,145px)}
+ .gate-story>p.gate-legend{gap:0;line-height:1.32}
+ .gate-legend>span{display:none}
+ .gate-story .gate-legend small{display:block;font-size:11px}
+ .gate-form{align-items:start;padding:22px 15px 19px}
+ .gate-form form{width:100%;margin-inline:auto}
+}
+
+/* Search, two selectors and actions share a predictable grid. Reset does
+   not resize its neighbour, and long real register names stay in the field. */
+.filters{grid-template-columns:minmax(130px,1.35fr) repeat(2,minmax(115px,1fr));grid-template-areas:"search status register" "actions actions actions";gap:9px 10px;align-items:end}
+.filter-search-field{grid-area:search}
+.filter-status-field{grid-area:status}
+.filter-terminal-field{grid-area:register}
+.filters input,.filters select{min-width:0;width:100%;font-size:16px;border-radius:8px;border:1px solid #36363b;overflow:hidden;text-overflow:ellipsis}
+.filters select{padding-inline:8px;background:#232326}
+.filters label{min-width:0;gap:5px}
+.filter-actions{grid-area:actions;display:flex;align-items:center;justify-content:flex-start;gap:9px;min-width:0}
+.filter-actions button{flex:none;padding-inline:14px;border-radius:8px;min-height:44px}
+.filter-actions button[type=submit]{min-width:86px}
+.filter-reset{background:transparent;color:var(--muted);border:0;font-weight:650}
+.filter-reset:hover{background:#28282b;color:var(--ink)}
+.filter-result{font-size:13px;font-variant-numeric:tabular-nums;color:var(--muted)}
+@media(max-width:720px){
+ .filters{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"search search" "status register" "actions actions"}
+ #view-payments>.section-title{align-items:center}
+ #view-payments>.section-title .primary{flex:none;min-height:44px}
+}
+@media(min-width:1040px){
+ .filters{grid-template-columns:minmax(125px,1.4fr) minmax(125px,.95fr) minmax(125px,1fr) 181px;grid-template-areas:"search status register actions"}
+}
+
+/* Authorization preview and terminal defaults don't alter the ordinary checkout UI. */
+.invoice-options{display:grid;gap:7px;min-width:0}
+.invoice-options>label{min-width:0}
+.invoice-options select{padding-inline:9px;min-width:0;text-overflow:ellipsis}
+.invoice-options>p{font-size:.84rem;margin:0}
+.payment-hold{display:grid;gap:4px;padding:10px 12px;border-inline-start:2px solid #899cca;background:#262632;border-radius:4px 8px 8px 4px;overflow-wrap:anywhere}
+.payment-hold>p{margin:0}
+.record-text .record-hold{color:#c3d1ff}
+.capture-remainder{font-size:.86rem;line-height:1.45}
+.terminal-settings-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:6px;min-width:0}
+.terminal-settings-actions .terminal-setting-button{font-size:.83rem;padding-inline:10px;max-width:100%;white-space:normal}
+@media(max-width:520px){
+ .terminal:has(.terminal-settings-actions){align-items:flex-start;flex-direction:column}
+ .terminal-settings-actions{justify-content:flex-start}
+}
+
+.store-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:8px 14px;flex-wrap:wrap}
+.store-heading>div{min-width:0;overflow-wrap:anywhere}
+.store-heading .secondary{min-height:44px}
+.store-authorization-summary{font-size:.84rem;margin-top:3px}
+.store-authorization-toggle{display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:center;gap:12px;padding:4px 11px;min-height:46px;background:#232326;border:1px solid var(--line);border-radius:8px}
+.store-authorization-toggle.renewal-consent{justify-content:flex-end}
+.store-authorization-toggle input[type="checkbox"]{width:20px;min-width:20px;height:20px;min-height:20px;margin:0;accent-color:#e2ded1}
+.tariff-charge-history{margin-top:12px;border-top:1px solid var(--line)}
+.tariff-charge-history>summary{min-height:44px;padding:12px 0;cursor:pointer;font-weight:650}
+.tariff-charge-history>summary:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.tariff-charge-rows,.tariff-charge-refunds{margin:0;padding:0;list-style:none}
+.tariff-charge-rows{max-height:min(20rem,42dvh);overflow-y:auto;overscroll-behavior:contain}
+.tariff-charge-rows:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.tariff-charge-rows>li{padding:10px 0;border-top:1px solid var(--line);font-size:.875rem;overflow-wrap:anywhere}
+.tariff-charge-line{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 12px}
+.tariff-charge-refunds{margin-top:5px;padding-inline-start:10px;border-inline-start:1px solid var(--line)}
+.tariff-charge-more{margin-top:8px;white-space:normal}
+.tariff-charge-more+p:not(:empty){margin-top:6px}

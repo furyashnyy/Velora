@@ -103,6 +103,22 @@ def run():
                         faq.click()
                         assert faq.evaluate("el => el.parentElement.open")
                         assert page.get_by_text("Нет. Velora моделирует", exact=False).is_visible()
+                        menu = page.locator(".mobile-nav")
+                        if width < 820:
+                            summary = menu.locator("summary")
+                            summary.focus()
+                            summary.press("Enter")
+                            assert menu.evaluate("el => el.open")
+                            assert menu.get_by_role("link", name="Частые вопросы").get_attribute("href") == "#faq-title"
+                            bounds = menu.locator("nav").bounding_box()
+                            assert 0 <= bounds["x"] and bounds["x"] + bounds["width"] <= width
+                            if width == 390 and os.environ.get("SCREENSHOT_DIR"):
+                                summary.scroll_into_view_if_needed()
+                                page.screenshot(path=str(Path(os.environ["SCREENSHOT_DIR"]) / "mobile-nav.png"))
+                            summary.press("Enter")
+                            assert not menu.evaluate("el => el.open")
+                        else:
+                            assert menu.is_hidden()
                         page.close()
                     with_motion = runner.new_page(viewport={"width": 390, "height": 844}, reduced_motion="no-preference")
                     assert with_motion.goto(base).ok

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#172c36">
+  <title>Консоль управления · Velora</title>
+  <link rel="icon" href="/assets/velora-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/control-center.css">
+  <script src="/assets/control-center.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">К содержанию</a>
+  <div class="layout">
+    <div id="rail-host">
+      <aside class="rail" id="rail">
+        <header class="rail-brand">
+          <span class="wordmark" lang="en">velora<span>.</span></span>
+          <button class="icon-button mobile-only" id="close-nav" aria-label="Закрыть меню">×</button>
+        </header>
+        <div class="rail-caption">Консоль управления</div>
+        <nav id="nav" aria-label="Разделы консоли"></nav>
+        <div class="rail-footer">
+          <span class="sim-mark" aria-hidden="true">V</span>
+          <div><strong>Симулятор</strong><small>Виртуальные деньги</small></div>
+        </div>
+      </aside>
+    </div>
+    <div class="workspace">
+      <header class="topbar">
+        <button id="open-nav" class="icon-button mobile-only" aria-label="Открыть меню" aria-haspopup="dialog">☰</button>
+        <div class="crumb"><span>Консоль</span><span aria-hidden="true">/</span><strong id="breadcrumb">Управление</strong></div>
+        <div id="actor" class="actor" hidden><span id="initials" aria-hidden="true"></span><strong id="actor-name"></strong></div>
+      </header>
+      <main id="main" tabindex="-1">
+        <div class="page-heading">
+          <h1 id="title">Консоль управления</h1>
+          <button id="refresh" class="button" hidden>Обновить</button>
+        </div>
+        <div id="notice" role="status"></div>
+        <div id="content" aria-busy="true"><p class="state">Загрузка консоли…</p></div>
+        <noscript>Для работы консоли включите JavaScript.</noscript>
+      </main>
+    </div>
+  </div>
+  <dialog class="nav-dialog" id="nav-dialog" aria-label="Навигация"></dialog>
+  <dialog class="drawer" id="drawer" aria-labelledby="detail-title">
+    <header class="dialog-head"><span id="detail-section"></span><button id="close-detail" class="icon-button" aria-label="Закрыть карточку">×</button></header>
+    <div class="drawer-body"><h2 id="detail-title" tabindex="-1">Карточка записи</h2><p id="detail-id" class="mono" aria-label="Идентификатор записи"></p><div id="detail"></div></div>
+  </dialog>
+  <dialog class="access" id="access" aria-labelledby="access-title">
+    <form id="access-form" method="dialog" autocomplete="off">
+      <header class="dialog-head"><span>Контроль доступа</span><button type="button" id="close-access" class="icon-button" aria-label="Закрыть подтверждение">×</button></header>
+      <div class="access-body">
+        <h2 id="access-title">Подтвердите доступ</h2>
+        <p>Введите пароль веб-банка и код из приложения-аутентификатора.</p>
+        <label>Пароль<input type="password" id="access-password" required autocomplete="off" autofocus></label>
+        <label>Одноразовый код TOTP<input type="text" id="access-code" inputmode="numeric" required autocomplete="off" spellcheck="false"></label>
+        <p id="access-error" class="error-text" role="alert"></p>
+        <button id="authorize" class="button primary" type="submit">Подтвердить доступ</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

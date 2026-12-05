@@ -27,11 +27,12 @@ impl Surface {
         if path == "/" { return true; }
         match self {
             Self::Pay => {
-                let id = path.strip_prefix("/test/").or_else(|| path.strip_prefix('/'));
+                let id = path.strip_prefix("/test/").or_else(|| path.strip_prefix("/fast/")).or_else(|| path.strip_prefix('/'));
                 path == "/test" || id.is_some_and(|id| id.len() == 36 && Uuid::parse_str(id).is_ok())
             }
             Self::Developers => matches!(path, "/api-specification.json" | "/openapi.json"),
-            Self::Merchant | Self::Terminal => false,
+            Self::Terminal => path == "/manage",
+            Self::Merchant => false,
         }
     }
 
@@ -153,6 +154,9 @@ fn merchant_api(method: &Method, path: &str) -> bool {
         "/api/v1/network/merchants" => read || write,
         "/api/v1/network/terminals" | "/api/v1/network/payments" => write,
         _ => terminal_credential(path) || match network_parts(path) {
+            Some(("terminals", _, Some("authorization"))) => read || write,
+            Some(("merchants", _, Some("card-authorization" | "subscriptions"))) => read || write,
+            Some(("merchants", _, Some("subscription-renewals"))) => write,
             Some(("payments", _, None)) => read,
             Some(("payments", _, Some("capture" | "cancel" | "refund"))) => write,
             _ => false,
@@ -162,7 +166,7 @@ fn merchant_api(method: &Method, path: &str) -> bool {
 
 fn allowed(surface: Surface, method: &Method, path: &str) -> bool {
     if path == "/healthz" || path == "/api/v1/service-links" || path == "/assets/style.css"
-        || path == "/assets/velora-mark.svg" || path == "/assets/i18n.js" {
+        || path == "/assets/error.css" || path == "/assets/history-sheet.js" || path == "/assets/interaction.css" || path == "/assets/velora-mark.svg" || path == "/assets/i18n.js" {
         return true;
     }
     if document_surface(path) == Some(surface) { return true; }
@@ -173,7 +177,8 @@ fn allowed(surface: Surface, method: &Method, path: &str) -> bool {
                 | "/api/v1/auth/browser/logout" | "/api/v1/me")
             || (path == "/api/v1/companies" && matches!(*method, Method::GET | Method::HEAD))
             || merchant_api(method, path),
-        Surface::Terminal => matches!(path, "/assets/terminal.css" | "/assets/terminal.js"
+        Surface::Terminal => matches!(path, "/assets/terminal.css" | "/assets/terminal.js" | "/assets/terminal-sale.js"
+            | "/api/v1/device/web/session" | "/api/v1/device/web/invoice"
             | "/assets/terminal-receipt.css" | "/assets/terminal-receipt.js"
             | "/assets/terminal-devpad.css" | "/assets/terminal-devpad.js") || path == "/api/v1/auth/login"
             || path == "/api/v1/auth/logout" || path == "/api/v1/device/info"
@@ -276,7 +281,21 @@ mod tests {
         assert_eq!(route("terminal.example.test", Method::GET, "/api/v1/network/merchants"), Route::Serve);
         assert_eq!(route("terminal.example.test", Method::POST, "/api/v1/network/merchants"), Route::Deny);
         assert_eq!(route("terminal.example.test", Method::POST, "/api/v1/network/terminals/771762cb-5f8c-4365-9866-e9865436e2eb/credential/revoke"), Route::Serve);
+        let setting = "/api/v1/network/terminals/771762cb-5f8c-4365-9866-e9865436e2eb/authorization";
+        assert_eq!(route("merchant.example.test", Method::GET, setting), Route::Serve);
+        assert_eq!(route("merchant.example.test", Method::POST, setting), Route::Serve);
+        assert_eq!(route("terminal.example.test", Method::POST, setting), Route::Deny);
+        assert_eq!(route("pay.example.test", Method::GET, setting), Route::Deny);
         assert_eq!(route("dev.example.test", Method::GET, "/api/v1/me"), Route::Deny);
+    }
+    #[test]
+    fn static_fast_pay_uses_clean_canonical_pay_document() {
+        let id="771762cb-5f8c-4365-9866-e9865436e2eb";
+        assert_eq!(route("pay.example.test",Method::GET,&format!("/fast/{id}")),Route::Serve);
+        assert_eq!(route("bank.example.test",Method::GET,&format!("/pay/fast/{id}?private=1")),
+            Route::Redirect(format!("https://pay.example.test/fast/{id}")));
+        assert_eq!(route("pay.example.test",Method::GET,&format!("/api/v1/pay/fast/{id}/qr.svg")),Route::Serve);
+        assert_eq!(route("pay.example.test",Method::POST,&format!("/api/v1/network/fast-pay-links/{id}/intent")),Route::Deny);
     }
     #[test] fn valid_hosts_have_no_url_syntax() {
         for h in ["pay.example.test", "localhost:8080", "127.0.0.1:8000"] { assert!(valid_authority(h)); }

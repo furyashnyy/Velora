@@ -28,3 +28,37 @@ async fn planning_and_sessions(){
     core::logout(&pool,&[1;32]).await.unwrap();assert!(matches!(personal::snapshot(&pool,&[1;32]).await,Err(Error::Unauthorized)));
     pool.close().await;std::fs::remove_dir_all(path).unwrap();
 }
+
+#[tokio::test]
+async fn history_older_pages_keep_non_uuid_legacy_anchors_scoped(){
+    let path=std::env::temp_dir().join(format!("velora-history-pages-{}",Uuid::new_v4()));
+    std::fs::create_dir(&path).unwrap();
+    let pool=core::open(&path.join("test.sqlite3")).await.unwrap();
+    let a=core::register(&pool,"legacy_alice","$argon2id$fixture",&[81;32]).await.unwrap();
+    let b=core::register(&pool,"legacy_bob","$argon2id$fixture",&[82;32]).await.unwrap();
+    let mut tx=pool.begin().await.unwrap();
+    for i in 0..=100 {
+        let journal=format!("legacy-импорт-{i:03}");
+        sqlx::query("INSERT INTO ledger_pairs (id,book,currency,event_type,correlation,actor,debit,credit,amount,created_at)
+                     VALUES (?,'velora','SIM:VLR','transfer',?,?,?,?,1,1800020118)")
+            .bind(&journal).bind(&journal).bind(&a.user_id).bind(&a.account_id).bind(&b.account_id)
+            .execute(&mut *tx).await.unwrap();
+    }
+    tx.commit().await.unwrap();
+    let first=reads::history_page(&pool,&[81;32],None).await.unwrap();
+    let items=first["items"].as_array().unwrap();
+    assert_eq!(items.len(),100);
+    assert_eq!(items.last().unwrap()["id"],"legacy-импорт-001");
+    assert!(items.last().unwrap().get("_cursor_epoch").is_none());
+    let cursor=first["next_cursor"].as_str().unwrap();
+    assert!(cursor.starts_with("v2."));
+    let second=reads::history_page(&pool,&[81;32],Some(cursor)).await.unwrap();
+    assert_eq!(second["items"].as_array().unwrap().len(),2);
+    assert_eq!(second["items"][0]["id"],"legacy-импорт-000");
+    assert!(second["next_cursor"].is_null());
+    assert_eq!(reads::history_page(&pool,&[81;32],Some(cursor)).await.unwrap(),second);
+    assert!(matches!(reads::history_page(&pool,&[82;32],Some(cursor)).await,Err(Error::Invalid)));
+    assert!(matches!(reads::history_page(&pool,&[81;32],Some("v2.0.00.00")).await,Err(Error::Invalid)));
+    pool.close().await;
+    std::fs::remove_dir_all(path).unwrap();
+}

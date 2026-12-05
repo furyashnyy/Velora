@@ -115,6 +115,15 @@ textarea{resize:vertical}
 
 :root { --canvas:#151618; --surface:#202226; --control:#303338; --hover:#3c4046; --primary:#f4f5f6; --on-primary:#191c1f; --rule:#414449; --dim:#c9c9cd; }
 .pos-wordmark span,.pos-guide ol li::marker {color:var(--primary);}
+.pos-history{align-self:start;padding:clamp(15px,3vw,24px);background:var(--surface);border:1px solid var(--rule)}
+.pos-history-filter{margin-top:12px}
+.pos-history-filter input{min-height:44px}
+.pos-history .pos-list button:hover,.pos-history .pos-list button[aria-current=true]{background:var(--bg)}
+.pos-list button [data-payment-state]{display:flex;align-items:center;gap:7px}
+.pos-list button [data-payment-state]::before{content:"";width:6px;height:6px;flex:0 0 6px;border-radius:50%;background:currentColor}
+.pos-list button [data-payment-state=captured]{color:#a7e5c4}
+.pos-list button [data-payment-state=authorized]{color:#b4ccff}
+.pos-list button [data-payment-state=expired],.pos-list button [data-payment-state=cancelled]{color:#ffc1bc}
 .pos-head h1 {font-size:clamp(36px,5vw,64px);font-weight:640;letter-spacing:-.07em;}
 .panel {border-radius:10px;}
 .pos-tabs button[aria-pressed=true] {background:#e3ebfc;color:#191c1f;}
@@ -146,3 +155,82 @@ textarea{resize:vertical}
   .pos-result-window .vpr-actions {margin-top:auto!important;}
   .pos-result-window .vpr-intro {margin-top:8vh;}
 }
+
+/* Product art belongs to the entry/idle clear space, never to the form or receipt. */
+.pos-amount-field{padding-inline:7px;margin-inline:-7px;border-radius:6px}
+.pos-amount-field:focus-within{outline:2px solid #c1c4cb;outline-offset:-1px}
+.pos-entry{align-items:stretch}
+.pos-entry-form{display:grid;align-content:center;justify-items:stretch;min-block-size:290px;padding:clamp(18px,4vw,36px);border:1px solid var(--rule)}
+.pos-entry-form .pos-kicker{margin-bottom:8px}
+.pos-entry-form .muted{max-width:38ch;line-height:1.55}
+.pos-entry-form form{margin-top:22px}
+.pos-entry-form :is(input,button),.pos-register-field select{border-radius:8px}
+.pos-entry-form .primary{justify-self:start;min-width:132px}
+.pos-entry-guide{padding:clamp(16px,3vw,26px);border:1px solid var(--rule)}
+.pos-card-scene{position:relative;display:grid;place-items:center;isolation:isolate;overflow:hidden;height:clamp(118px,18vw,195px);pointer-events:none;background:radial-gradient(ellipse at 50% 65%,#41517068,transparent 71%);margin-bottom:18px;border-radius:8px}
+.pos-scene-line{position:absolute;inset:auto 10% 12%;height:1px;background:linear-gradient(90deg,transparent,#9aa9c740,transparent)}
+.pos-scene-card{--x:0%;--y:0%;--tilt:0deg;position:absolute;display:block;width:48%;max-width:170px;aspect-ratio:1.62;border-radius:9px;border:1px solid #c1d0e35c;background:linear-gradient(150deg,#425169,#29323f 75%);box-shadow:0 12px 26px #0a0c115e;color:#dce7f7;transform:translate(var(--x),var(--y)) rotate(var(--tilt))}
+.pos-scene-card:nth-of-type(2){--x:-50%;--y:1%;--tilt:-19deg;background:linear-gradient(140deg,#485a75,#29313b)}
+.pos-scene-card:nth-of-type(3){--x:-21%;--y:-6%;--tilt:-8deg;background:linear-gradient(145deg,#8593a6,#415064)}
+.pos-scene-card:nth-of-type(4){--x:13%;--y:-8%;--tilt:6deg;background:linear-gradient(145deg,#647493,#303a55)}
+.pos-scene-card:nth-of-type(5){--x:44%;--y:3%;--tilt:17deg;background:linear-gradient(145deg,#9aa7ba,#5a687c);color:#182334}
+.pos-card-issuer{position:absolute;top:11%;left:9%;font-size:clamp(11px,1.25vw,17px);letter-spacing:-.08em;line-height:1;text-align:left}
+.pos-card-network{position:absolute;right:9%;bottom:10%;display:flex;align-items:center;gap:3px;white-space:nowrap;font-size:clamp(8px,1vw,11px);font-weight:720;letter-spacing:-.035em;line-height:1.1}
+.pos-card-network svg{width:clamp(11px,1.25vw,15px);height:auto;flex:none}
+.pos-scene-card i{position:absolute;top:42%;right:12%;width:18%;aspect-ratio:1.22;border:1px solid currentColor;border-radius:4px;opacity:.65}
+.pos-history-atmosphere{display:none;pointer-events:none}
+.pos-history:has(#history-search:placeholder-shown):has(.pos-empty) .pos-history-atmosphere{display:block}
+.pos-history-atmosphere .pos-card-scene{height:clamp(104px,15vw,150px);margin:7px 0 0;opacity:.71}
+.pos-register-field{margin-top:14px;max-width:380px}
+.pos-register-field select{padding-inline:10px;overflow:hidden;text-overflow:ellipsis}
+#credential-state{margin-top:9px;min-height:20px;overflow-wrap:anywhere}
+.pos-key-actions{justify-content:flex-start;gap:8px}
+#device-work .section-head>div:first-child{min-width:0;overflow-wrap:anywhere}
+#payment-card .pos-actions{gap:8px}
+#payment-card .pos-actions button{text-wrap:balance}
+@media(min-width:701px) and (hover:hover) and (prefers-reduced-motion:no-preference){
+ .pos-card-scene .pos-scene-card{animation:pos-card-spread .54s cubic-bezier(.2,.72,.28,1) both}
+ .pos-card-scene .pos-scene-card:nth-of-type(3){animation-delay:55ms}
+ .pos-card-scene .pos-scene-card:nth-of-type(4){animation-delay:110ms}
+ .pos-card-scene .pos-scene-card:nth-of-type(5){animation-delay:165ms}
+ @keyframes pos-card-spread{from{transform:translate(0,27%) rotate(-12deg) scale(.88);opacity:0}}
+}
+@media(max-width:700px){
+ .pos-entry-form{min-block-size:0}
+ .pos-entry-guide .pos-card-scene{height:122px}
+ .pos-entry-guide .pos-scene-card{max-width:122px}
+ .pos-entry-guide ol{margin-bottom:10px}
+ #device-work .section-head{align-items:start}
+ .pos-history-atmosphere{display:none!important}
+ .pos-register-field{max-width:none}
+}
+@media(max-width:380px){
+ .pos-entry-form{padding:15px}
+ #payment-card .pos-actions button{min-width:0;max-width:100%;padding-inline:9px}
+}
+@media print{.pos-card-scene{display:none!important}}
+
+
+.pos-invoice-mode{display:flex;flex-wrap:wrap;gap:8px}
+.pos-invoice-mode button[aria-pressed=true]{background:var(--primary);color:var(--on-primary)}
+.pos-capture-amount{display:grid;gap:5px;margin:12px 0}
+.pos-capture-amount .muted{margin:0}
+
+.sale-shell {
+  width: min(calc(100% - 32px), 480px);
+  margin: clamp(36px, 12vh, 140px) auto;
+}
+.sale .sale-panel {
+  padding: clamp(24px, 5vw, 40px);
+  border: 1px solid #393e46;
+  border-radius: 22px;
+  background: #202329;
+}
+.sale h1 { font-size: clamp(26px, 5vw, 34px); letter-spacing: -.055em; }
+.sale .sale-panel form { gap: 14px; margin-top: 24px; }
+.sale #pair .muted { margin-top: 10px; }
+.sale #register-name { margin: 0 0 10px; overflow-wrap: anywhere; }
+.sale .pos-amount-field { border: 1px solid #505661; background: #17191e; }
+.sale .primary { min-height: 48px; background: #deebff; color: #15253d; }
+.sale #message:not(:empty) { margin-top: 16px; color: #e2cbac; }
+.sale #restore { margin-top: 12px; }

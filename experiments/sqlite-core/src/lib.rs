@@ -7,7 +7,6 @@ pub mod reads;
 pub mod security;
 pub mod auth;
 pub mod email_auth;
-pub mod owner_recovery;
 pub mod reauth;
 pub mod account;
 pub mod support;
@@ -16,20 +15,27 @@ pub mod inbox;
 pub mod settlement;
 pub mod business;
 pub mod card_transfers;
+pub mod card_cvv;
+pub mod currency_burn;
 pub mod requests;
 pub mod network;
 pub mod payment_fees;
 pub mod atm;
 pub mod devices;
+pub mod terminal_authorization;
 pub mod economy;
 pub mod institutions;
+pub mod issuer_authorization;
+pub mod merchant_authorization;
+pub mod control_finance;
+pub mod fast_pay_control;
 pub mod shares;
 pub mod fx;
 pub mod maintenance;
 
 const FUND: &str = "00000000-0000-4000-8000-000000000004";
 #[derive(Debug)]
-pub enum Error { Db(sqlx::Error), Migration(sqlx::migrate::MigrateError), Invalid, Unauthorized, UsernameUnavailable, LicenseUnavailable, InsufficientFunds, AccountNotFound, RecipientUnavailable, IdempotencyConflict, NotFound, Limit, RateLimited, Duplicate, MfaRequired, MfaInvalid, MfaUnavailable, PasswordIncorrect, MfaStateChanged, ConfirmationMismatch, EmailUnavailable, CurrentSession, MiniNotLinked, MiniNotEnabled, MiniReplay, ScopeDenied, Final, InsufficientBankReserves, TariffChanged, CardVersionChanged, CardUnavailable, CredentialChanged, AtmStock, AtmCapacity, InsufficientCash }
+pub enum Error { Db(sqlx::Error), Migration(sqlx::migrate::MigrateError), Invalid, Unauthorized, UsernameUnavailable, LicenseUnavailable, InsufficientFunds, AccountNotFound, RecipientUnavailable, IdempotencyConflict, NotFound, Limit, RateLimited, Duplicate, MfaRequired, MfaInvalid, MfaUnavailable, PasswordIncorrect, MfaStateChanged, ConfirmationMismatch, EmailUnavailable, CurrentSession, MiniNotLinked, MiniNotEnabled, MiniReplay, ScopeDenied, Final, InsufficientBankReserves, PreauthorizationDisabled, TariffChanged, CardVersionChanged, CardUnavailable, CredentialChanged, AtmStock, AtmCapacity, InsufficientCash }
 impl From<sqlx::Error> for Error { fn from(e: sqlx::Error) -> Self { Self::Db(e) } }
 impl From<sqlx::migrate::MigrateError> for Error { fn from(e: sqlx::migrate::MigrateError) -> Self { Self::Migration(e) } }
 pub type Result<T> = std::result::Result<T, Error>;
@@ -49,6 +55,7 @@ async fn open_database(path:&Path,create:bool)->Result<SqlitePool>{
     let pool=SqlitePoolOptions::new().max_connections(2).connect_with(opts).await?;
     if !create {let n:i64=sqlx::query_scalar("SELECT count(*) FROM sqlite_schema WHERE type='table' AND name IN ('writer_gate','_sqlx_migrations','users','accounts')").fetch_one(&pool).await?;if n!=4{pool.close().await;return Err(Error::Invalid);}}
     sqlx::migrate!("./migrations").run(&pool).await?;
+    card_cvv::init_key(&pool).await?;
     Ok(pool)
 }
 async fn writer(pool: &SqlitePool) -> Result<Transaction<'_, Sqlite>> {

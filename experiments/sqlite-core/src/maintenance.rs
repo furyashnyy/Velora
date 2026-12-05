@@ -2,7 +2,7 @@
 use super::*;
 use serde_json::{Value,json};
 async fn work(tx:&mut Transaction<'_,Sqlite>,name:&str)->Result<usize>{match name{
- "payments"=>network::expire_tx(tx).await,
+ "payments"=>{let expired=network::expire_tx(tx).await?;let released=control_finance::release_due_in_tx(tx).await?;Ok(expired+released+control_finance::payouts_due_in_tx(tx).await?)},
  "savings"=>economy::mature_savings_tx(tx).await,
  "jobs"=>economy::expire_jobs_tx(tx).await,
  "protection"=>economy::expire_protection_tx(tx).await,

@@ -89,15 +89,15 @@ class AuthSupport(unittest.TestCase):
         self.linked();self.assertEqual(self.payload('telegram_summary',(123456,))['accounts'][0]['amount_minor'],'100000');self.assertIsNone(self.db.execute(q('telegram_summary'),(1,)).fetchone())
     def test_mini_consent_requires_link(self):
         with self.assertRaises(sqlite3.IntegrityError):self.db.execute('INSERT INTO mini_consents(user_id) VALUES(?)',(self.u,))
-    def test_mini_cap_and_expiry(self):
+    def test_mini_keeps_all_active_sessions_and_enforces_expiry(self):
         self.linked()
         for n in range(1,7):self.mini(n)
-        self.assertEqual(self.payload('mini_settings',(self.u,))['active_sessions'],3);self.assertEqual(self.payload('mini_settings',(self.v,))['active_sessions'],0)
+        self.assertEqual(self.payload('mini_settings',(self.u,))['active_sessions'],6);self.assertEqual(self.payload('mini_settings',(self.v,))['active_sessions'],0)
         with self.assertRaises(sqlite3.IntegrityError):self.db.execute('INSERT INTO mini_sessions(token_hash,user_id,expires_at) VALUES(?,?,unixepoch()+2592001)',(b'z'*32,self.u))
     def test_mini_replay(self):
         h=b'h'*32;self.db.execute('INSERT INTO mini_proofs VALUES(?,unixepoch()+600)',(h,));self.assertEqual(self.db.execute('INSERT INTO mini_proofs VALUES(?,unixepoch()+600) ON CONFLICT DO NOTHING',(h,)).rowcount,0)
     def test_mini_unlink_cascade(self):
         self.linked();self.mini();self.db.execute('DELETE FROM telegram_links WHERE user_id=?',(self.u,));self.assertEqual(self.scalar('SELECT count(*) FROM mini_sessions'),0);self.assertFalse(self.payload('mini_settings',(self.u,))['enabled']);self.assertEqual(self.payload('mini_settings',(self.u,))['events'][0]['kind'],'unlinked')
-    def test_mini_history(self):self.assertEqual(self.payload('mini_history',(self.u,))['items'][0]['account_id'],self.a)
+    def test_mini_history(self):self.assertEqual(self.payload('mini_history',(self.u,None,None,None,51))['items'][0]['account_id'],self.a)
     def test_foreign_keys(self):self.assertEqual(self.db.execute('PRAGMA foreign_key_check').fetchall(),[]);self.assertEqual(self.scalar('PRAGMA integrity_check'),'ok')
 if __name__=='__main__':unittest.main(verbosity=2)

@@ -22,6 +22,14 @@ class ServiceHostsTest(unittest.TestCase):
         env = self.config() | {'PAY_HOST': 'pay.example.test'}
         self.assertEqual(preflight.check(env)[0], [])
 
+    def test_compose_http_ports_accept_defaults_and_reject_invalid_values(self):
+        for key in ('VELORA_HTTP_PORT', 'VELORA_LOCAL_PORT'):
+            for valid in ('', '1', '8080', '65535'):
+                self.assertEqual(preflight.check(self.config() | {key: valid})[0], [])
+            for invalid in ('0', '65536', '127.0.0.1:8080', '-1', '+80', '１２３'):
+                self.assertTrue(any(error.startswith(key+':') for error in
+                                    preflight.check(self.config() | {key: invalid})[0]))
+
     def test_unknown_duplicate_and_unpaired_hosts(self):
         for changed, expected in [
             ({'PAY_HOST': 'unknown.example.test'}, 'in ALLOWED_HOSTS'),

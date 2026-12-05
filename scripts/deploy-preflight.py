@@ -30,6 +30,10 @@ def check(env):
     mode=env.get('APP_ENV','')
     if mode!='development':fail('APP_ENV','development required until SQLite live QA passes')
     if not re.fullmatch(r'/var/lib/velora/[A-Za-z0-9_-]+\.(?:sqlite3?|db)',env.get('SQLITE_PATH','')):fail('SQLITE_PATH','use an absolute file in the persistent /var/lib/velora directory')
+    for key in ('VELORA_HTTP_PORT','VELORA_LOCAL_PORT'):
+        value=env.get(key,'')
+        if value and (not re.fullmatch(r'[0-9]{1,5}',value) or not 1<=int(value)<=65535):
+            fail(key,'expected an explicit TCP port from 1 to 65535, or leave empty for 8080')
     hosts=[h.strip().lower() for h in env.get('ALLOWED_HOSTS','').split(',')]
     if not all(authority(h) for h in hosts) or len(hosts)!=len(set(hosts)):fail('ALLOWED_HOSTS','use distinct hostnames or IPv4, optionally with a port')
     bank,landing=(env.get(k,'').lower() for k in ('BANK_HOST','LANDING_HOST'))
@@ -50,11 +54,13 @@ def check(env):
     if not key:warnings.append('VELORA_MFA_KEY: unset; MFA enrollment unavailable and existing MFA users may be unable to sign in')
     token=env.get('TELEGRAM_BOT_TOKEN','')
     if token and not re.fullmatch(r'[0-9]+:[A-Za-z0-9_-]{20,100}',token):fail('TELEGRAM_BOT_TOKEN','invalid token format')
-    ids=env.get('TELEGRAM_OWNER_IDS','')
-    if ids:
-        parts=[x.strip() for x in ids.split(',')]
-        if not all(re.fullmatch(r'[1-9][0-9]{0,18}',x) and int(x)<=2**63-1 for x in parts) or len(parts)!=len(set(parts)):fail('TELEGRAM_OWNER_IDS','distinct positive numeric IDs required')
-        if not token:fail('TELEGRAM_OWNER_IDS','bot token required')
+    owner=env.get('TELEGRAM_OWNER_ID','')
+    if owner and (not re.fullmatch(r'[1-9][0-9]{0,18}',owner) or int(owner)>2**63-1):
+        fail('TELEGRAM_OWNER_ID','expected one positive numeric Telegram ID; find it in the web bank under Profile → Telegram')
+    if owner and not token:
+        fail('TELEGRAM_OWNER_ID','requires TELEGRAM_BOT_TOKEN')
+    for retired in ('TELEGRAM_OWNER_IDS','TELEGRAM_ADMIN_IDS','VELORA_CONTROL_BOOTSTRAP_USER_ID','VELORA_OWNER_RECOVERY'):
+        if env.get(retired):warnings.append(retired+': ignored; use TELEGRAM_OWNER_ID for initial owner setup, and manage roles in the console')
     mini=env.get('TELEGRAM_MINI_ORIGIN','')
     if mini:
         try:

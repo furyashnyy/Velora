@@ -5,6 +5,7 @@ import sqlite_network_test as fixture
 
 
 class MerchantQuery(unittest.TestCase):
+    legacy = False
     setUp = fixture.Network.setUp
     tearDown = fixture.Network.tearDown
     pair = fixture.Network.pair

@@ -48,10 +48,285 @@
       "MoneyMinor": {
         "type": "string",
         "pattern": "^-?[0-9]+$"
+      },
+      "SimulatedPaymentHold": {
+        "type": "object",
+        "properties": {
+          "authorization_hold_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 60,
+            "maximum": 3600,
+            "default": null,
+            "description": "Optional simulated hold duration from successful authorization. Omit for the original invoice deadline."
+          },
+          "verification_only": {
+            "type": "boolean",
+            "default": false,
+            "description": "Reserve only to check available simulated funds. Requires an explicit hold duration and can never be captured."
+          },
+          "hold_expires_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Unix epoch seconds. Null before authorization. Estimated card authorizations use the issuer policy snapshotted at approval (15 minutes by default). Earlier fixed and legacy timed invoices retain their own expiry."
+          },
+          "card_authorization": {
+            "type": "boolean",
+            "default": false,
+            "description": "Opt into single final capture below the authorized ceiling. Cannot be combined with verification_only or authorization_hold_seconds."
+          },
+          "captured_amount_minor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9]{1,13}$",
+            "description": "Final amount actually captured; null before capture. amount_minor remains the authorized ceiling."
+          }
+        },
+        "required": [
+          "authorization_hold_seconds",
+          "verification_only",
+          "hold_expires_at",
+          "card_authorization",
+          "captured_amount_minor"
+        ]
       }
     }
   },
   "paths": {
+    "/cards/{id}/reveal/challenge": {
+      "post": {
+        "summary": "Start short-lived confirmation for a simulated card",
+        "description": "Requires the card owner’s authenticated session and an active simulated card. Never returns card credentials. The client starts this request only after the owner accepts the reveal warning.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Single-use confirmation challenge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "challenge_id",
+                    "expires_in"
+                  ],
+                  "properties": {
+                    "challenge_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "expires_in": {
+                      "type": "integer",
+                      "const": 300
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session is absent or invalid"
+          },
+          "403": {
+            "description": "Cross-origin request with browser credentials"
+          },
+          "404": {
+            "description": "No eligible card owned by this session"
+          },
+          "429": {
+            "description": "Confirmation rate limit"
+          }
+        }
+      }
+    },
+    "/cards/{id}/reveal": {
+      "post": {
+        "summary": "Explicitly reveal a simulated card verification code",
+        "description": "Returns the simulated CVV only after confirmation using a live challenge bound to the card, its owner and the same session. Successful challenges cannot be replayed. Never returned by card detail or list.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "challenge_id"
+                ],
+                "properties": {
+                  "challenge_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Owner-only CVV",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "cvv": {
+                      "type": "string",
+                      "pattern": "^[0-9]{3}$",
+                      "description": "Velora-only simulated verification code. Preserve leading zeroes."
+                    }
+                  },
+                  "required": [
+                    "cvv"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session is absent or invalid"
+          },
+          "404": {
+            "description": "Card or challenge unavailable; includes invalid, mismatched and already used challenge"
+          },
+          "429": {
+            "description": "Reveal rate limit"
+          },
+          "403": {
+            "description": "Cross-origin request with browser credentials"
+          }
+        }
+      }
+    },
+    "/network/payments/{id}/authorize-card": {
+      "post": {
+        "summary": "Authorize a Velora Pay invoice by entering a simulated card",
+        "description": "Velora FictiPAN-17 numbers only; the authenticated buyer must own the card and must enter its valid simulated CVV before any reservation. Never enter real card data. Saved-card and Fast Pay flows are separate.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "card_number": {
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  "cvv": {
+                    "type": "string",
+                    "pattern": "^[0-9]{3}$",
+                    "description": "Velora-only simulated verification code. Preserve leading zeroes."
+                  },
+                  "amount_minor": {
+                    "$ref": "#/components/schemas/MoneyMinor"
+                  }
+                },
+                "required": [
+                  "card_number",
+                  "cvv",
+                  "amount_minor"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Authorization or idempotent replay"
+          },
+          "400": {
+            "description": "Invalid amount or other invalid action"
+          },
+          "401": {
+            "description": "Session is absent or invalid"
+          },
+          "409": {
+            "description": "Card credentials or invoice unavailable"
+          },
+          "422": {
+            "description": "Missing or invalid body"
+          },
+          "429": {
+            "description": "Authorization rate limit"
+          }
+        }
+      }
+    },
     "/central-banks": {
       "post": {
         "summary": "Register a simulated currency and its central bank",
@@ -365,42 +640,133 @@
         ]
       }
     },
-    "/shop/products": {
+    "/notifications/campaign-preferences": {
       "get": {
-        "summary": "NPC shop catalogue",
-        "security": [],
+        "summary": "View opt-ins for optional email and Telegram campaigns",
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Private preferences for this account; no destination values.",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "channels"
+                  ],
                   "properties": {
-                    "items": {
+                    "channels": {
                       "type": "array",
                       "items": {
-                        "type": "object"
+                        "type": "object",
+                        "properties": {
+                          "channel": {
+                            "type": "string",
+                            "enum": [
+                              "email",
+                              "telegram"
+                            ]
+                          },
+                          "version": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "available": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "channel",
+                          "version",
+                          "enabled",
+                          "available"
+                        ]
                       }
-                    },
-                    "currency": {
-                      "type": "string"
-                    },
-                    "seller": {
-                      "type": "string"
                     }
-                  },
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Set own opt-in for one currently linked destination",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private preferences for this account; no destination values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
                   "required": [
-                    "items",
-                    "currency",
-                    "seller"
-                  ]
+                    "channels"
+                  ],
+                  "properties": {
+                    "channels": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "channel": {
+                            "type": "string",
+                            "enum": [
+                              "email",
+                              "telegram"
+                            ]
+                          },
+                          "version": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "available": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "channel",
+                          "version",
+                          "enabled",
+                          "available"
+                        ]
+                      }
+                    }
+                  }
                 }
               }
             }
           },
-          "404": {
-            "description": "Request failed",
+          "401": {
+            "description": "Session required",
             "content": {
               "application/json": {
                 "schema": {
@@ -409,13 +775,45 @@
               }
             }
           },
-          "500": {
-            "description": "Request failed",
+          "409": {
+            "description": "The binding or opt-in changed. Reload preferences.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
                 }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "channel": {
+                    "type": "string",
+                    "enum": [
+                      "email",
+                      "telegram"
+                    ]
+                  },
+                  "version": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{32}$"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "channel",
+                  "version",
+                  "enabled"
+                ]
               }
             }
           }
@@ -809,6 +1207,135 @@
         ]
       }
     },
+    "/network/terminals/{id}/authorization": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "summary": "Read the default estimated card authorization amount of an owned terminal",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Optional estimated amount saved on this terminal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "amount_minor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "pattern": "^[0-9]{1,13}$",
+                      "description": "Positive estimated amount in minor VLR units, up to 1000000000000; null clears the saved default. Changes never affect existing invoices."
+                    }
+                  },
+                  "required": [
+                    "amount_minor"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required"
+          },
+          "404": {
+            "description": "Terminal not found or not owned by the session"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      },
+      "post": {
+        "summary": "Set or clear the estimated card authorization amount of an owned terminal",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Optional estimated amount saved on this terminal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "amount_minor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "pattern": "^[0-9]{1,13}$",
+                      "description": "Positive estimated amount in minor VLR units, up to 1000000000000; null clears the saved default. Changes never affect existing invoices."
+                    }
+                  },
+                  "required": [
+                    "amount_minor"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required"
+          },
+          "404": {
+            "description": "Terminal not found or not owned by the session"
+          },
+          "429": {
+            "description": "Rate limited"
+          },
+          "400": {
+            "description": "Amount outside the allowed range"
+          },
+          "422": {
+            "description": "Invalid request body"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "amount_minor": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^[0-9]{1,13}$",
+                    "description": "Positive estimated amount in minor VLR units, up to 1000000000000; null clears the saved default. Changes never affect existing invoices."
+                  }
+                },
+                "required": [
+                  "amount_minor"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     "/network/terminals/{id}/credential": {
       "parameters": [
         {
@@ -983,7 +1510,49 @@
         ],
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "terminal_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "terminal": {
+                      "type": "string"
+                    },
+                    "merchant": {
+                      "type": "string"
+                    },
+                    "currency": {
+                      "type": "string"
+                    },
+                    "authorization_amount_minor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "pattern": "^[0-9]{1,13}$",
+                      "description": "Effective suggested amount: a specific checkout amount, or the shop default. Null with no default or if the shop disabled new estimated authorizations."
+                    },
+                    "card_authorization_enabled": {
+                      "type": "boolean",
+                      "description": "Whether this shop allows new estimated card authorizations."
+                    }
+                  },
+                  "required": [
+                    "terminal_id",
+                    "terminal",
+                    "merchant",
+                    "currency",
+                    "authorization_amount_minor",
+                    "card_authorization_enabled"
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "Invalid request"
@@ -1013,7 +1582,25 @@
         ],
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Terminal payment rows",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SimulatedPaymentHold"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "Invalid request"
@@ -1041,7 +1628,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Success: id, status, replayed and checkout_path (/pay/{id}). Operator-configured return URLs and webhook targets are per terminal."
+            "description": "Success: id, status, replayed and checkout_path (/pay/{id}). Operator-configured return URLs and webhook targets are per terminal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulatedPaymentHold"
+                }
+              }
+            }
           },
           "400": {
             "description": "Invalid request"
@@ -1079,6 +1673,26 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 120
+                  },
+                  "authorization_hold_seconds": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 60,
+                    "maximum": 3600,
+                    "default": null,
+                    "description": "Optional simulated hold duration from successful authorization. Omit for the original invoice deadline."
+                  },
+                  "verification_only": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Reserve only to check available simulated funds. Requires an explicit hold duration and can never be captured."
+                  },
+                  "card_authorization": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Opt into single final capture below the authorized ceiling. Cannot be combined with verification_only or authorization_hold_seconds."
                   }
                 }
               }
@@ -1119,7 +1733,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Terminal payment details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulatedPaymentHold"
+                }
+              }
+            }
           },
           "400": {
             "description": "Invalid request"
@@ -1163,7 +1784,7 @@
             "description": "Success"
           },
           "400": {
-            "description": "Invalid request"
+            "description": "Invalid capture amount or malformed JSON"
           },
           "401": {
             "description": "Unauthorized"
@@ -1172,10 +1793,27 @@
             "description": "Not found or outside scope"
           },
           "409": {
-            "description": "State or idempotency conflict"
+            "description": "Capture unavailable, including differing replay amount, verification-only or expired authorization"
           },
           "429": {
             "description": "Rate limited"
+          }
+        },
+        "description": "Bodyless capture defaults to the full amount. Only card_authorization invoices support a lower amount. The remainder is immediately released in the same operation. Retrying with a different explicit amount is a conflict.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "amount_minor": {
+                    "$ref": "#/components/schemas/MoneyMinor"
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -1250,6 +1888,84 @@
           },
           "429": {
             "description": "Rate limited"
+          }
+        }
+      }
+    },
+    "/security/login-history": {
+      "get": {
+        "summary": "Read five successful sign-ins in newest-first order",
+        "description": "Only the current user’s journal. Keeps the latest 100 successful sign-ins, within the existing 30-day window. Session lifetime is independent.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "An opaque next_cursor from the previous response."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching journal page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "maxItems": 5,
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "session_id": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "const": "login"
+                          },
+                          "created_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "session_id",
+                          "kind",
+                          "created_at"
+                        ]
+                      }
+                    },
+                    "next_cursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Pass as before for the next older page, or null at the end."
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "next_cursor"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor"
+          },
+          "401": {
+            "description": "Session required"
           }
         }
       }
@@ -3925,6 +4641,614 @@
           },
           "429": {
             "description": "Rate limited"
+          }
+        }
+      }
+    },
+    "/network/payments": {
+      "post": {
+        "summary": "Create a simulated invoice",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "terminal_id",
+                  "amount_minor",
+                  "description"
+                ],
+                "properties": {
+                  "terminal_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "amount_minor": {
+                    "type": "string",
+                    "pattern": "^[0-9]{1,13}$"
+                  },
+                  "description": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "authorization_hold_seconds": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 60,
+                    "maximum": 3600,
+                    "default": null,
+                    "description": "Optional simulated hold duration from successful authorization. Omit for the original invoice deadline."
+                  },
+                  "verification_only": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Reserve only to check available simulated funds. Requires an explicit hold duration and can never be captured."
+                  },
+                  "card_authorization": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Opt into single final capture below the authorized ceiling. Cannot be combined with verification_only or authorization_hold_seconds."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Invoice: id, status, replayed and hold fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulatedPaymentHold"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid amount, duration or verification mode"
+          },
+          "409": {
+            "description": "Idempotency key already used with different parameters"
+          }
+        }
+      },
+      "get": {
+        "summary": "List payments in the authenticated bank view",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Buyer and merchant payment rows",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SimulatedPaymentHold"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/network/payments/{id}": {
+      "get": {
+        "summary": "Get an invoice in the authenticated bank view",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Simulated invoice details and hold fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulatedPaymentHold"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Payment unavailable"
+          }
+        }
+      }
+    },
+    "/network/merchant-payments": {
+      "get": {
+        "summary": "List merchant invoices",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated owned merchant rows and hold fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SimulatedPaymentHold"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pay/checkout/{id}": {
+      "get": {
+        "summary": "Get public checkout state",
+        "security": [],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Public invoice and hold details. Configured holds remain authorized until expiration and release commit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulatedPaymentHold"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Payment unavailable"
+          }
+        }
+      }
+    },
+    "/network/payments/{id}/capture": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "summary": "Capture once as invoice owner",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Captured amount or idempotent replay"
+          },
+          "400": {
+            "description": "Invalid capture amount or malformed JSON"
+          },
+          "409": {
+            "description": "Capture unavailable, including differing replay amount, verification-only or expired authorization"
+          }
+        },
+        "description": "Bodyless capture defaults to the full amount. Only card_authorization invoices support a lower amount. The remainder is immediately released in the same operation. Retrying with a different explicit amount is a conflict.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "amount_minor": {
+                    "$ref": "#/components/schemas/MoneyMinor"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/network/payments/{id}/refund": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "summary": "Refund the full captured amount once",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Refunded the actual captured amount, or idempotent replay"
+          },
+          "409": {
+            "description": "Refund unavailable"
+          }
+        }
+      }
+    },
+    "/managed-banks/{id}/card-authorization": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "summary": "Read the card authorization policy of your issuing bank",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The owned issuer’s current authorization policy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean",
+                      "description": "Allows new estimated-amount card authorizations; never disables ordinary purchases."
+                    },
+                    "hold_seconds": {
+                      "type": "integer",
+                      "minimum": 60,
+                      "maximum": 3600,
+                      "multipleOf": 60,
+                      "description": "Snapshots the duration when the buyer confirms. Active authorizations are unchanged."
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Use the version returned by GET. Defaults to zero before the first change."
+                    }
+                  },
+                  "required": [
+                    "enabled",
+                    "hold_seconds",
+                    "version"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required"
+          },
+          "403": {
+            "description": "An active bank owner is required"
+          }
+        }
+      },
+      "post": {
+        "summary": "Update your bank policy for future card authorizations",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The owned issuer’s current authorization policy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean",
+                      "description": "Allows new estimated-amount card authorizations; never disables ordinary purchases."
+                    },
+                    "hold_seconds": {
+                      "type": "integer",
+                      "minimum": 60,
+                      "maximum": 3600,
+                      "multipleOf": 60,
+                      "description": "Snapshots the duration when the buyer confirms. Active authorizations are unchanged."
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Use the version returned by GET. Defaults to zero before the first change."
+                    }
+                  },
+                  "required": [
+                    "enabled",
+                    "hold_seconds",
+                    "version"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required"
+          },
+          "403": {
+            "description": "An active bank owner is required"
+          },
+          "400": {
+            "description": "Invalid duration or version"
+          },
+          "409": {
+            "description": "Policy was changed; reload before retrying"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "enabled": {
+                    "type": "boolean",
+                    "description": "Allows new estimated-amount card authorizations; never disables ordinary purchases."
+                  },
+                  "hold_seconds": {
+                    "type": "integer",
+                    "minimum": 60,
+                    "maximum": 3600,
+                    "multipleOf": 60,
+                    "description": "Snapshots the duration when the buyer confirms. Active authorizations are unchanged."
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Use the version returned by GET. Defaults to zero before the first change."
+                  }
+                },
+                "required": [
+                  "enabled",
+                  "hold_seconds",
+                  "version"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/network/merchants/{id}/card-authorization": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "summary": "Read the card authorization preference of your online shop",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The owned shop’s authorization preference",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean",
+                      "description": "Allows new estimated-amount card authorizations for this shop; ordinary and existing invoices are unchanged."
+                    },
+                    "amount_minor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "pattern": "^[0-9]{1,13}$",
+                      "description": "Optional suggested amount in minor VLR units for new invoices. A specific online checkout default overrides it. The invoice keeps the explicit amount sent at creation."
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Use the version returned by GET. Defaults to zero before the first change."
+                    }
+                  },
+                  "required": [
+                    "enabled",
+                    "amount_minor",
+                    "version"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required"
+          },
+          "404": {
+            "description": "Shop not found or not owned by the session"
+          }
+        }
+      },
+      "post": {
+        "summary": "Update your shop preference for future card authorizations",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The owned shop’s authorization preference",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean",
+                      "description": "Allows new estimated-amount card authorizations for this shop; ordinary and existing invoices are unchanged."
+                    },
+                    "amount_minor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "pattern": "^[0-9]{1,13}$",
+                      "description": "Optional suggested amount in minor VLR units for new invoices. A specific online checkout default overrides it. The invoice keeps the explicit amount sent at creation."
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Use the version returned by GET. Defaults to zero before the first change."
+                    }
+                  },
+                  "required": [
+                    "enabled",
+                    "amount_minor",
+                    "version"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required"
+          },
+          "404": {
+            "description": "Shop not found or not owned by the session"
+          },
+          "400": {
+            "description": "Invalid amount or version"
+          },
+          "409": {
+            "description": "Preference was changed; reload before retrying"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "enabled": {
+                    "type": "boolean",
+                    "description": "Allows new estimated-amount card authorizations for this shop; ordinary and existing invoices are unchanged."
+                  },
+                  "amount_minor": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^[0-9]{1,13}$",
+                    "description": "Optional suggested amount in minor VLR units for new invoices. A specific online checkout default overrides it. The invoice keeps the explicit amount sent at creation."
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Use the version returned by GET. Defaults to zero before the first change."
+                  }
+                },
+                "required": [
+                  "enabled",
+                  "amount_minor",
+                  "version"
+                ]
+              }
+            }
           }
         }
       }

@@ -6,18 +6,27 @@
   <meta name="theme-color" content="#101012">
   <title>Velora Pay · Кабинет продавца</title>
   <link rel="icon" href="/assets/velora-mark.svg">
+  <link rel="stylesheet" href="/assets/interaction.css">
   <link rel="stylesheet" href="/assets/merchant.css">
-  <script defer src="/assets/merchant.js"></script>
+  <script defer src="/assets/history-sheet.js"></script><script defer src="/assets/merchant.js"></script>
 </head>
 <body>
   <section id="gate" class="gate">
     <div class="gate-story">
       <a class="brand" data-service="bank" href="/bank"><span class="mark">V</span><strong>Velora <span>Pay</span></strong></a>
-      <div class="gate-art" aria-hidden="true"><div class="gate-card"><strong>velora.</strong><i></i><small>PAY</small></div></div>
-      <small>Финансовая симуляция. Только виртуальные VLR.</small>
+      <div class="gate-art" aria-hidden="true">
+        <div class="gate-card-array">
+          <span class="gate-card"><span class="gate-card-face"><b class="gate-card-issuer">velora.</b><i></i><span class="gate-card-network"><svg viewBox="0 0 30 24" fill="none" aria-hidden="true" focusable="false"><path d="M2 4h6l6 10L20 4h7L16 22h-5L2 4Z" fill="currentColor"/><path d="M25 14h4l-3.5 6h-4l3.5-6Z" fill="currentColor"/></svg><span>Velora Pay</span></span></span></span>
+          <span class="gate-card"><span class="gate-card-face"><b class="gate-card-issuer">velora.</b><i></i><span class="gate-card-network"><svg viewBox="0 0 30 24" fill="none" aria-hidden="true" focusable="false"><path d="M2 4h6l6 10L20 4h7L16 22h-5L2 4Z" fill="currentColor"/><path d="M25 14h4l-3.5 6h-4l3.5-6Z" fill="currentColor"/></svg><span>Velora Pay</span></span></span></span>
+          <span class="gate-card"><span class="gate-card-face"><b class="gate-card-issuer">velora.</b><i></i><span class="gate-card-network"><svg viewBox="0 0 30 24" fill="none" aria-hidden="true" focusable="false"><path d="M2 4h6l6 10L20 4h7L16 22h-5L2 4Z" fill="currentColor"/><path d="M25 14h4l-3.5 6h-4l3.5-6Z" fill="currentColor"/></svg><span>Velora Pay</span></span></span></span>
+          <span class="gate-card"><span class="gate-card-face"><b class="gate-card-issuer">velora.</b><i></i><span class="gate-card-network"><svg viewBox="0 0 30 24" fill="none" aria-hidden="true" focusable="false"><path d="M2 4h6l6 10L20 4h7L16 22h-5L2 4Z" fill="currentColor"/><path d="M25 14h4l-3.5 6h-4l3.5-6Z" fill="currentColor"/></svg><span>Velora Pay</span></span></span></span>
+        </div>
+      </div>
+      <p class="gate-legend"><span>Кабинет продавца</span><small>Финансовая симуляция · Только виртуальные VLR</small></p>
     </div>
     <div class="gate-form">
       <form id="login">
+        <p class="eyebrow gate-signin-kicker">ДОСТУП К ПЛАТЕЖАМ</p>
         <h1>Кабинет продавца</h1>
         <p class="muted">Используйте почту и пароль аккаунта Velora.</p>
         <label>Почта<input id="login-email" type="email" autocomplete="username" maxlength="254" required></label>
@@ -65,20 +74,21 @@
       <section id="view-payments" class="view" hidden>
         <div class="section-title"><div><h1>Платежи</h1><p class="muted">Создавайте счета, проверяйте оплату и оформляйте возвраты.</p></div><button class="primary" type="button" data-open="invoice">Создать счёт</button></div>
         <section class="panel">
-          <form id="filters" class="filters">
-            <label>Найти<input id="filter-search" type="search" maxlength="120" placeholder="Назначение или ID счёта"></label>
-            <label>Статус<select id="filter-status"><option value="">Все статусы</option><option value="pending">Ожидает оплаты</option><option value="authorized">В резерве</option><option value="captured">Оплачено</option><option value="refunded">Возврат</option><option value="cancelled">Отменён</option><option value="expired">Срок истёк</option></select></label>
-            <label>Касса<select id="filter-terminal"></select></label>
-            <button type="submit" class="secondary">Найти</button>
+          <form id="filters" class="filters" role="search" aria-label="Фильтры платежей">
+            <label class="filter-search-field">Поиск<input id="filter-search" type="search" maxlength="120" placeholder="Назначение или ID счёта"></label>
+            <label class="filter-status-field">Статус<select id="filter-status"><option value="">Все статусы</option><option value="pending">Ожидает оплаты</option><option value="authorized">В резерве</option><option value="captured">Оплачено</option><option value="refunded">Возврат</option><option value="cancelled">Отменён</option><option value="expired">Срок истёк</option></select></label>
+            <label class="filter-terminal-field">Касса<select id="filter-terminal"></select></label>
+            <div class="filter-actions"><button type="submit" class="secondary">Найти</button><button id="filter-reset" type="button" class="filter-reset" hidden>Сбросить</button></div>
           </form>
+          <p id="filter-result" class="filter-result" role="status" hidden></p>
           <div id="all-payments" class="records" aria-live="polite"></div>
           <button id="more" class="secondary more" type="button" hidden>Показать ещё</button>
         </section>
       </section>
       <section id="view-terminals" class="view" hidden>
-        <div class="section-title"><div><h1>Точки и кассы</h1><p class="muted">Подключайте компании, добавляйте кассы и управляйте доступом устройств.</p></div><button id="new-terminal" class="primary" type="button" data-open="terminal">Новая касса</button></div>
+        <div class="section-title"><div><h1>Точки и кассы</h1><p class="muted">Подключайте компании, добавляйте веб-кассы и управляйте ключами интеграций.</p></div><button id="new-terminal" class="primary" type="button" data-open="terminal">Новая касса</button></div>
         <section class="panel">
-          <div class="panel-heading"><div><h2>Торговые точки</h2><p class="muted">На каждую компанию можно подключить одну точку.</p></div><button id="new-merchant" class="secondary" type="button" data-open="merchant">Подключить точку</button></div>
+          <div class="panel-heading"><div><h2>Интернет-магазины</h2><p class="muted">Управляйте авторизацией карты для каждого интернет-магазина.</p></div><button id="new-merchant" class="secondary" type="button" data-open="merchant">Подключить точку</button></div>
           <div id="merchants"></div>
         </section>
       </section>
@@ -87,7 +97,7 @@
   </div>
 
   <dialog id="dialog" aria-labelledby="dialog-title">
-    <div class="dialog-head"><h2 id="dialog-title"></h2><button id="dialog-close" class="close" type="button" aria-label="Закрыть">×</button></div>
+    <div class="dialog-head"><h2 id="dialog-title"></h2><button id="dialog-close" data-sheet-close class="close" type="button" autofocus aria-label="Закрыть">×</button></div>
     <div id="dialog-content"></div>
     <p id="dialog-message" class="message" role="status"></p>
   </dialog>

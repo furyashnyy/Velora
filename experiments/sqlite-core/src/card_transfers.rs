@@ -44,7 +44,7 @@ WITH receiver AS (
 )
 SELECT id,account_id,book,name FROM eligible WHERE rn=1 ORDER BY name,id"#;
 
-async fn transfer_actor(tx: &mut Transaction<'_, Sqlite>, token: &[u8]) -> Result<String> {
+pub(crate) async fn transfer_actor(tx: &mut Transaction<'_, Sqlite>, token: &[u8]) -> Result<String> {
     let owner = actor(tx, token).await?;
     let allowed: i64 = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users u WHERE u.id=? AND u.deletion_requested_at IS NULL AND u.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM admin_suspensions s WHERE s.user_id=u.id))")
         .bind(&owner).fetch_one(&mut **tx).await?;
@@ -87,6 +87,9 @@ pub async fn send(pool: &SqlitePool, token: &[u8], idem: Uuid, quote_id: Uuid) -
     let (idem, quote_id) = (idem.to_string(), quote_id.to_string());
     let mut tx = writer(pool).await?;
     let owner = transfer_actor(&mut tx, token).await?;
+    let burned: i64 = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM currency_burn_receipts WHERE actor=? AND idem=?)")
+        .bind(&owner).bind(&idem).fetch_one(&mut *tx).await?;
+    if burned != 0 { return Err(Error::IdempotencyConflict); }
     let prior: Option<(String, String)> = sqlx::query_as("SELECT id,quote_id FROM card_transfer_receipts WHERE actor=? AND idem=?")
         .bind(&owner).bind(&idem).fetch_optional(&mut *tx).await?;
     if let Some((id, prior_quote)) = prior {
@@ -103,6 +106,13 @@ pub async fn send(pool: &SqlitePool, token: &[u8], idem: Uuid, quote_id: Uuid) -
     let receipt_id = settlement::card_transfer_in_tx(&mut tx, &owner, &from, &to, n).await?;
     sqlx::query("INSERT INTO card_transfer_receipts(id,actor,idem,quote_id,from_id,to_id,amount) VALUES(?,?,?,?,?,?,?)")
         .bind(&receipt_id).bind(&owner).bind(idem).bind(&quote_id).bind(&from).bind(&to).bind(n).execute(&mut *tx).await?;
+    // Snapshot only the masked card the sender entered and the masked card
+    // the recipient owns. The actual numbers stay in the card store.
+    let snap = sqlx::query("INSERT INTO card_transfer_masks(receipt_id,sender_last_four,recipient_last_four)
+        SELECT ?,substr(s.number,-4),substr(d.number,-4) FROM virtual_card_numbers s CROSS JOIN virtual_card_numbers d
+        WHERE s.card_id=? AND d.card_id=?")
+        .bind(&receipt_id).bind(&route).bind(&chosen).execute(&mut *tx).await?;
+    if snap.rows_affected()!=1 { return Err(Error::RecipientUnavailable); }
     sqlx::query("DELETE FROM card_transfer_quotes WHERE group_id=?").bind(group_id).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(Transfer { id: receipt_id, replayed: false })

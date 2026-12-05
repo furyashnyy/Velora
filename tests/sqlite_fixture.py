@@ -1,5 +1,5 @@
 """Trusted, test-only SQLite fixtures. No production database or general SQL endpoint."""
-import contextlib, hashlib, importlib.util, os, re, secrets, sqlite3, time
+import uuid, contextlib, hashlib, importlib.util, os, re, secrets, sqlite3, time
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -98,3 +98,35 @@ def wait_for(predicate,seconds=30):
         if predicate():return
         time.sleep(.15)
     raise AssertionError('condition timeout')
+
+def legacy_shop_receipt(account, product, quantity=1):
+    """Seed an existing demo receipt using the original atomic journal triggers."""
+    with connect(True) as db:
+        label, version, price = db.execute(
+            'SELECT label,version,price FROM shop_products WHERE id=?', (product,)
+        ).fetchone()
+        receipt = str(uuid.uuid4())
+        changed = db.execute(
+            'INSERT INTO shop_purchases(id,actor,idem,product,product_label,version,quantity,unit_price,source) '
+            "SELECT ?,owner_id,?,?,?,?,?,?,id FROM accounts WHERE id=? AND kind='deposit'",
+            (receipt, str(uuid.uuid4()), product, label, version, quantity, price, account)
+        ).rowcount
+        if changed != 1:
+            raise RuntimeError('fixture deposit missing')
+        return receipt, version, price
+
+def legacy_purchase_policy(receipt):
+    """Seed an existing demo policy using the original premium/hold triggers."""
+    with connect(True) as db:
+        src, owner, ver, premium, coverage, days = db.execute(
+            'SELECT s.source,q.owner_id,q.term_version,q.premium,q.coverage,q.days '
+            'FROM protection_quotes q JOIN shop_purchases s ON s.id=q.purchase WHERE q.purchase=?', (receipt,)
+        ).fetchone()
+        policy, hold = (str(uuid.uuid4()) for _ in range(2))
+        db.execute("INSERT INTO accounts(id,book,currency,kind) VALUES(?,'velora','SIM:VLR','fund')", (hold,))
+        db.execute(
+            "INSERT INTO protection_policies(id,owner_id,purchase,hold,source,term_version,premium,coverage,opened_at,expires_at,claim_seconds) "
+            "VALUES(?,?,?,?,?,?,?,?,unixepoch(),unixepoch()+?*86400,(SELECT value FROM settings WHERE key='protection_claim_seconds'))",
+            (policy,owner,receipt,hold,src,ver,premium,coverage,days),
+        )
+        return policy, ver, premium, coverage

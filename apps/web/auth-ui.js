@@ -46,6 +46,9 @@
  function install(input){
   if(instances.has(input))return;
   const recovery=mfa.has(input.id),conditional=dynamic.has(input.id),alpha=input.id==='code'&&!!input.closest('#gate-form'),count=alpha?8:6;
+  // Enrollment's keypad must not collapse on pointer-down and move the password
+  // panel before the clicked button beneath it can receive pointer-up.
+  const enrollment=input.id==='mfa-confirm-code'?matchMedia('(max-width:640px), (pointer:coarse)'):null;
   if(!recovery&&!conditional&&!alpha&&!numeric.has(input.id))return;
   const make=(tag,cls)=>{const el=document.createElement(tag);el.className=cls;return el;};
   const wrap=make('span','vo-wrap'),cells=make('span','vo-cells'),tools=make('div','vo-tools'),pad=make('div','vo-keypad'),toggle=make('button','vo-toggle'),status=make('p','vo-status');
@@ -61,7 +64,7 @@
   const segmented=()=>enabled&&!recoveryMode,clean=v=>(alpha?v.replace(/\s/g,''):v.replace(/[^0-9]/g,'')).slice(0,count);
   function render(){const v=input.value,at=input.selectionStart??v.length;
    const always=!!input.closest('#auth,#email-gate,#mini-bank-gate'),active=document.activeElement;
-   pad.hidden=!segmented()||alpha||(!always&&active!==input&&!pad.contains(active));boxes.forEach((box,k)=>{box.textContent=segmented()?(v[k]||''):'';box.classList.toggle('vo-current',k===Math.min(at,count-1));});}
+   pad.hidden=!segmented()||alpha||(enrollment?!enrollment.matches:!always&&active!==input&&!pad.contains(active));boxes.forEach((box,k)=>{box.textContent=segmented()?(v[k]||''):'';box.classList.toggle('vo-current',k===Math.min(at,count-1));});}
   function select(a,b=a){try{input.setSelectionRange(a,b);}catch{}render();}
   function syncMode(){
    enabled=!conditional||input.autocomplete==='one-time-code';wrap.classList.toggle('vo-text',!segmented());input.classList.toggle('vo-native',segmented());input.classList.toggle('vo-recovery',recoveryMode);
@@ -91,6 +94,7 @@
   input.addEventListener('click',e=>{if(segmented()&&e.detail===1&&e.clientX)position(e);});
   for(const ev of ['focus','keyup','click','select'])input.addEventListener(ev,render);
   input.addEventListener('blur',()=>queueMicrotask(render));
+  enrollment?.addEventListener('change',render);
   input.form?.addEventListener('reset',()=>queueMicrotask(()=>{recoveryMode=false;syncMode();}));
   new MutationObserver(syncMode).observe(input,{attributes:true,attributeFilter:['autocomplete','disabled','readonly']});instances.set(input,{syncMode});syncMode();
  }

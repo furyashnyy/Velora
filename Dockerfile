@@ -24,5 +24,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 COPY --from=build /out/velora-server /usr/local/bin/velora-server
 COPY --chmod=0755 infrastructure/docker/entrypoint.sh /usr/local/bin/velora-entrypoint
 USER 10001
+ENV APP_BIND=0.0.0.0:8080
 EXPOSE 8080
+HEALTHCHECK --start-period=60s --interval=20s --timeout=5s --retries=5 CMD ["/usr/local/bin/velora-server", "--healthcheck"]
 ENTRYPOINT ["/usr/local/bin/velora-entrypoint"]

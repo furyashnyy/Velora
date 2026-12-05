@@ -1,0 +1,66 @@
+/* Shared fallback. Surface-specific motion and keyboard rings may override it. */
+/* Preserve the placement/width of existing rings, but use one neutral color. */
+:where(button, a[href], summary, [role="button"], input, select, textarea):not([aria-invalid="true"]):focus-visible {
+  outline-color: #778196 !important;
+  outline-color: light-dark(#596477, #d2d7e1) !important;
+}
+
+@layer velora-feedback {
+  :where(html, button, a[href], summary, [role="button"], input, select, textarea) {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  :where(button, a[href], summary, [role="button"], input, select, textarea):focus-visible {
+    outline: 2px solid #778196;
+    outline-offset: 3px;
+  }
+
+  :where(button:not(.card-tile), summary, [role="button"]):not(:disabled):not([aria-disabled="true"]) {
+    transition: filter 120ms ease-out, scale 120ms ease-out;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    :where(button:not(.card-tile), summary, [role="button"]):not(:disabled):not([aria-disabled="true"]):hover {
+      filter: brightness(1.09);
+    }
+  }
+
+  :where(button:not(.card-tile), a[href], summary, [role="button"]):not(:disabled):not([aria-disabled="true"]):active {
+    filter: brightness(.9);
+  }
+
+  :where(button:not(.card-tile), summary, [role="button"]):not(:disabled):not([aria-disabled="true"]):active {
+    scale: .985;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :where(button:not(.card-tile), summary, [role="button"]):not(:disabled):not([aria-disabled="true"]) {
+      transition: none;
+    }
+    :where(button:not(.card-tile), summary, [role="button"]):not(:disabled):not([aria-disabled="true"]):active {
+      scale: none;
+    }
+  }
+}
+
+/* Transaction details are anchored to the bottom without moving the page. */
+dialog.velora-history-sheet{
+  position:fixed;inset:auto 0 0;margin:0 auto;width:min(100%,540px);
+  max-width:100%;max-height:min(86vh,760px);max-height:min(86dvh,760px);
+  padding:24px clamp(16px,4vw,25px) max(20px,env(safe-area-inset-bottom));
+  border:1px solid var(--line,#4445);border-bottom:0;border-radius:22px 22px 0 0;
+  background:var(--surface,var(--panel,#15171b));color:var(--text,var(--ink,#fff));
+  overflow:auto;overscroll-behavior:contain;
+}
+dialog.velora-history-sheet::before{content:"";position:absolute;top:8px;left:50%;width:35px;height:4px;transform:translateX(-50%);border-radius:8px;background:currentColor;opacity:.22}
+dialog.velora-history-sheet::backdrop{background:#0009}
+html:has(dialog.velora-history-sheet[open]),body:has(dialog.velora-history-sheet[open]){overflow:hidden}
+@media (prefers-reduced-motion:no-preference){
+  dialog.velora-history-sheet[open]{animation:velora-sheet-enter .26s cubic-bezier(.2,.8,.2,1) both}
+  dialog.velora-history-sheet[open]::backdrop{animation:velora-sheet-scrim .21s ease both}
+  dialog.velora-history-sheet[data-sheet-closing][open]{animation:velora-sheet-exit .21s ease-in both}
+  dialog.velora-history-sheet[data-sheet-closing][open]::backdrop{animation:velora-sheet-scrim .21s ease reverse both}
+}
+@keyframes velora-sheet-enter{from{transform:translateY(calc(100% + 24px))}to{transform:none}}
+@keyframes velora-sheet-exit{from{transform:none}to{transform:translateY(calc(100% + 24px))}}
+@keyframes velora-sheet-scrim{from{opacity:0}to{opacity:1}}

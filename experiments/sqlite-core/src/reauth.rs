@@ -1,9 +1,9 @@
-//! Step-up authentication for passwordless Telegram accounts. Never create a password.
+//! Purpose-bound step-up authentication for passwordless Telegram accounts.
 use super::*;
 use crate::auth;
 use subtle::ConstantTimeEq;
 pub(crate) enum Proof{Password(String),Email(Vec<u8>)}
-fn valid(p:&str)->bool{matches!(p,"mfa_begin"|"mfa_change"|"delete"|"mini_enable")}
+fn valid(p:&str)->bool{matches!(p,"mfa_begin"|"mfa_change"|"delete"|"mini_enable"|"password_set")}
 fn digest(t:&[u8],purpose:&str,code:&str)->Vec<u8>{auth::digest(&format!("velora:security:{}:{purpose}:{code}",auth::hex(t)))}
 pub async fn issue(pool:&SqlitePool,t:&[u8],purpose:&str)->Result<(String,String)>{
     if !valid(purpose){return Err(Error::Invalid);}
@@ -11,11 +11,18 @@ pub async fn issue(pool:&SqlitePool,t:&[u8],purpose:&str)->Result<(String,String
     auth::rate(pool,&format!("step-up:issue:{u}"),5).await?;
     let code=format!("{:06}",u32::from_le_bytes(auth::random::<4>())%1_000_000);
     let mut tx=writer(pool).await?;
-    let email:String=sqlx::query_scalar("SELECT u.email FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.token_hash=? AND s.expires_at>unixepoch() AND u.telegram_only=1 AND u.email_verified=1 AND u.email IS NOT NULL AND u.deleted_at IS NULL").bind(t).fetch_optional(&mut *tx).await?.ok_or(Error::ScopeDenied)?;
+    let email:String=sqlx::query_scalar("SELECT u.email FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.token_hash=? AND s.expires_at>unixepoch() AND u.telegram_only=1 AND u.email_verified=1 AND u.email IS NOT NULL AND u.deleted_at IS NULL AND (? <> 'password_set' OR (
+        u.deletion_due_at IS NULL AND EXISTS(SELECT 1 FROM telegram_links WHERE user_id=u.id)
+        AND NOT EXISTS(SELECT 1 FROM admin_suspensions WHERE user_id=u.id)))")
+        .bind(t).bind(purpose).fetch_optional(&mut *tx).await?.ok_or(Error::ScopeDenied)?;
     let recent:i64=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM security_email_challenges WHERE token_hash=? AND purpose=? AND created_at>unixepoch()-60)").bind(t).bind(purpose).fetch_one(&mut *tx).await?;
     if recent!=0{return Err(Error::RateLimited);}
     sqlx::query("DELETE FROM security_email_challenges WHERE expires_at<=unixepoch()").execute(&mut *tx).await?;
     sqlx::query("INSERT INTO security_email_challenges(token_hash,purpose,code_hash,expires_at) VALUES(?,?,?,unixepoch()+600) ON CONFLICT(token_hash,purpose) DO UPDATE SET code_hash=excluded.code_hash,expires_at=excluded.expires_at,attempts=0,created_at=unixepoch()").bind(t).bind(purpose).bind(digest(t,purpose,&code)).execute(&mut *tx).await?;
+    if purpose=="password_set" {
+        sqlx::query("DELETE FROM initial_password_proofs WHERE token_hash=? OR expires_at<=unixepoch()")
+            .bind(t).execute(&mut *tx).await?;
+    }
     tx.commit().await?;
     Ok((email,code))
 }

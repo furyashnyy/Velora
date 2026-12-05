@@ -13,7 +13,7 @@ select{font:inherit;background:var(--field);color:var(--text);border:1px solid t
 
 /* v0.7: reuse existing banking surfaces and tokens. */
 .economy-quote{padding:14px 0;font-weight:600;line-height:1.5;overflow-wrap:anywhere}
-[data-panel="retail"] .application-item input,[data-panel="shop"] .application-item input{width:100%;margin:8px 0;box-sizing:border-box}
+[data-panel="retail"] .application-item input{width:100%;margin:8px 0;box-sizing:border-box}
 [data-panel="jobs"] .application-item p{overflow-wrap:anywhere;white-space:pre-wrap}
 [data-panel="jobs"] .application-item button{margin:4px 6px 4px 0}
 
@@ -526,6 +526,16 @@ a{color:var(--blue)}
   -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
   border-bottom:1px solid var(--line);
 }
+/* Only the signed-in desktop surface expands; the controls keep the original gutters.
+   /mini/bank uses the same markup and styles as /bank. */
+body.bank > .top{padding-left:0;padding-right:0}
+.bank-top-inner{
+  display:flex;align-items:center;gap:inherit;
+  width:min(calc(100% - 56px),1224px);min-width:0;margin:0 auto;
+}
+@media(min-width:701px){
+  body.bank:has(#dashboard:not([hidden])) > .top{max-width:none}
+}
 .brand{font-size:20px;font-weight:750;letter-spacing:-.045em;gap:8px}
 .brand .icon{width:22px;height:22px;color:var(--blue)}
 .sim-label{
@@ -864,6 +874,9 @@ body.dark .danger-zone h2,body.dark .soft.danger{color:#fca5a5}
 .vx-eyebrow{font-size:12px;font-weight:600;color:rgba(255,255,255,.78);letter-spacing:.01em}
 .vx-hero .vx-eyebrow{margin-top:24px}
 .vx-amount{display:flex;align-items:baseline;justify-content:center;gap:6px;margin:2px 0 0;font-size:clamp(38px,6vw,54px);font-weight:760;letter-spacing:-.05em;line-height:1.06;font-variant-numeric:tabular-nums}
+.currency-mark{display:inline-flex;align-items:center;justify-content:center;width:1em;height:1em;vertical-align:-.08em;flex:none;color:inherit}
+.currency-mark svg{width:100%;height:100%;overflow:visible;fill:none;stroke:currentColor;stroke-width:2.15;stroke-linecap:round;stroke-linejoin:round}
+.vx-amount .currency-mark{font-size:1.4em}
 .vx-amount i{font-style:normal;font-size:14px;font-weight:600;letter-spacing:.03em;opacity:.68;text-transform:uppercase}
 .vx-reserved{margin-top:4px!important;font-size:12px;color:rgba(255,255,255,.72)!important}
 .vx-pill{display:inline-flex;align-items:center;justify-content:center;border-radius:99px;padding:10px 26px;min-height:40px;font-weight:650;font-size:14px;background:#fff;color:#0b1020}
@@ -1225,7 +1238,7 @@ body[data-view="cards"] .page-head,body[data-view="card-detail"] .page-head,body
 @media(max-height:620px){#auth:not([data-screen="welcome"]) .rev-panel{margin-bottom:0}}
 
 /* Shared banking UI inside Telegram. Email/password welcome is never interactive in this channel. */
-body.mini-bank #auth{display:none!important}.mini-bank-gate{max-width:440px;margin:12vh auto 24px;padding:24px;display:grid;gap:14px}.mini-bank-gate[hidden]{display:none}.mini-bank-gate form{display:grid;gap:12px}.mini-bank-gate form[hidden]{display:none}.mini-bank-gate a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;text-decoration:none}.mini-bank-gate p{line-height:1.55}.mini-bank #mini-admin-link{min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;text-decoration:none}.mini-bank #mini-admin-link[hidden]{display:none}
+body.mini-bank #auth{display:none!important}.mini-bank-gate{max-width:440px;margin:12vh auto 24px;padding:24px;display:grid;gap:14px}.mini-bank-gate[hidden]{display:none}.mini-bank-gate form{display:grid;gap:12px}.mini-bank-gate form[hidden]{display:none}.mini-bank-gate a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;text-decoration:none}.mini-bank-gate p{line-height:1.55}
 
 /* Shared section system: headings and whitespace separate lists, not decorative cards. */
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
@@ -1256,7 +1269,8 @@ body.mini-bank>#mfa-recovery-screen:not([hidden]){display:grid;max-width:440px;m
   body.bank .workspace,
   body.bank .workspace>section[data-panel]{width:100%;min-width:0;max-width:100%}
   body.bank #dashboard{padding-inline:max(14px,env(safe-area-inset-left)) max(14px,env(safe-area-inset-right));padding-bottom:calc(108px + env(safe-area-inset-bottom))}
-  body.bank .top{width:100%;min-width:0;gap:8px;padding-inline:max(14px,env(safe-area-inset-left)) max(14px,env(safe-area-inset-right))}
+  body.bank .top{width:100%;min-width:0;gap:8px}
+  body.bank .bank-top-inner{width:100%;padding-inline:max(14px,env(safe-area-inset-left)) max(14px,env(safe-area-inset-right))}
   body.bank .top .brand{margin-right:auto;min-width:0}
   body.bank .top .icon-btn{flex:0 0 44px;width:44px;height:44px}
   body.bank .subnav{width:auto;min-width:0;max-width:calc(100% + 28px);overscroll-behavior-x:contain;mask-image:none;-webkit-mask-image:none}
@@ -1357,7 +1371,7 @@ body.dark .vx-action-ic{background:#242730;color:#f5f6fa}
 .vx-home-revolut .vx-search{flex:1;min-width:0;min-height:44px;background:var(--home-control);border:0;border-radius:99px;color:#fff;padding-inline:12px}
 .vx-home-revolut .vx-search input{font-size:15px;color:#fff;outline-offset:0}
 .vx-home-revolut .vx-search input::placeholder{color:var(--home-secondary)}
-.vx-home-revolut .vx-profile-link,.vx-home-revolut #mini-admin-link{flex:0 0 44px;width:44px;height:44px;min-width:44px;border-radius:50%;color:#fff;background:var(--home-control)}
+.vx-home-revolut .vx-profile-link{flex:0 0 44px;width:44px;height:44px;min-width:44px;border-radius:50%;color:#fff;background:var(--home-control)}
 .vx-home-revolut .vx-profile svg{width:22px;height:22px}
 .vx-home-revolut .vx-hero{background:none;box-shadow:none;padding:0;border-radius:0;color:#fff;overflow:visible}
 .vx-home-revolut .vx-hero::after{display:none}
@@ -1416,7 +1430,7 @@ body.dark .vx-home-revolut .vx-home-stage{background:linear-gradient(155deg,#394
 }
 @media(max-width:360px){
   body.bank .vx-home-revolut .vx-profile{gap:6px}
-  body.bank .vx-home-revolut .vx-profile-link,body.bank .vx-home-revolut #mini-admin-link{width:40px;min-width:40px;flex-basis:40px}
+  body.bank .vx-home-revolut .vx-profile-link{width:40px;min-width:40px;flex-basis:40px}
   body.bank .vx-home-revolut .vx-action-ic{width:45px;height:45px}
   body.bank .vx-home-revolut .vx-home-stage{padding-inline:12px}
   body.bank .vx-home-revolut .vx-home-feed{padding-inline:10px}
@@ -1520,6 +1534,19 @@ body.dark .vx-home-revolut #recent .row-symbol[data-direction="in"]{color:#8ce4b
 .vc-dot{display:grid;place-items:center;width:24px;height:32px;background:transparent;padding:0}
 .vc-dot::after{content:"";width:6px;height:6px;border-radius:9px;background:var(--muted);opacity:.45}
 .vc-dot[aria-pressed="true"]::after{width:16px;opacity:1;background:var(--text)}
+.vc-screen #card-list:focus-visible{outline:2px solid var(--blue);outline-offset:3px;border-radius:16px}
+.vc-pager-arrow{display:grid;place-items:center;min-width:44px;min-height:44px;padding:0;background:transparent;color:var(--muted);font-size:26px;line-height:1;border-radius:50%}
+.vc-pager-arrow[aria-disabled=true]{opacity:.4;cursor:default}
+.vc-pager-arrow:not([aria-disabled=true]):hover{background:var(--field);color:var(--text)}
+.vc-pager-arrow:dir(rtl){transform:scaleX(-1)}
+.vc-drag-hint{display:none;color:var(--muted);font-size:12px;text-align:center}
+.vc-screen #card-list.is-card-dragging{scroll-snap-type:none;scroll-behavior:auto;cursor:grabbing;user-select:none}
+.vc-screen #card-list.is-card-dragging .card-tile{cursor:grabbing}
+@media(hover:hover) and (pointer:fine){
+ .vc-screen #card-list.has-multiple-cards .card-tile{cursor:grab;user-select:none}
+ .vc-screen #card-list.has-multiple-cards.is-card-dragging .card-tile{cursor:grabbing}
+ #card-pager:not([hidden])+.vc-drag-hint{display:block}
+}
 .vc-add{width:100%;display:flex;justify-content:center;align-items:center;gap:8px;min-height:52px;padding:12px 16px;border:0;border-radius:99px;background:var(--text);color:var(--surface);font-size:15px;font-weight:650}
 .vc-screen .message:empty{display:none}
 .vc-card-section>.vc-add{margin-top:14px}
@@ -1546,7 +1573,6 @@ body.dark .vx-home-revolut #recent .row-symbol[data-direction="in"]{color:#8ce4b
 .vc-detail-visual .card-back-btn,.vc-detail-visual .card-back-close{min-height:36px}
 .vc-detail-visual .card-back-head small{font-size:9px;letter-spacing:0}
 .vc-detail-visual .card-copy-row code{font-size:11px}
-.vc-reveal{display:block;width:100%;margin:12px 0 0;min-height:44px;border-radius:99px;background:var(--field);color:var(--text);font-size:14px;font-weight:650}
 .vc-screen .vx-controls{display:flex;justify-content:center;flex-wrap:wrap;gap:12px;margin:18px 0}
 .vc-screen .vx-controls .soft{display:flex;flex-direction:column;justify-content:flex-start;align-items:center;flex:1 1 74px;max-width:110px;gap:8px;padding:0 2px;min-height:77px;border:0;background:transparent;color:var(--text);text-align:center;font-size:12px;line-height:1.25}
 .vc-screen .vx-controls .soft::after{display:none}
@@ -1620,8 +1646,6 @@ body.bank:is([data-view="cards"],[data-view="card-new"],[data-view="card-detail"
 .vc-screen .card-copy-btn:active,.vc-screen .card-copy-btn.is-copied{background:rgba(127,127,127,.2)}
 .vc-screen .card-meta-wide .card-copy-btn{color:var(--text);background:var(--field);width:44px;min-width:44px;height:44px}
 .vc-screen .card-meta-wide .card-copy-btn.is-copied{color:var(--positive)}
-.vc-reveal-slot{min-height:56px;display:flow-root}
-.vc-reveal-slot .vc-reveal[hidden]{display:none!important}
 @media(max-width:360px){
  .vc-detail-visual .card-face-front,.vc-detail-visual .card-face-back{padding:10px!important}
  .vc-detail-visual .card-copy-row{padding:4px 5px}
@@ -1668,7 +1692,6 @@ body.bank:is([data-view="cards"],[data-view="card-new"],[data-view="card-detail"
 
 /* The card artwork fills its entire grid track rather than its content width. */
 .vc-screen .card-realistic,.vc-detail-visual .card-face-back.card-realistic-back{grid-template-columns:minmax(0,1fr);justify-content:stretch;justify-items:stretch}
-.vc-detail-visual .vc-reveal-slot:has(.vc-reveal[hidden]){display:none}
 
 /* Payments overview and confirmation: a single, scoped mobile layout. */
 .vpay-screen{max-width:640px;margin:0 auto;width:100%;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:20px;padding:0 0 12px}
@@ -2271,4 +2294,516 @@ body.bank.mini-bank:has(dialog[open]) {overflow-y:hidden;}
   body.bank.mini-bank {scrollbar-width:thin;scrollbar-color:rgba(132,139,153,.45) transparent;}
 }
 
-body.mini-bank #card-detail-card {width:min(100%,360px);margin-inline:auto;}
+body.bank #card-detail-card {width:min(100%,360px);margin-inline:auto;}
+
+/* Search feedback stays attached to the bank controls that produced it. */
+#dashboard :is(#recent,#history).empty:has(button),#dashboard .vpay-search-empty{
+  display:grid;justify-items:start;gap:6px;min-height:90px;align-content:center;
+  color:var(--muted);padding:16px 0;
+}
+#dashboard .vpay-search-empty{border-top:1px solid var(--line);margin-top:8px}
+#dashboard :is(#recent,#history).empty .text-btn{min-height:44px;text-align:start}
+@media(min-width:701px) and (hover:hover) and (pointer:fine){
+ .vc-screen #card-list{width:min(100%,454px);margin-inline:auto}
+}
+
+/* Banking workspace: deliberately calm canvas so balances and actions lead.
+   Keep the welcome animation and the Telegram shell's existing styling intact. */
+body.bank.va-signed-visible:not(.mini-bank):not(.va-loading):has(#dashboard:not([hidden])) > .va-scene{display:none}
+body.bank:not(.mini-bank) #dashboard :is(.vpay-transfer,.vpay-service-list,.vh-summary,.vp-list){border:1px solid var(--line);border-radius:18px}
+body.bank:not(.mini-bank) #dashboard :is(.vpay-primary,.vpay-cancel){border-radius:12px}
+body.bank:not(.mini-bank) #dashboard :is(.vpay-service,.vp-row):hover{color:var(--blue)}
+body.bank:not(.mini-bank) .vpay-amount-label{padding:9px 14px 0;background:var(--field);border-radius:12px 12px 0 0}
+body.bank:not(.mini-bank) .vpay-amount-label:focus-within{box-shadow:inset 0 2px var(--blue)}
+body.bank:not(.mini-bank) .vpay-balance{padding:0 12px 10px;margin:-14px 0 0;background:var(--field);border-radius:0 0 12px 12px}
+body.bank:not(.mini-bank) .vpay-amount-input input{min-height:53px}
+body.bank:not(.mini-bank) [data-panel=history] .history-filters{gap:4px;padding:4px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+body.bank:not(.mini-bank) [data-panel=history] .history-filters button{border-radius:8px;min-height:40px;padding-inline:8px}
+body.bank:not(.mini-bank) [data-panel=history] .history-list :is(h2,.history-day){color:var(--text)}
+body.bank:not(.mini-bank) [data-panel=history] .history-list .row+.row{border-top:1px solid var(--line)}
+
+@media(min-width:1050px){
+  body.bank:not(.mini-bank) .vx-home-revolut{max-width:1000px}
+  body.bank:not(.mini-bank) .vx-home-revolut .vx-home-stage{
+    display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);
+    gap:0 38px;align-items:end;padding:22px 26px 26px;
+    background:#203456;
+  }
+  body.bank:not(.mini-bank) .vx-home-revolut .vx-profile{grid-column:1/-1}
+  body.bank:not(.mini-bank) .vx-home-revolut .vx-hero{grid-column:1;min-width:0}
+  body.bank:not(.mini-bank) .vx-home-revolut .vx-balance-slide{align-items:flex-start;min-height:176px;padding:22px 0 6px}
+  body.bank:not(.mini-bank) .vx-home-revolut .vx-dots{justify-content:flex-start;margin-inline:0;margin-bottom:0}
+  body.bank:not(.mini-bank) .vx-home-revolut .vx-actions{grid-column:2;align-self:end;margin-bottom:4px}
+  body.bank:not(.mini-bank) .vx-home-revolut .vx-home-feed{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);align-items:start;gap:14px;padding-top:14px}
+  body.bank:not(.mini-bank) .vx-home-revolut .vx-transactions{grid-column:1;grid-row:1/span 2;align-self:start;border:1px solid var(--line);border-radius:18px}
+  body.bank:not(.mini-bank) .vx-home-revolut .vx-contacts{grid-column:2;grid-row:1}
+  body.bank:not(.mini-bank) .vx-home-revolut .vx-products{grid-column:2;grid-row:2}
+  body.bank:not(.mini-bank) .vx-home-revolut .vx-products .vx-grid{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-columns:auto;overflow:visible}
+  body.bank:not(.mini-bank) .vx-home-settings,
+  body.bank:not(.mini-bank) .vx-home-disclosure{grid-column:1/-1;display:none}
+  body.bank:not(.mini-bank) [data-panel=payments] .vpay-screen{
+    max-width:1000px;grid-template-columns:minmax(0,1.26fr) minmax(0,1fr);align-items:start;align-content:start;
+    gap:16px;grid-template-areas:'heading heading' 'transfer contacts' 'transfer services';
+  }
+  body.bank:not(.mini-bank) .vpay-heading{grid-area:heading}
+  body.bank:not(.mini-bank) .vpay-transfer{grid-area:transfer;padding:24px}
+  body.bank:not(.mini-bank) .vpay-contacts{grid-area:contacts;border:1px solid var(--line);border-radius:18px;padding:14px;background:var(--surface)}
+  body.bank:not(.mini-bank) .vpay-services{grid-area:services;align-self:start}
+  body.bank:not(.mini-bank) [data-panel=payments] .vpay-foot{grid-column:1/-1}
+  body.bank:not(.mini-bank) [data-panel=history] .vh-screen{max-width:1000px;gap:16px}
+  body.bank:not(.mini-bank) [data-panel=history] .history-summary{
+    display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));
+    overflow:visible;scroll-snap-type:none;
+  }
+  body.bank:not(.mini-bank) [data-panel=history] .vh-screen .history-total{border-radius:12px}
+  body.bank:not(.mini-bank) [data-panel=history] .history-filters{max-width:440px}
+}
+
+/* VelCard artwork. The rail does not set the physical card geometry: the same
+   width/aspect is used for the face, issue preview and front/back in details. */
+.vc-screen{--velcard-width:420px;--velcard-ratio:1.586}
+.vc-screen #card-list .card-tile>.velcard-face,
+.vc-screen #card-preview.velcard-face,
+body.bank .vc-screen #card-detail-card{width:min(100%,var(--velcard-width));max-width:none;margin-inline:auto}
+.vc-screen #card-list .card-tile>.velcard-face,.vc-screen #card-preview.velcard-face{
+  height:auto;aspect-ratio:var(--velcard-ratio)
+}
+.vc-detail-visual .vx-card-stage .card-flip-wrap{max-width:none}
+.vc-detail-visual .vx-card-stage .card-flip-inner,
+.vc-detail-visual .vx-card-stage .card-flip-wrap.is-flipped .card-flip-inner{
+  width:100%;height:auto!important;min-height:0;aspect-ratio:var(--velcard-ratio)
+}
+.vc-screen :is(.velcard-face,.card-realistic-back).azure{
+  --velcard-paper:#224579;--velcard-edge:#172f58;--card-ink:#f6f9ff;
+  --velcard-print:#d1e4ff;--velcard-rule:#e3efff3b;--velcard-etch:#e5f0ff28;--chip-metal:#c8d3e2
+}
+.vc-screen :is(.velcard-face,.card-realistic-back).midnight{
+  --velcard-paper:#333a46;--velcard-edge:#202630;--card-ink:#f7f8fb;
+  --velcard-print:#d6dbe5;--velcard-rule:#f7f8ff38;--velcard-etch:#f0f3ff23;--chip-metal:#bcc4ce
+}
+.vc-screen :is(.velcard-face,.card-realistic-back).lilac{
+  --velcard-paper:#e7d2a9;--velcard-edge:#b49a69;--card-ink:#211d15;
+  --velcard-print:#352c1c;--velcard-rule:#31281b55;--velcard-etch:#4d3d2633;--chip-metal:#e1c999
+}
+.vc-screen :is(.velcard-face,.card-realistic-back):is(.azure,.midnight,.lilac){
+  color:var(--card-ink);background:linear-gradient(112deg,var(--velcard-paper) 27%,var(--velcard-edge));
+  box-shadow:inset 0 0 0 1px var(--velcard-rule)
+}
+.vc-screen .velcard-face{
+  isolation:isolate;grid-template-rows:auto minmax(0,1fr) auto;gap:6px;
+  padding:clamp(12px,4vw,19px)!important;
+}
+.vc-screen .velcard-face::before{
+  inset:0 0 0 23%;opacity:1;
+  background:repeating-radial-gradient(ellipse at 112% -26%,transparent 0 10px,var(--velcard-etch) 11px 12px,transparent 13px 15px);
+  mask-image:linear-gradient(90deg,transparent 4%,#000 85%)
+}
+.vc-screen .velcard-face::after{display:none}
+.vc-screen .velcard-face :is(.card-issuer,.card-status-pill,.card-pan,.card-holder,.card-expiry strong,.card-network-mark strong){color:var(--card-ink)}
+.vc-screen .velcard-face :is(.card-simulation-mark,.card-expiry small,.card-currency-label){color:var(--velcard-print);opacity:1}
+.vc-screen .velcard-face .card-front-top{min-width:0;gap:7px;align-items:flex-start}
+.vc-screen .velcard-face .card-issuer{
+  display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;
+  font-size:clamp(17px,5vw,25px);line-height:1.12;font-weight:720;letter-spacing:-.04em
+}
+.vc-screen .velcard-face .card-status-pill{
+  flex:none;font-size:clamp(10px,2.7vw,11px);font-weight:620;letter-spacing:0;padding:4px 8px;
+  border:1px solid var(--velcard-rule);background:color-mix(in srgb,var(--velcard-edge) 56%,transparent)
+}
+.vc-screen .velcard-face .card-readout{display:grid;align-content:center;justify-items:start;gap:clamp(6px,2vw,13px)}
+.vc-screen .velcard-face .card-hardware{gap:7px}
+.vc-screen .velcard-face .card-currency-label{
+  margin-inline-start:3px;font-size:11px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:.07em
+}
+.vc-screen .velcard-face .card-pan{font-size:clamp(15px,4.7vw,20px);color:var(--card-ink);letter-spacing:.055em}
+.vc-screen .velcard-face .card-front-bottom{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px}
+.vc-screen .velcard-face .card-front-id{gap:4px}
+.vc-screen .velcard-face .card-holder{font-size:clamp(12px,3.8vw,16px);font-weight:690;letter-spacing:0;line-height:1.2}
+.vc-screen .velcard-face .card-simulation-mark{font-size:clamp(8px,2.5vw,10px);line-height:1.15;letter-spacing:.07em;white-space:nowrap}
+.vc-screen .velcard-face .card-front-end{display:flex;align-items:flex-end;justify-content:flex-end;gap:clamp(8px,2.7vw,16px);color:var(--card-ink)}
+.vc-screen .velcard-face .card-expiry{gap:3px;white-space:nowrap}
+.vc-screen .velcard-face .card-expiry small{font-size:clamp(7px,2.15vw,9px);letter-spacing:.04em}
+.vc-screen .velcard-face .card-expiry strong{font-size:clamp(12px,3.8vw,16px);letter-spacing:0}
+.vc-screen .velcard-face .card-network-mark{display:flex;align-items:center;gap:4px;color:var(--card-ink);white-space:nowrap}
+.vc-screen .velcard-face .card-network-mark svg{width:clamp(15px,5vw,26px);height:auto;flex:none}
+.vc-screen .velcard-face .card-network-mark strong{font-size:clamp(11px,3.3vw,16px);line-height:1.1;letter-spacing:-.04em}
+.vc-screen .card-realistic-back :is(.card-copy-row code,.card-copy-btn,.card-back-head small){color:var(--card-ink)}
+@media(max-width:360px){
+  .vc-screen .velcard-face{padding:10px!important;gap:5px}
+  .vc-screen .velcard-face .card-network-mark{gap:3px}
+  .vc-screen .velcard-face .card-holder{font-size:12px}
+  .vc-screen .velcard-face .card-front-end{gap:6px}
+}
+body.bank .vc-screen :is(#card-list,.card-tile,.card-flip-inner,.vc-pager-arrow,.vc-dot):focus-visible{
+  outline:2px solid color-mix(in srgb,var(--text) 88%,var(--surface));outline-offset:3px;box-shadow:none
+}
+
+/* Banking input feedback: neutral authored rings, no platform-blue paint.
+   Auth and payment errors keep their separate danger treatment. */
+body.bank{
+  --bank-focus:color-mix(in srgb,var(--text) 86%,var(--surface));
+  --bank-focus-soft:color-mix(in srgb,var(--text) 35%,transparent)
+}
+body.bank :is(#dashboard,#auth) :is(button,a,input,select,textarea):focus-visible{
+  outline:2px solid var(--bank-focus);outline-offset:3px
+}
+body.bank :is(#dashboard,#auth) :is(input,select,textarea):focus{
+  border-color:var(--bank-focus-soft);box-shadow:none
+}
+body.bank :is(#dashboard,#auth) :is(input,select,textarea):focus:not(:focus-visible){outline:none}
+body.bank #auth .rev-field input:focus{border-color:#ffffff72}
+body.bank #auth .rev-field input:focus-visible{outline:2px solid #e0e5ee;outline-offset:2px}
+body.bank :is(#dashboard,#auth) :is(input,select,textarea)[aria-invalid=true]{
+  border-color:#d15c60;outline-color:#d15c60
+}
+body.bank :is(#auth,.mini-bank-gate) .vo-wrap{--vo-focus:#e0e5ee}
+body.bank #dashboard .vtransfer-money input:focus-visible,
+body.bank #dashboard .vtransfer-field :is(input,select):focus-visible{
+  outline-offset:2px
+}
+body.bank #dashboard #payment-confirm-heading:focus{outline:none}
+body.bank #dashboard #payment-confirm-heading:focus-visible{
+  outline:2px solid var(--bank-focus);outline-offset:3px;border-radius:4px
+}
+
+/* Transfer path: amount and currency read together, essentials separated from
+   secondary tools. Only moving from details to review animates the workspace. */
+body.bank .vpay-screen .vpay-transfer{
+  --vtransfer-fill:#e9edf4;--vtransfer-ink:#151e30;--vtransfer-sub:#465369;
+  padding:clamp(15px,3vw,26px);border:1px solid var(--line);border-radius:20px
+}
+body.bank.dark .vpay-screen .vpay-transfer{
+  --vtransfer-fill:#24334c;--vtransfer-ink:#f7faff;--vtransfer-sub:#c1cdde
+}
+body.bank .vpay-screen .vpay-transfer :is(#transfer-form,#confirm-box){gap:16px}
+.vtransfer-header{display:grid;gap:8px;min-width:0}
+.vtransfer-header h3{font-size:clamp(20px,4.6vw,27px);letter-spacing:-.03em;line-height:1.13}
+.vtransfer-steps{display:flex;flex-wrap:wrap;gap:4px 12px;padding:0;margin:0;align-items:center;list-style:none}
+.vtransfer-steps li{padding:3px 0;font-size:12px;line-height:1.2;color:var(--muted);font-weight:550}
+.vtransfer-steps li[aria-current=step]{color:var(--text);font-weight:700}
+.vtransfer-steps li:first-child[aria-current=step]{padding-inline:8px;border-radius:14px;background:var(--field)}
+.vtransfer-steps li+li::before{content:"";display:inline-block;width:4px;height:4px;border-radius:50%;background:var(--muted);margin-inline-end:12px;vertical-align:middle}
+.vtransfer-amount{
+  display:grid;gap:4px;min-width:0;padding:clamp(13px,3vw,20px);background:var(--vtransfer-fill);color:var(--vtransfer-ink);border-radius:14px;
+  min-height:114px;align-content:center
+}
+.vpay-transfer .vtransfer-amount :is(label,small){color:var(--vtransfer-sub);font-weight:600;font-size:13px}
+.vtransfer-money{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;min-width:0;align-items:center}
+body.bank #dashboard .vtransfer-money #sum{
+  margin:0;padding:1px 5px 1px 0;background:none;color:var(--vtransfer-ink);border:1px solid transparent;
+  border-radius:5px;width:100%;min-width:0;min-height:44px;font-size:clamp(34px,8vw,56px);
+  letter-spacing:-.05em;line-height:1.06;font-variant-numeric:tabular-nums;font-weight:720
+}
+body.bank #dashboard .vtransfer-money #sum::placeholder{color:var(--vtransfer-sub);opacity:.84}
+body.bank #dashboard .vtransfer-money #sum:focus-visible{outline-color:var(--vtransfer-ink)}
+body.bank #dashboard .vtransfer-money #sum[aria-invalid=true]{border-color:#d15c60;outline-color:#d15c60}
+.vtransfer-money>span{
+  display:inline-grid;place-items:center;min-height:27px;padding:2px 6px;border-radius:6px;
+  border:1px solid color-mix(in srgb,var(--vtransfer-ink) 24%,transparent);font-size:13px;font-weight:700;letter-spacing:.045em
+}
+.vtransfer-balance{display:flex;flex-wrap:wrap;gap:3px 8px;align-items:center;color:var(--vtransfer-sub);font-size:12px}
+.vtransfer-balance strong{color:var(--vtransfer-ink);font-weight:680;font-variant-numeric:tabular-nums}
+.vtransfer-fields{display:grid;gap:11px;min-width:0}
+.vpay-transfer .vtransfer-field{display:grid;gap:4px;min-width:0;color:var(--text);font-size:14px;font-weight:680}
+.vtransfer-field>small{font-size:12px;font-weight:500;line-height:1.4;color:var(--muted)}
+.vpay-transfer .vtransfer-field :is(input,select){
+  display:block;margin-top:3px;min-width:0;width:100%;min-height:44px;padding:9px 10px;
+  border:1px solid var(--line);border-radius:9px;background:var(--field);color:var(--text);font-size:14px;font-weight:550
+}
+.vtransfer-field input::placeholder{color:var(--muted);opacity:.88}
+.vtransfer-field input#recipient{font-variant-numeric:tabular-nums;letter-spacing:.045em}
+#transfer-review-hint{text-align:center}
+.vtransfer-footer{display:grid;gap:8px;margin-top:2px;min-width:0}
+.vpay-screen .vtransfer-footer :is(.vpay-primary,.vpay-cancel){border-radius:10px}
+.vtransfer-footer .vpay-primary svg{width:18px;height:18px;flex:none}
+.vtransfer-footer .vpay-primary:disabled{opacity:.5}
+#transfer-form[aria-busy=true] #review{cursor:progress}
+.vtransfer-review-amount{min-height:106px}
+.vtransfer-review-amount strong{
+  color:var(--vtransfer-ink);font-size:clamp(30px,7vw,50px);font-variant-numeric:tabular-nums;
+  letter-spacing:-.04em;line-height:1.14;overflow-wrap:anywhere
+}
+.vtransfer-review{margin:0;padding:0;display:grid;min-width:0}
+.vtransfer-review>div{
+  min-width:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:8px;
+  padding:9px 0;border-bottom:1px solid var(--line);font-size:13px
+}
+.vtransfer-review dt{color:var(--muted)}
+.vtransfer-review dd{margin:0;font-weight:650;text-align:end;overflow-wrap:anywhere}
+.vtransfer-review-actions{display:grid;grid-template-columns:minmax(62px,.7fr) minmax(0,1.3fr);gap:8px}
+.vtransfer-side{
+  min-width:0;align-self:start;display:grid;gap:15px;padding:clamp(13px,2.4vw,18px);
+  border:1px solid var(--line);border-radius:18px;background:var(--surface)
+}
+body.bank:not(.mini-bank) .vtransfer-side>:is(.vpay-contacts,.vpay-services){grid-area:auto}
+body.bank .vpay-screen .vtransfer-side .vpay-contacts{
+  padding:0 0 12px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent
+}
+body.bank .vpay-screen .vtransfer-side .vpay-contacts .text-btn{min-height:44px;padding-inline:0}
+body.bank .vpay-screen .vtransfer-side :is(.vpay-search,.vpay-service-list){border:0;border-radius:9px;padding-inline:8px}
+body.bank .vpay-screen .vtransfer-side .vpay-search{background:var(--field)}
+body.bank .vpay-screen .vtransfer-side .vpay-service-list{padding-inline:0}
+body.bank .vpay-screen .vtransfer-side .vpay-service{min-height:58px}
+body.bank .vpay-screen .vtransfer-side .vpay-service-icon{width:35px;height:35px;border-radius:9px}
+body.bank .vpay-screen .vtransfer-side .vpay-service-icon svg{width:19px;height:19px}
+body.bank .vpay-screen .vtransfer-side .vpay-search-empty{min-height:52px;padding-block:10px;margin-top:0}
+body.bank #dashboard .vtransfer-footer .vpay-primary:not(:disabled):hover{background:color-mix(in srgb,var(--text) 89%,var(--blue))}
+@media(min-width:1050px){
+  body.bank:not(.mini-bank) #dashboard [data-panel=payments] .vpay-screen{
+    grid-template-columns:minmax(0,1.38fr) minmax(0,1fr);
+    grid-template-areas:'heading heading' 'transfer sidebar'
+  }
+  body.bank:not(.mini-bank) .vtransfer-side{grid-area:sidebar}
+}
+@media(min-width:1220px){
+  body.bank:not(.mini-bank) .vtransfer-fields{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+}
+@media(prefers-reduced-motion:no-preference){
+  .vpay-transfer #confirm-box:not([hidden]){animation:vtransfer-review-in 190ms cubic-bezier(.22,1,.36,1) both}
+  @keyframes vtransfer-review-in{from{opacity:.48;translate:6px 0}to{opacity:1;translate:0 0}}
+}
+
+/* VelCard details use one mounted 2-D face. Filters on ancestors and the
+   Telegram/WebKit compositor can no longer flatten or mirror a 3-D flip. */
+.vc-screen .card-flip-wrap:has(.card-single-side){perspective:none}
+.vc-screen .card-flip-inner.card-single-side{
+  position:relative;display:grid;grid-template:auto/minmax(0,1fr);
+  transform:none;transform-style:flat;transition:none!important;cursor:default
+}
+.vc-screen .card-single-side .card-preview.card-single-face{
+  grid-area:1/1;position:absolute;inset:0;width:100%;height:100%;min-height:0;aspect-ratio:auto;margin:0!important;
+  max-width:none!important;backface-visibility:visible;-webkit-backface-visibility:visible;
+  transform:none!important;pointer-events:none;z-index:2
+}
+.vc-screen .card-face-toggle{
+  position:absolute;z-index:1;inset:0;width:100%;height:100%;padding:0;
+  background:transparent;border:0;border-radius:17px;color:inherit
+}
+.vc-screen .card-face-toggle:focus-visible{
+  outline:2px solid color-mix(in srgb,var(--text) 88%,var(--surface));outline-offset:3px
+}
+@media (hover:hover) and (pointer:fine){
+  .vc-screen .card-single-side:has(.card-face-toggle:enabled:hover) .card-single-face{box-shadow:inset 0 0 0 1px var(--velcard-rule),0 12px 30px #0004}
+}
+.vc-screen .card-single-side .card-detail-reverse{
+  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;gap:clamp(7px,2.4vw,16px);
+  align-items:center;min-height:0;padding:clamp(11px,3.8vw,22px)!important;
+  overflow:hidden;color:var(--card-ink)
+}
+.vc-screen .card-detail-reverse{isolation:isolate}
+.vc-screen .card-detail-reverse::before{
+  content:"";position:absolute;z-index:-1;inset:0;pointer-events:none;opacity:.44;
+  background:repeating-radial-gradient(ellipse at 104% -18%,transparent 0 12px,var(--velcard-etch) 13px 14px,transparent 15px 20px);
+  mask-image:linear-gradient(112deg,transparent 9%,#000 90%)
+}
+.vc-screen .card-detail-reverse::after{display:none}
+.vc-screen .card-detail-reverse .card-reverse-title{font-size:clamp(15px,4.4vw,23px);line-height:1.13;letter-spacing:-.03em;color:var(--card-ink)}
+.vc-screen .card-detail-reverse .card-copy-row{
+  width:100%;min-width:0;gap:4px;padding:4px 8px;min-height:44px;
+  background:color-mix(in srgb,var(--card-ink) 9%,var(--velcard-edge));
+  box-shadow:inset 0 0 0 1px var(--velcard-rule);border-radius:8px
+}
+.vc-screen .card-detail-reverse :is(.card-copy-row small,.card-reverse-note small){color:var(--velcard-print);opacity:1}
+.vc-screen .card-detail-reverse .card-copy-row small{
+  display:block;margin-block-end:3px;font-size:clamp(9px,2.8vw,11px);text-transform:none;
+  line-height:1.25;letter-spacing:0
+}
+.vc-screen .card-detail-reverse .card-copy-row code{
+  display:block;color:var(--card-ink);font-size:clamp(12px,3.7vw,17px);
+  letter-spacing:0;font-weight:720;line-height:1.18;font-variant-numeric:tabular-nums
+}
+.vc-screen .card-detail-reverse .card-copy-btn{
+  pointer-events:auto;margin-inline-start:auto;min-width:44px;min-height:44px;color:var(--card-ink)
+}
+.vc-screen .card-detail-reverse .card-copy-btn:focus-visible{
+  outline:2px solid var(--card-ink);outline-offset:1px
+}
+.vc-screen .card-reverse-footer{display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1fr);align-items:end;gap:8px}
+.vc-screen .card-reverse-note{display:grid;gap:3px;justify-items:end;margin:0;text-align:end}
+.vc-screen .card-reverse-note strong{color:var(--card-ink);font-size:clamp(8px,2.8vw,12px);letter-spacing:.065em;white-space:nowrap}
+.vc-screen .card-reverse-note small{font-size:clamp(9px,2.8vw,11px);line-height:1.2}
+@media(max-width:360px){
+  .vc-screen .card-single-side .card-detail-reverse{gap:6px;padding:10px!important}
+  .vc-screen .card-detail-reverse .card-copy-row{padding:3px 6px}
+}
+.vc-screen .card-reverse-head{min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px}
+.vc-screen .card-detail-reverse .card-reverse-note{color:var(--velcard-print);font-size:clamp(8px,2.4vw,10px);white-space:nowrap;letter-spacing:.04em}
+.vc-screen .card-reverse-footer{align-items:stretch}
+.vc-screen .card-reverse-code{
+  display:grid;align-content:center;gap:3px;min-width:0;padding:4px 8px;border-radius:8px;
+  background:color-mix(in srgb,var(--card-ink) 9%,var(--velcard-edge));
+  box-shadow:inset 0 0 0 1px var(--velcard-rule)
+}
+.vc-screen .card-detail-reverse .card-reverse-code small{color:var(--velcard-print);font-size:clamp(9px,2.8vw,11px);line-height:1.2}
+.vc-screen .card-detail-reverse .card-reverse-code strong{
+  color:var(--card-ink);font-size:clamp(12px,3.8vw,17px);font-weight:720;line-height:1.18;font-variant-numeric:tabular-nums
+}
+#payment-cvv{max-width:16ch}
+.vc-screen .card-reverse-code{
+  grid-template-columns:minmax(0,1fr) 44px;grid-template-rows:auto auto 28px;
+  align-content:center;align-items:center;gap:2px 2px
+}
+.vc-screen .card-reverse-code>small{grid-column:1;grid-row:1}
+.vc-screen .card-reverse-code>strong{grid-column:1;grid-row:2}
+.vc-screen .card-cvv-toggle{
+  pointer-events:auto;grid-column:1;grid-row:3;justify-self:start;text-align:start;
+  min-height:28px;padding:0;border:0;border-radius:6px;max-width:100%;
+  color:var(--card-ink);background:none;font-size:clamp(9px,2.65vw,13px);line-height:1.04;font-weight:650
+}
+.vc-screen .card-cvv-toggle:is(:hover,:active){background:color-mix(in srgb,var(--card-ink) 12%,transparent)}
+.vc-screen .card-cvv-toggle:focus-visible{outline:2px solid var(--card-ink);outline-offset:1px}
+.bank .card-cvv-dialog{
+  width:min(440px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;padding:20px;border-radius:20px;
+  color:var(--text);background:var(--surface);border:1px solid var(--line)
+}
+.bank .card-cvv-dialog:not([open]){display:none}
+.bank .card-cvv-dialog::backdrop{background:#0009}
+.bank .card-cvv-dialog h2{margin:0 0 8px}
+.bank .card-cvv-dialog p{margin:0 0 12px}
+.bank .card-cvv-actions{display:flex;justify-content:end;gap:8px;flex-wrap:wrap}
+.bank .card-cvv-dialog .message:empty{display:none}
+
+.bank .card-cvv-dialog :is(input,button):focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.bank .card-cvv-dialog .soft{background:var(--field);color:var(--text)}
+.bank .card-cvv-dialog .primary{background:var(--text);color:var(--bg)}
+.bank .card-cvv-dialog .primary:focus-visible{outline-color:var(--text)}
+
+.vc-screen .card-reverse-code .card-copy-btn{grid-column:2;grid-row:1/4;align-self:center}
+
+
+.checkout-review-hold{display:grid;gap:4px;margin:12px 0;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--field);font-size:13px;line-height:1.45}
+.checkout-review-hold p{color:var(--muted)}
+
+
+.issuer-authorization form{margin-top:16px}
+.issuer-authorization .issuer-toggle{display:flex;align-items:center;gap:12px;min-height:44px}
+.issuer-authorization .issuer-toggle input{width:20px;height:20px;flex:none;margin:0;padding:0;accent-color:var(--text)}
+.issuer-authorization #manage-issuer-minutes{width:min(100%,180px)}
+.issuer-authorization #manage-issuer-window-hint{margin:0}
+.issuer-authorization #manage-issuer-save,.issuer-authorization #manage-issuer-reload{justify-self:start}
+
+/* Pagers for account security, independent of device/form UI. */
+.access-pager:not([hidden]){display:flex;align-items:center;justify-content:center;gap:.75rem;margin:1rem 0}
+.access-pager button{width:2.75rem;min-height:2.75rem;padding:0;font-size:1.35rem}
+.access-pager button[disabled]{opacity:.45;cursor:default}
+.access-pager output{min-width:7ch;text-align:center;font-size:.875rem;font-variant-numeric:tabular-nums}
+
+/* Security: the email proof is a compact, one-input flow in both bank shells. */
+#mfa-panel .security-step,#mfa-panel #mfa-begin,#mfa-panel #mfa-change,#password-change-panel form{
+  width:min(100%,430px);
+}
+#mfa-panel .security-step{margin-block-start:16px}
+#mfa-panel #mfa-email-form{width:100%;margin-top:9px;gap:8px}
+#mfa-email-form>p{margin:0;font-size:13px}
+#mfa-panel #mfa-email-send{min-height:44px;margin:0;white-space:normal}
+#mfa-panel #mfa-email-send.security-resend{margin-top:10px}
+#mfa-email-status:not(:empty){margin-block:8px 0}
+#mfa-email-error:not(:empty),#password-change-message:not(:empty){animation:none;margin-top:2px}
+#password-code-status:empty{display:none}
+.security-code{position:relative;width:min(100%,330px);isolation:isolate}
+.security-code-slots{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:clamp(4px,1.6vw,9px);pointer-events:none}
+.security-code-slots span{display:grid;place-items:center;min-height:48px;border-radius:10px;border:1px solid var(--line);background:var(--field);color:var(--text);font-weight:700;font-size:18px;font-variant-numeric:tabular-nums}
+#mfa-panel .security-code input{position:absolute;inset:0;z-index:1;height:100%;margin:0;padding:0;border:0;background:transparent;color:transparent;caret-color:transparent;-webkit-text-fill-color:transparent;border-radius:10px;letter-spacing:0;font-size:16px}
+#mfa-panel .security-code input::selection{color:transparent;background:transparent}
+#mfa-panel .security-code input:focus{outline:2px solid color-mix(in srgb,var(--text) 58%,transparent);outline-offset:3px;box-shadow:none}
+.security-code:focus-within .security-code-slots [data-next]{border-color:var(--text)}
+.security-code:has(input[aria-invalid="true"]) .security-code-slots span{border-color:var(--danger,#d94955)}
+.security-countdown{font-variant-numeric:tabular-nums}
+#mfa-enrollment-expiry{margin-block:6px}
+#mfa-qr{width:min(100%,208px);margin:10px 0 14px;line-height:0}
+#mfa-qr svg{display:block;width:100%;height:auto;border-radius:8px}
+#mfa-manual{margin-block:10px 14px}
+#mfa-manual summary{cursor:pointer}
+#mfa-manual .mfa-secret{overflow-wrap:anywhere}
+@media(min-width:700px){
+  #mfa-panel #mfa-email-next,#mfa-panel #mfa-begin>.primary,#mfa-panel #mfa-confirm>.primary,#mfa-panel #mfa-change>.primary,#password-change-panel #password-change-submit{width:auto;justify-self:start}
+}
+
+/* Desktop banking's visual thumb floats over the page; it never owns layout or input. */
+.bank-scroll-indicator{display:none;position:fixed;z-index:31;pointer-events:none;user-select:none;
+  top:2px;right:2px;width:2px;height:calc(100% - 4px);fill:rgba(70,78,93,.4)}
+body.dark>.bank-scroll-indicator{fill:rgba(160,174,197,.52)}
+@media (hover:hover) and (pointer:fine){
+  html:has(body.bank.bank-scroll-ready:not(.mini-bank) #dashboard:not([hidden])),
+  body.bank.mini-bank.bank-scroll-ready:has(#dashboard:not([hidden])){scrollbar-width:none}
+  html:has(body.bank.bank-scroll-ready:not(.mini-bank) #dashboard:not([hidden]))::-webkit-scrollbar,
+  body.bank.mini-bank.bank-scroll-ready:has(#dashboard:not([hidden]))::-webkit-scrollbar{display:none}
+  body.bank.bank-scroll-ready:has(#dashboard:not([hidden]))>.bank-scroll-indicator{display:block}
+  body.bank.bank-scroll-ready:has(dialog[open])>.bank-scroll-indicator{opacity:0}
+}
+
+/* Compact posting details, shared by recent and full history. */
+.row.bank-receipt-row{width:100%;text-align:start;background:transparent;border-radius:12px}
+.row.bank-receipt-row .row-info{display:block}
+.row.bank-receipt-row:hover{background:color-mix(in srgb,var(--text) 5%,transparent)}
+.row.bank-receipt-row:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+.row-symbol[data-direction=burn]{color:var(--text);background:color-mix(in srgb,#e27737 23%,var(--surface))}
+.bank-history-receipt{width:min(440px,calc(100% - 28px));max-height:calc(100dvh - 28px);margin:auto;padding:20px;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:22px;overscroll-behavior:contain;box-shadow:0 18px 56px #0004}
+.bank-history-receipt::backdrop{background:#0009}
+.bank-receipt-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.bank-receipt-heading h2{margin:0;font-size:1.18rem}
+.bank-receipt-heading .icon-btn{flex:none;width:40px;height:40px;padding:10px}
+.bank-receipt-heading svg{width:20px;height:20px}
+.bank-receipt-heading .icon-btn:focus-visible{outline:2px solid var(--blue)}
+#bank-receipt-status:empty{display:none}
+.bank-receipt-amount{font-size:clamp(1.6rem,8vw,2.25rem);font-weight:750;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;margin:16px 0}
+.bank-receipt-fields{display:grid;grid-template-columns:minmax(0,42%) minmax(0,1fr);gap:12px;margin:0;font-size:.91rem}
+.bank-receipt-fields dt{color:var(--muted);overflow-wrap:anywhere}
+.bank-receipt-fields dd{margin:0;text-align:end;white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* Initial password is a distraction-free, session-scoped bank flow. */
+#initial-password.password-wizard{
+  position:fixed;inset:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;
+  padding:0;overflow:auto;overscroll-behavior:contain;border:0;color:var(--text);background:var(--bg)
+}
+#initial-password:not([open]){display:none}
+#initial-password::backdrop{background:var(--bg)}
+body:has(#initial-password[open]) #dashboard aside nav{display:none}
+#password-setup-open{min-height:44px}
+.password-wizard-shell{width:min(100%,500px);min-height:100%;margin:0 auto;display:grid;align-content:start;gap:clamp(20px,5vh,64px);
+  padding:max(18px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+#password-setup-back{display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:50%;background:var(--surface);color:var(--text)}
+.password-wizard-content{min-width:0;display:grid;gap:10px}
+#password-setup-title{font-size:clamp(25px,6vw,34px);line-height:1.14;overflow-wrap:anywhere}
+#password-setup-title:focus{outline:none}
+#password-setup-step{font-size:13px;font-weight:650}
+#initial-password #password-setup-form{display:grid;width:100%;gap:14px;margin-top:8px}
+#password-setup-form label{min-width:0}
+#password-setup-form input{width:100%;min-height:50px;font-size:16px}
+#password-setup-form>p{margin:0}
+#password-setup-submit{min-height:48px;border-radius:99px;background:var(--text);color:var(--bg)}
+#initial-password :is(input,button):focus-visible{outline:2px solid var(--text);outline-offset:3px}
+
+body.bank .vx-home-revolut .vx-actions:has(#home-fast-pay:not([hidden])){
+  grid-template-columns:repeat(5,minmax(0,1fr));
+}
+body.bank .vx-actions:has(#home-fast-pay:not([hidden])) .vx-action{
+  min-height:48px;min-width:44px;align-content:start;
+}
+@media(max-width:479px){
+  body.bank .vx-home-revolut .vx-actions:has(#home-fast-pay:not([hidden])){
+    grid-template-columns:repeat(6,minmax(0,1fr));gap:12px 4px;
+  }
+  .vx-actions:has(#home-fast-pay:not([hidden])) .vx-action{grid-column:span 2}
+  .vx-actions:has(#home-fast-pay:not([hidden])) .vx-action:nth-child(4){
+    grid-column:2 / span 2;
+  }
+}
+#home-fast-pay[hidden]{display:none}
+#home-fast-pay>span:last-child{white-space:nowrap}
+#home-qr-dialog{max-height:80dvh;overflow:auto}
+#home-qr-dialog .bank-receipt-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#home-qr-dialog .bank-receipt-heading h2{font-size:1.12rem;margin:0}
+#home-qr-review:not([hidden]){display:grid;gap:10px;margin-top:14px}
+#home-qr-dialog button{min-height:44px}
+#home-qr-merchant{margin:0;overflow-wrap:anywhere}
+#home-qr-amount{margin:0;font-size:1.6rem;font-weight:700;font-variant-numeric:tabular-nums}
+#home-qr-feedback{grid-column:1/-1;color:var(--muted);font-size:13px}
+#home-qr-feedback .text-btn{min-height:44px;padding-block:4px}
+#home-qr-copy-status:empty{display:none}
+#home-qr-command{overflow-wrap:anywhere;user-select:all}
+
+.history-paging{margin-top:10px}
+.history-paging button{display:inline-flex;align-items:center;min-height:44px}
+.history-paging .muted{margin:0 0 7px;font-size:.81rem}
+.history-paging .message:not(:empty){margin-top:7px}

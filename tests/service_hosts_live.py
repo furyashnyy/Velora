@@ -65,13 +65,20 @@ def main():
                                 (TERMINAL,'/terminal',b'terminal.css'),(DEV,'/developers',b'developers.css')]:
             status,location,html=r(host,'GET','/')
             assert (status,location)==(200,None) and asset in html
+            assert b'/assets/interaction.css' in html
+            css_status,_,css=r(host,'GET','/assets/interaction.css')
+            assert css_status==200 and b'-webkit-tap-highlight-color: transparent' in css
             assert r(host,'HEAD','/')==(200,None,b'')
             assert r(host,'GET',path+'?tab=1')[:2]==(307,'/?tab=1')
             assert r(host,'GET','/mini')[0]==404
         assert b'href="https://pay.example.test/test"' in r(PAY,'GET','/')[2]
         assert b'href="https://bank.example.test/bank"' in r(MERCHANT,'GET','/')[2]
         assert b'href="https://dev.example.test/api-specification.json"' in r(DEV,'GET','/')[2]
-        assert b'href="https://pay.example.test/"' in r('example.test','GET','/')[2]
+        landing=r('example.test','GET','/')[2]
+        assert b'href="https://pay.example.test/"' in landing and b'/assets/interaction.css' in landing
+        for path in ('/bank','/mini'):
+            assert b'/assets/interaction.css' in r(BANK,'GET',path)[2]
+        assert r(BANK,'GET','/assets/interaction.css')[0]==200
         for clean,asset in [('/'+pid,b'pay-checkout.js'),('/test',b'pay-test.js'),('/test/'+pid,b'pay-test.js')]:
             assert r(PAY,'GET','/pay'+clean)[:2]==(307,clean)
             assert r(BANK,'HEAD','/pay'+clean)[:2]==(307,'https://'+PAY+clean)
@@ -96,13 +103,27 @@ def main():
         assert invoice['checkout_path']=='/pay/test/'+invoice['id']
         assert r(PAY,'GET','/api/v1/pay/test/sessions/'+invoice['id'])[0]==200
         assert r(MERCHANT,'GET','/assets/merchant.js')[0]==200
+        assert r(MERCHANT,'GET','/assets/history-sheet.js')[0]==200
+        assert r(BANK,'GET','/assets/history-sheet.js')[0]==200
         assert r(MERCHANT,'POST','/api/v1/transfers')[0]==404
+        shop_setting='/api/v1/network/merchants/'+pid+'/card-authorization'
+        assert r(MERCHANT,'GET',shop_setting)[0]==401
+        code,_,_=request(port,MERCHANT,'POST',shop_setting,
+           json.dumps({'enabled':True,'amount_minor':'200','version':0}),{'Content-Type':'application/json'})
+        assert code==401
+        assert r(PAY,'GET',shop_setting)[0]==404
+        assert r(TERMINAL,'GET',shop_setting)[0]==404
         assert r(MERCHANT,'POST','/api/v1/network/payments/771762cb-5f8c-4365-9866-e9865436e2eb/authorize-card')[0]==404
         status,_,terminal=r(TERMINAL,'GET','/')
         assert status==200 and b'/assets/terminal.css' in terminal and b'velora-preloader' not in terminal
         assert r(TERMINAL,'GET','/assets/terminal.css')[0]==200
         assert r(TERMINAL,'GET','/assets/terminal.js')[0]==200
         assert r(TERMINAL,'GET','/terminal/register')[0]==404
+        assert r(TERMINAL,'GET','/manage')[0]==200
+        assert r(BANK,'GET','/terminal/manage')[1]=='https://'+TERMINAL+'/manage'
+        assert r(TERMINAL,'GET','/api/v1/device/web/session')[0]==401
+        assert r(PAY,'GET','/api/v1/device/web/session')[0]==404
+        assert r(MERCHANT,'GET','/api/v1/device/web/session')[0]==404
         assert b'data-terminal-dev="false"' in terminal
         for part in ('receipt','devpad'):
             for ext in ('js','css'):

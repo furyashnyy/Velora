@@ -31,9 +31,11 @@ def main():
     assert post(f'/retail/contracts/{lid}/repay',a,{'amount_minor':'1000'},key)['id']==x['id']
     r=next(x for x in contracts(a) if x['id']==lid);assert r['principal_left']=='9098' and r['interest_left']=='0'
     post(f'/retail/contracts/{lid}/repay',a,{'amount_minor':'9098'},k());assert bal(a)==start-98
-    coffee=next(p for p in ok('/shop/products')['items'] if p['id']=='coffee'); key=k(); body={'product':'coffee','version':coffee['version'],'quantity':2}
-    p=post('/shop/purchases',a,body,key);assert post('/shop/purchases',a,body,key)['id']==p['id'];assert bal(a)==start-98-2*int(coffee['price_minor'])
-    assert len(ok('/shop/purchases',token=a)['items'])==1 and not ok('/shop/purchases',token=b)['items']
+    # The retired UI/API cannot create a fresh purchase.
+    assert req('/shop/products')[0]==404
+    body={'product':'coffee','version':1,'quantity':2}
+    assert req('/shop/purchases',body,a,k(),method='POST')[0]==405
+    assert not ok('/shop/purchases',token=a)['items'] and bal(a)==start-98
     # Fund the employer by transparent transfers and its own daily grant; no database balance edits.
     for t,account in [(b,bb),(c,cc)]: send_to_card(t,account['id'],a,80000)
     post('/progression',a); q=ok('/companies/quote',token=a)
@@ -47,5 +49,5 @@ def main():
     post(f'/jobs/{j}/submit',b);assert req(f'/jobs/{j}/approve',token=c,method='POST')[0]==404
     assert post(f'/jobs/{j}/approve',a)['status']=='paid';assert post(f'/jobs/{j}/approve',a)['replayed'];assert bal(b)==worker_before+1000
     j2=post('/jobs',a,job,k())['id'];post(f'/jobs/{j2}/cancel',a);assert corporate()==corp-1000
-    print('PASS: savings/replay/ownership, partial repayment, funded NPC purchase, job escrow/worker/pay/cancel')
+    print('PASS: savings/replay/ownership, partial repayment, retired NPC storefront, job escrow/worker/pay/cancel')
 if __name__=='__main__': main()

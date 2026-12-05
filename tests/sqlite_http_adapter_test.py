@@ -37,7 +37,18 @@ class Config(unittest.TestCase):
  def test_routes_preserved(self):
     extract=lambda p: re.findall(r'\.route\("([^\"]+)",\s*((?:get|post)\([^)]*\)(?:\.post\([^)]*\))?)\)',p.read_text())
     old=extract(ROOT/'apps/backend/src/main.rs');new=extract(APP/'src/main.rs');self.assertGreater(len(old),130)
-    self.assertTrue(set(old).issubset(new),set(old).difference(new))
+    def methods(routes):
+      return {(path,method,handler) for path,spec in routes
+              for method,handler in re.findall(r'(get|post)\(([^)]+)\)',spec)}
+    retired={('/api/v1/shop/products','get','economy::shop'),
+             ('/api/v1/shop/purchases','post','economy::buy')}
+    old_methods,new_methods=methods(old),methods(new)
+    # The public route is unchanged; the readiness implementation moved out of main.
+    self.assertIn(('/healthz','get','health::route'),new_methods)
+    old_methods.discard(('/healthz','get','health'))
+    self.assertTrue(retired.issubset(old_methods))
+    self.assertFalse(retired.intersection(new_methods))
+    self.assertEqual(old_methods.difference(new_methods),retired)
     self.assertEqual(len(new),len({path for path,_ in new}))
     for path in ('/merchant','/terminal','/pay/{id}','/api/v1/transfers/quote','/api/v1/network/merchant-payments'):
       self.assertIn(path,dict(new))

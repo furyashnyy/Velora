@@ -30,5 +30,17 @@
   return null;
  }
  function clear(key){return queued(key,async()=>{try{sessionStorage.removeItem(key)}catch{}try{localStorage.removeItem(key)}catch{}await native('removeItem',nativeKey(key));});}
- window.VeloraMiniStore={read,put,clear};
+ // The full bank already records this tab-local Telegram handoff on navigation.
+ // The console reads it only when the SDK did not restore the launch itself.
+ function launchData(){
+  const sdk=window.Telegram?.WebApp?.initData;
+  if(typeof sdk==='string'&&sdk.length>0&&sdk.length<=8192)return sdk;
+  if(location.pathname!=='/mini/bank'&&location.pathname!=='/mini/control')return '';
+  try{
+   const proof=JSON.parse(sessionStorage.getItem('velora.mini.handoff')||'null')?.init_data;
+   if(typeof proof==='string'&&proof.length>0&&proof.length<=8192)return proof;
+  }catch{}
+  return '';
+ }
+ window.VeloraMiniStore={read,put,clear,launchData};
 })();

@@ -21,6 +21,10 @@ def main():
     second=ok('/auth/login',ca)['token']
     key=ok('/developer/keys',{'label':'old','scope':'accounts:read'},a)['key']
     p=ok('/security/mfa/begin',{'password':ca['password']},a);assert len(p['secret'])==32 and p['expires_in']==600 and p['uri'].startswith('otpauth://totp/')
+    matrix=p['qr']
+    side=len(matrix);assert 21<=side<=177 and (side-21)%4==0
+    assert all(len(line)==side and set(line)<={'0','1'} for line in matrix)
+    assert matrix[0].startswith('1111111') and matrix[1].startswith('1000001')
     assert req('/security/mfa/confirm',{'code':totp(p['secret'])},b)[0]==409
     assert req('/security/mfa/confirm',{'code':totp(p['secret'])},second)[0]==409
     assert ok('/security/mfa/cancel',token=a,method='POST')['ok']
@@ -38,7 +42,7 @@ def main():
         outcomes=list(pool.map(lambda _:req('/auth/login',{**ca,'code':codes[0]}),range(2)))
     assert sorted(status for status,_ in outcomes)==[200,403],outcomes
     a=next(d['token'] for status,d in outcomes if status==200)
-    st=ok('/security/mfa',token=a);assert st['enabled'] and st['recovery_remaining']==7 and 'secret' not in st and 'sealed' not in st
+    st=ok('/security/mfa',token=a);assert st['enabled'] and st['recovery_remaining']==7 and not {'secret','sealed','qr','uri'}.intersection(st)
     assert req('/developer/keys',{'label':'new','scope':'accounts:read'},a)[1]['error']=='mfa_required'
     new_key=ok('/developer/keys',{'label':'new','scope':'accounts:read','code':codes[1]},a)['key']
     assert req('/developer/accounts',token=new_key)[0]==200

@@ -6,10 +6,14 @@ TREASURY='00000000-0000-4000-8000-000000000005'
 def scalar(db,sql,*params):return db.execute(sql,params).fetchone()[0]
 class Network(unittest.TestCase):
  legacy=False
+ schema_through=None  # Use an earlier real schema when testing upgrades with data.
  def setUp(self):
     self.tmp=tempfile.TemporaryDirectory();self.path=pathlib.Path(self.tmp.name)/'db';self.db=connect(self.path);self.db.execute('PRAGMA journal_mode=WAL')
+    through=getattr(self,'schema_through',None)  # Some standalone suites reuse Network.setUp.
     for p in sorted((ROOT/'migrations').glob('*.sql')):
-     if not self.legacy or not p.name.startswith('0037_'):self.db.executescript(p.read_text())
+     if self.legacy and p.name[:4]>='0037':break
+     if through is not None and int(p.name[:4])>through:break
+     self.db.executescript(p.read_text())
     self.u,self.a=register(self.db,'alice',b'a'*32);self.v,self.b=register(self.db,'bob',b'b'*32);self.w,self.c=register(self.db,'charlie',b'c'*32)
     transfer(self.db,b'b'*32,uid(),self.b,self.a,100000);transfer(self.db,b'c'*32,uid(),self.c,self.a,100000)
     self.cid,self.ca=uid(),uid();self.db.execute("INSERT INTO accounts(id,book,currency,kind) VALUES(?,'velora','SIM:VLR','fund')",(self.ca,));self.db.execute('INSERT INTO companies(id,founder,name,name_key,account_id,idempotency_key,tariff_version,fee,capital) VALUES(?,?,?,?,?,?,1,50000,200000)',(self.cid,self.u,'Company','company',self.ca,uid()));self.db.execute("INSERT INTO settlement_batches(id,event_type,actor,pairs) VALUES(?,'company_formation',?,?)",(self.cid,self.u,json.dumps([self.pair(self.a,TREASURY,50000),self.pair(self.a,self.ca,200000)])))
@@ -212,7 +216,8 @@ class LegacyPayments(unittest.TestCase):
     old_act(held,'authorized',self.v,self.card,12300)
     old_act(captured,'authorized',self.v,self.card,12300)
     old_act(captured,'captured',self.u)
-    self.db.executescript((ROOT/'migrations/0037_payment_fees.sql').read_text())
+    for p in sorted((ROOT/'migrations').glob('*.sql')):
+     if p.name[:4]>='0037':self.db.executescript(p.read_text())
     for payment in (held,captured):
      d=self.query('payment_detail',self.v,payment);self.assertEqual((d['payment_method'],d['fee_minor']),(None,'0'))
     self.act(held,'captured',self.u)

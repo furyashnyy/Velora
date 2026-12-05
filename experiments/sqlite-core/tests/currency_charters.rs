@@ -87,11 +87,25 @@ async fn upgrade_0034_preserves_a_pending_proposal_and_existing_account() {
     sqlx::query("INSERT INTO cb_proposals(id,cb,proposer,idem,kind,expected_version,amount,reason)
                  VALUES(?,'cb-vlr',?,?,'issue',1,25,'Pending before migration')")
         .bind(id.to_string()).bind(&proposer.user_id).bind(Uuid::new_v4().to_string()).execute(&original).await.unwrap();
-    let before = core::reads::accounts(&original, &[21;32]).await.unwrap();
+    // Before upgrading this really is a 0034 database. The current account
+    // projection references newer migration views, so capture the legacy state
+    // through columns that already exist in both schemas.
+    let account_sql="SELECT id,book,currency,balance FROM account_balances WHERE owner_id=? AND kind='deposit' ORDER BY id";
+    let before:Vec<(String,String,String,i64)>=sqlx::query_as(account_sql)
+        .bind(&proposer.user_id).fetch_all(&original).await.unwrap();
+    assert_eq!(before.len(),1);
     original.close().await;
 
     let upgraded = core::open_existing(&db).await.unwrap();
-    assert_eq!(before, core::reads::accounts(&upgraded, &[21;32]).await.unwrap());
+    let after:Vec<(String,String,String,i64)>=sqlx::query_as(account_sql)
+        .bind(&proposer.user_id).fetch_all(&upgraded).await.unwrap();
+    assert_eq!(before,after);
+    let account=core::reads::accounts(&upgraded, &[21;32]).await.unwrap();
+    let deposits=account["accounts"].as_array().unwrap();
+    assert_eq!(deposits.len(),1);
+    assert_eq!(deposits[0]["id"],before[0].0);
+    assert_eq!(deposits[0]["currency"],before[0].2);
+    assert_eq!(deposits[0]["balance_minor"],before[0].3.to_string());
     let latest: i64 = sqlx::query_scalar("SELECT MAX(version) FROM _sqlx_migrations").fetch_one(&upgraded).await.unwrap();
     assert!(latest >= 35);
     let status = cb::cb_decide(&upgraded, &[22;32], "cb-vlr", id, true, "Reviewed after migration").await.unwrap();

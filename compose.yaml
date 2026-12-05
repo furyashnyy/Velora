@@ -8,25 +8,34 @@ services:
         VELORA_BUILD_JOBS: ${VELORA_BUILD_JOBS:-2}
         VELORA_BUILD_LTO: ${VELORA_BUILD_LTO:-false}
     image: ${VELORA_IMAGE:-velora-finance:0.22.0-sqlite-candidate}
+    # Optional runtime-only alias; the default leaves the SMTP hostname untouched.
+    extra_hosts:
+      - "${VELORA_SMTP_EXTRA_HOST:-velora-smtp-override.invalid=127.0.0.1}"
     environment:
       APP_ENV: ${APP_ENV:?development required until live QA}
       SQLITE_PATH: ${SQLITE_PATH:-/var/lib/velora/velora.sqlite3}
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:?required}
-      APP_BIND: 0.0.0.0:8080
+      APP_BIND: "0.0.0.0:${VELORA_HTTP_PORT:-8080}"
       VELORA_LOG_LEVEL: ${VELORA_LOG_LEVEL:-info}
       VELORA_LOG_HTTP: ${VELORA_LOG_HTTP:-true}
       VELORA_LOG_NAVIGATION: ${VELORA_LOG_NAVIGATION:-true}
       VELORA_PASSWORD_SLOTS: ${VELORA_PASSWORD_SLOTS:-1}
       VELORA_MFA_KEY: ${VELORA_MFA_KEY:-}
+      TELEGRAM_OWNER_ID: ${TELEGRAM_OWNER_ID:-}
+      VELORA_CONTROL_BACKUP_DIR: ${VELORA_CONTROL_BACKUP_DIR:-}
+      VELORA_CONTROL_SCENARIOS: ${VELORA_CONTROL_SCENARIOS:-0}
+      VELORA_CONTROL_NOTICE_EMAIL: ${VELORA_CONTROL_NOTICE_EMAIL:-0}
+      VELORA_CONTROL_NOTICE_TELEGRAM: ${VELORA_CONTROL_NOTICE_TELEGRAM:-0}
+      VELORA_CONTROL_NOTICE_CAMPAIGNS: ${VELORA_CONTROL_NOTICE_CAMPAIGNS:-0}
+      VELORA_SUBSCRIPTION_RENEWALS: ${VELORA_SUBSCRIPTION_RENEWALS:-1}
       VELORA_PAY_TARGETS: "${VELORA_PAY_TARGETS:-[]}"
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      VELORA_TELEGRAM_POLLING: ${VELORA_TELEGRAM_POLLING:-1}
       TELEGRAM_MINI_ORIGIN: ${TELEGRAM_MINI_ORIGIN:-}
       TELEGRAM_OIDC_CLIENT_ID: ${TELEGRAM_OIDC_CLIENT_ID:-}
       TELEGRAM_OIDC_CLIENT_SECRET: ${TELEGRAM_OIDC_CLIENT_SECRET:-}
       TELEGRAM_OIDC_REDIRECT_URI: ${TELEGRAM_OIDC_REDIRECT_URI:-}
-      TELEGRAM_OWNER_IDS: ${TELEGRAM_OWNER_IDS:-}
-      TELEGRAM_ADMIN_IDS: ${TELEGRAM_ADMIN_IDS:-}
-      VELORA_OWNER_RECOVERY: ${VELORA_OWNER_RECOVERY:-0}
+      VELORA_CURRENCY_BURN: ${VELORA_CURRENCY_BURN:-0}
       TELEGRAM_PROTECT_CONTENT: ${TELEGRAM_PROTECT_CONTENT:-false}
       VELORA_MINI_FULL_BANK: ${VELORA_MINI_FULL_BANK:-true}
       VELORA_WEB_SESSION_TTL_SECONDS: ${VELORA_WEB_SESSION_TTL_SECONDS:-604800}
@@ -46,19 +55,14 @@ services:
       DEVELOPERS_HOST: ${DEVELOPERS_HOST:-}
     volumes:
       - sqlite_data:/var/lib/velora
-    expose: ["8080"]
+    expose: ["${VELORA_HTTP_PORT:-8080}"]
     restart: "no"
     stop_grace_period: 30s
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    healthcheck:
-      test: [CMD, /usr/local/bin/velora-server, --healthcheck]
-      start_period: 60s
-      interval: 20s
-      timeout: 5s
-      retries: 5
+    # Inherit the image probe, which follows APP_BIND.
     logging:
       options: {max-size: "10m", max-file: "3"}
 volumes:
